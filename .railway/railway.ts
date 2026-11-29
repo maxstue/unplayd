@@ -144,8 +144,7 @@ export default defineRailway(() => {
       // About six monthly backups; the newest one is always kept.
       RETENTION_DAYS: "183",
       KEEP_MIN: "1",
-      // Preview only until the first runs' logs are reviewed (runbook: Unplayd Operations).
-      DRY_RUN: "true",
+      DRY_RUN: "false",
     },
   });
 

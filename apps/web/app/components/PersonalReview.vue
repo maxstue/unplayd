@@ -4,7 +4,6 @@ const props = defineProps<{
   rating: number | null;
   note: string | null;
   disabled?: boolean;
-  message?: string;
   error?: string;
 }>();
 /** `null` removes the rating or note. */
@@ -80,7 +79,6 @@ function save() {
         </button>
       </div>
     </form>
-    <output v-if="message">{{ message }}</output>
     <p v-if="error" role="alert" class="error-message">{{ error }}</p>
   </section>
 </template>

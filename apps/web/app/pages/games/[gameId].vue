@@ -29,9 +29,10 @@ const saveError = ref("");
 const added = ref(false);
 const missingEntry = computed(() => entryError.value?.statusCode === 404);
 const personalSaving = ref(false);
-const favoriteError = ref("");
 const reviewError = ref("");
-const reviewMessage = ref("");
+const notify = useNotify();
+const toastKey = `library:${id}`;
+const quotedTitle = () => `„${detail.value?.game.title ?? "Spiel"}“`;
 const canWritePersonal = computed(
   () => !!entry.value || (missingEntry.value && !!detail.value?.game.isActive),
 );
@@ -85,19 +86,27 @@ async function writePersonal(
 
 async function toggleFavorite() {
   const favorite = !entry.value?.favorite;
-  favoriteError.value = "";
   if (
-    !(await writePersonal(`/api/favorites/${id}`, favorite ? "PUT" : "DELETE", undefined, {
+    await writePersonal(`/api/favorites/${id}`, favorite ? "PUT" : "DELETE", undefined, {
       favorite,
-    }))
+    })
   ) {
-    favoriteError.value = "Der Favorit konnte nicht gespeichert werden. Bitte versuche es erneut.";
+    notify.success(
+      favorite
+        ? `${quotedTitle()} als Favorit gespeichert.`
+        : `${quotedTitle()} aus Favoriten entfernt.`,
+      toastKey,
+    );
+  } else {
+    notify.error(
+      "Der Favorit konnte nicht gespeichert werden. Bitte versuche es erneut.",
+      toastKey,
+    );
   }
 }
 
 async function rate(rating: number | null) {
   reviewError.value = "";
-  reviewMessage.value = "";
   const saved = await writePersonal(
     `/api/ratings/${id}`,
     rating === null ? "DELETE" : "PUT",
@@ -105,7 +114,7 @@ async function rate(rating: number | null) {
     { rating },
   );
   if (saved) {
-    reviewMessage.value = rating === null ? "Bewertung entfernt." : "Bewertung gespeichert.";
+    notify.success(rating === null ? "Bewertung entfernt." : "Bewertung gespeichert.", toastKey);
   } else {
     reviewError.value = "Die Bewertung konnte nicht gespeichert werden. Bitte versuche es erneut.";
   }
@@ -113,7 +122,6 @@ async function rate(rating: number | null) {
 
 async function saveNote(note: string | null) {
   reviewError.value = "";
-  reviewMessage.value = "";
   const saved = await writePersonal(
     `/api/notes/${id}`,
     note === null ? "DELETE" : "PUT",
@@ -121,7 +129,7 @@ async function saveNote(note: string | null) {
     { note },
   );
   if (saved) {
-    reviewMessage.value = note === null ? "Notiz gelöscht." : "Notiz gespeichert.";
+    notify.success(note === null ? "Notiz gelöscht." : "Notiz gespeichert.", toastKey);
   } else {
     reviewError.value = "Die Notiz konnte nicht gespeichert werden. Bitte versuche es erneut.";
   }
@@ -147,6 +155,7 @@ async function addToLibrary() {
     knownEntries.value[id] = true;
     // Preserve a confirmed write even if the following catalog enrichment fails.
     added.value = true;
+    notify.success(`${quotedTitle()} wurde zur Bibliothek hinzugefügt.`, toastKey);
     await refreshEntry();
   } catch {
     saveError.value = "Das Spiel konnte nicht hinzugefügt werden. Bitte versuche es erneut.";
@@ -216,13 +225,10 @@ async function addToLibrary() {
             <p v-if="!entry && !added" class="muted">
               Fügt das Spiel als Wunschliste im Backlog zu deiner Bibliothek hinzu.
             </p>
-            <p v-if="favoriteError" role="alert" class="error-message">{{ favoriteError }}</p>
           </div>
           <output v-if="entryStatus === 'pending'">Deine Bibliothek wird geprüft …</output>
           <div v-else-if="entry || added" class="notice">
-            <h2>
-              <output>{{ added ? "Zur Bibliothek hinzugefügt" : "In deiner Bibliothek" }}</output>
-            </h2>
+            <h2>In deiner Bibliothek</h2>
             <p v-if="entry">
               {{ ownershipLabels[entry.ownership] }} ·
               {{
@@ -279,7 +285,6 @@ async function addToLibrary() {
             :rating="entry?.rating ?? null"
             :note="entry?.note ?? null"
             :disabled="personalSaving || saving"
-            :message="reviewMessage"
             :error="reviewError"
             @rate="rate($event)"
             @note="saveNote($event)"

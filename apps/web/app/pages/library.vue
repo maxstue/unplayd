@@ -16,20 +16,20 @@ const enabled = ref(false);
 onMounted(() => {
   enabled.value = true;
 });
-const { page, loading, refreshing, failed, pending, message, mutationError, refresh, mutate } =
-  useLibrary(
-    filters,
-    {
-      list: (query, signal) =>
-        requestFetch<LibraryPageView>("/api/library", { query: { ...query, limit: 24 }, signal }),
-      status: (id, status) =>
-        $fetch(`/api/library/${id}/status`, { method: "PUT", body: { status } }),
-      favorite: (id, favorite) =>
-        $fetch(`/api/favorites/${id}`, { method: favorite ? "PUT" : "DELETE" }),
-      remove: (id) => $fetch<null>(`/api/library/${id}`, { method: "DELETE" }),
-    },
-    enabled,
-  );
+const { page, loading, refreshing, failed, pending, refresh, mutate } = useLibrary(
+  filters,
+  {
+    list: (query, signal) =>
+      requestFetch<LibraryPageView>("/api/library", { query: { ...query, limit: 24 }, signal }),
+    status: (id, status) =>
+      $fetch(`/api/library/${id}/status`, { method: "PUT", body: { status } }),
+    favorite: (id, favorite) =>
+      $fetch(`/api/favorites/${id}`, { method: favorite ? "PUT" : "DELETE" }),
+    remove: (id) => $fetch<null>(`/api/library/${id}`, { method: "DELETE" }),
+  },
+  enabled,
+  useNotify(),
+);
 const {
   data: platforms,
   error: platformsError,
@@ -133,8 +133,6 @@ function filter(key: "status" | "platformId" | "favorite", value: string) {
         Plattformen erneut laden
       </button>
     </div>
-    <output aria-live="polite" class="library-feedback">{{ message }}</output>
-    <p v-if="mutationError" role="alert" class="error-message">{{ mutationError }}</p>
     <output v-if="loading" class="state-message">Bibliothek wird geladen …</output>
     <div v-if="failed" role="alert" class="state-message">
       <p>Die Bibliothek konnte nicht geladen werden.</p>

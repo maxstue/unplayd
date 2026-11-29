@@ -1,8 +1,11 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 
 const knight = "10000000-0000-4000-8000-000000000001";
 const celeste = "10000000-0000-4000-8000-000000000002";
 const fixture = "http://127.0.0.1:9347/control";
+// Toasts live in the notification region; Reka repeats their text in a hidden live region.
+const toast = (page: Page, text: string | RegExp) =>
+  page.getByRole("region", { name: /Benachrichtigungen/ }).getByText(text);
 
 test.beforeEach(async ({ context, request }) => {
   await request.post(`${fixture}/reset`);
@@ -86,9 +89,12 @@ test("library load and removal failures allow recovery without losing the entry"
   await request.post(`${fixture}/config`, { data: { failDelete: true } });
   await remove.click();
   await page.getByRole("button", { name: "Spiel entfernen", exact: true }).click();
-  await expect(page.getByRole("alert")).toHaveText(
-    "Die Änderung konnte nicht gespeichert werden. Bitte versuche es erneut.",
-  );
+  await expect(
+    toast(
+      page,
+      "„Hollow Knight“: Die Änderung konnte nicht gespeichert werden. Bitte versuche es erneut.",
+    ),
+  ).toBeVisible();
   await expect(remove).toBeVisible();
   await request.post(`${fixture}/config`, { data: { failDelete: false } });
   await remove.click();
@@ -144,7 +150,7 @@ test("favorites from search and the library stay separate from library state", a
   await expect(page.getByRole("heading", { name: "Celeste", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Hollow Knight", exact: true })).toBeHidden();
   await page.getByRole("button", { name: "Celeste als Favorit markieren" }).click();
-  await expect(page.getByText("„Celeste“ aus Favoriten entfernt.")).toBeVisible();
+  await expect(toast(page, "„Celeste“ aus Favoriten entfernt.")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Celeste", exact: true })).toBeHidden();
   await page.getByLabel("Nur Favoriten").uncheck();
   await expect(page.getByLabel("Spielstatus für Celeste")).toHaveValue("backlog");
@@ -178,13 +184,13 @@ test("ratings and notes are saved in the detail view and notes render as plain t
   await expect(page.getByText("In deiner Bibliothek")).toBeVisible();
   const rating = page.getByLabel("Bewertung (1–10)");
   await rating.selectOption("8");
-  await expect(page.getByText("Bewertung gespeichert.")).toBeVisible();
+  await expect(toast(page, "Bewertung gespeichert.")).toBeVisible();
   const text = '<img src=x onerror="alert(1)"> Zweiter Durchlauf mit allen Fähigkeiten';
   const note = page.getByLabel("Persönliche Notiz");
   await note.fill(text);
   await expect(page.locator("#note-length")).toHaveText(`${[...text].length} / 10.000 Zeichen`);
   await page.getByRole("button", { name: "Notiz speichern" }).click();
-  await expect(page.getByText("Notiz gespeichert.")).toBeVisible();
+  await expect(toast(page, "Notiz gespeichert.")).toBeVisible();
   await page.reload();
   await expect(page.getByLabel("Bewertung (1–10)")).toHaveValue("8");
   await expect(page.getByLabel("Persönliche Notiz")).toHaveValue(text);
@@ -195,10 +201,10 @@ test("ratings and notes are saved in the detail view and notes render as plain t
   );
 
   await page.getByRole("button", { name: "Notiz löschen" }).click();
-  await expect(page.getByText("Notiz gelöscht.")).toBeVisible();
+  await expect(toast(page, "Notiz gelöscht.")).toBeVisible();
   await expect(page.getByLabel("Persönliche Notiz")).toHaveValue("");
   await page.getByLabel("Bewertung (1–10)").selectOption("");
-  await expect(page.getByText("Bewertung entfernt.")).toBeVisible();
+  await expect(toast(page, "Bewertung entfernt.")).toBeVisible();
   const cleared = await (await request.get(`${fixture}/state`)).json();
   expect(cleared.libraries.alice).toContainEqual(
     expect.objectContaining({ gameId: knight, rating: null, note: null }),
@@ -212,7 +218,8 @@ test("the first rating adds a missing game to the library as wishlist backlog", 
   await page.goto(`/games/${celeste}`);
   await expect(page.getByText("Bewertung und Notiz fügen das Spiel")).toBeVisible();
   await page.getByLabel("Bewertung (1–10)").selectOption("6");
-  await expect(page.getByText("Zur Bibliothek hinzugefügt")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "In deiner Bibliothek" })).toBeVisible();
+  await expect(toast(page, "Bewertung gespeichert.")).toBeVisible();
   await expect(page.getByLabel("Bewertung (1–10)")).toHaveValue("6");
   const state = await (await request.get(`${fixture}/state`)).json();
   expect(state.libraries.alice).toContainEqual(
@@ -225,7 +232,8 @@ test("an unsaved note survives the first rating that adds the game", async ({ pa
   const note = page.getByLabel("Persönliche Notiz");
   await note.fill("Ungespeicherter Entwurf");
   await page.getByLabel("Bewertung (1–10)").selectOption("6");
-  await expect(page.getByText("Zur Bibliothek hinzugefügt")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "In deiner Bibliothek" })).toBeVisible();
+  await expect(toast(page, "Bewertung gespeichert.")).toBeVisible();
   await expect(page.getByLabel("Bewertung (1–10)")).toHaveValue("6");
   await expect(note).toHaveValue("Ungespeicherter Entwurf");
   await page.getByRole("button", { name: "Favorit" }).click();
@@ -318,4 +326,67 @@ test("a failed draw keeps keyboard focus and does not announce the previous game
   await page.getByRole("button", { name: "Erneut versuchen" }).click();
   await expect(page.getByRole("button", { name: "Neu ziehen" })).toBeFocused();
   await expect(status).toContainText("„Hollow Knight“");
+});
+
+test("status confirmations show one toast over the layout that closes manually and on its own", async ({
+  page,
+}, testInfo) => {
+  await page.clock.install();
+  await page.goto("/library");
+  const select = page.getByLabel("Spielstatus für Hollow Knight");
+  await expect(select).toHaveValue("backlog");
+  const grid = page.locator(".library-grid");
+  const before = await grid.boundingBox();
+  await select.evaluate((element) => element.setAttribute("data-mounted", "original"));
+
+  await select.selectOption("playing");
+  const playing = toast(page, "„Hollow Knight“: Spiele ich gerade gespeichert.");
+  await expect(playing).toBeVisible();
+  expect(await grid.boundingBox()).toEqual(before);
+  await expect(select).toHaveAttribute("data-mounted", "original");
+  await expect(page.locator(".library-feedback")).toHaveCount(0);
+
+  // A repeated action on the same game replaces the toast instead of stacking.
+  await select.selectOption("completed");
+  await expect(toast(page, "„Hollow Knight“: Abgeschlossen gespeichert.")).toBeVisible();
+  await expect(page.locator(".toast")).toHaveCount(1);
+
+  const close = page.getByRole("button", { name: "Benachrichtigung schließen" });
+  await close.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".toast")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Meine Bibliothek", exact: true })).toBeVisible();
+
+  // Closing by keyboard keeps focus in the toast region, which pauses timers until focus moves on.
+  await select.focus();
+  await select.selectOption("paused");
+  const paused = page.locator(".toast", { hasText: "Pausiert" });
+  await expect(paused).toBeVisible();
+  if (testInfo.project.name === "mobile-chromium") {
+    const toastBox = (await paused.boundingBox())!;
+    const tabBar = (await page.locator(".main-nav.tab-bar").boundingBox())!;
+    expect(toastBox.y + toastBox.height).toBeLessThanOrEqual(tabBar.y);
+  } else {
+    // Hovering pauses the timer; leaving resumes it.
+    await paused.hover();
+    await page.clock.runFor(7000);
+    await expect(paused).toBeVisible();
+    await page.mouse.move(0, 0);
+  }
+  await page.clock.runFor(6000);
+  await expect(page.locator(".toast")).toHaveCount(0);
+});
+
+test("a confirmed change is still reported after leaving the page", async ({ page, request }) => {
+  await request.post(`${fixture}/config`, { data: { holdStatus: true } });
+  await page.goto("/library");
+  await page.getByLabel("Spielstatus für Hollow Knight").selectOption("completed");
+  await expect
+    .poll(async () => (await (await request.get(`${fixture}/state`)).json()).statusPending)
+    .toBe(true);
+  // Navigate inside the app: a full reload would drop the pending write.
+  await page.getByRole("link", { name: "Dashboard", exact: true }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await request.post(`${fixture}/release-status`);
+  await expect(toast(page, "„Hollow Knight“: Abgeschlossen gespeichert.")).toBeVisible();
 });

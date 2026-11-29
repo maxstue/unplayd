@@ -35,10 +35,9 @@ const knownEntries = useKnownEntries();
 // Confirmed or pending toggles of this search; the hits keep the state from loading time.
 const favorites = ref<Record<string, boolean>>({});
 const favoritePending = ref<string | null>(null);
-const favoriteError = ref("");
+const notify = useNotify();
 watch(query, () => {
   favorites.value = {};
-  favoriteError.value = "";
 });
 function isFavorite(hit: SearchHit) {
   return favorites.value[hit.game.id] ?? hit.library?.favorite;
@@ -56,16 +55,24 @@ async function toggleFavorite(hit: SearchHit) {
   const id = hit.game.id;
   const favorite = !isFavorite(hit);
   favoritePending.value = id;
-  favoriteError.value = "";
   favorites.value[id] = favorite;
   try {
     await $fetch(`/api/favorites/${id}`, { method: favorite ? "PUT" : "DELETE" });
     if (favorite) {
       knownEntries.value[id] = true;
     }
+    notify.success(
+      favorite
+        ? `„${hit.game.title}“ als Favorit gespeichert.`
+        : `„${hit.game.title}“ aus Favoriten entfernt.`,
+      `library:${id}`,
+    );
   } catch {
     favorites.value[id] = !favorite;
-    favoriteError.value = `„${hit.game.title}“ konnte nicht gespeichert werden. Bitte versuche es erneut.`;
+    notify.error(
+      `„${hit.game.title}“ konnte nicht gespeichert werden. Bitte versuche es erneut.`,
+      `library:${id}`,
+    );
   } finally {
     favoritePending.value = null;
   }
@@ -100,7 +107,6 @@ useHead({ title: "Spiele entdecken · Unplayd" });
             }}{{ nextCursor ? " · weitere verfügbar" : "" }}
           </output>
         </div>
-        <p v-if="favoriteError" role="alert" class="error-message">{{ favoriteError }}</p>
         <output v-if="status === 'loading'" class="state-message muted">
           Spiele werden gesucht …
         </output>

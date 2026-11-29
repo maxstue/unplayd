@@ -68,5 +68,6 @@ watch(userId, (current, previous) => {
         <a href="https://www.igdb.com/" target="_blank" rel="noopener noreferrer">IGDB</a>
       </div>
     </footer>
+    <AppToaster />
   </div>
 </template>

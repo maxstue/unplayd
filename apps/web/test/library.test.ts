@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from "vite-plus/test";
 import { effectScope, ref } from "vue";
 import { randomUUID } from "node:crypto";
 import { useLibrary, type LibraryTransport } from "../app/composables/useLibrary";
+import type { Notifier } from "../app/utils/notifier";
 import {
   libraryFilters,
   libraryReturnPath,
@@ -49,15 +50,16 @@ async function setup() {
     remove: vi.fn<LibraryTransport["remove"]>().mockResolvedValue(undefined),
   };
   const filters = ref<LibraryFilters>({});
+  const notify = { success: vi.fn<Notifier["success"]>(), error: vi.fn<Notifier["error"]>() };
   const scope = effectScope();
   scopes.push(scope);
-  const flow = scope.run(() => useLibrary(filters, transport))!;
+  const flow = scope.run(() => useLibrary(filters, transport, ref(true), notify))!;
   await Promise.resolve();
-  return { initial, transport, filters, flow, scope, id: initial.items[0]!.gameId };
+  return { initial, transport, filters, flow, scope, notify, id: initial.items[0]!.gameId };
 }
 
 it("rolls back optimistic status and removal failures and allows retry", async () => {
-  const { flow, transport, id } = await setup();
+  const { flow, transport, notify, id } = await setup();
   const status = deferred<unknown>();
   transport.status.mockReturnValueOnce(status.promise);
   const save = flow.mutate(id, { status: "playing" });
@@ -67,7 +69,9 @@ it("rolls back optimistic status and removal failures and allows retry", async (
   status.reject(new Error("offline"));
   await save;
   expect(flow.page.value?.items[0]?.status).toBe("backlog");
-  expect(flow.mutationError.value).toBeTruthy();
+  expect(notify.error).toHaveBeenCalledOnce();
+  expect(notify.error.mock.calls[0]![1]).toBe(`library:${id}`);
+  expect(notify.success).not.toHaveBeenCalled();
   const removal = deferred<unknown>();
   transport.remove.mockReturnValueOnce(removal.promise);
   const remove = flow.mutate(id);
@@ -76,11 +80,11 @@ it("rolls back optimistic status and removal failures and allows retry", async (
   await remove;
   expect(flow.page.value?.items[0]?.gameId).toBe(id);
   expect(await flow.mutate(id)).toBe(true);
-  expect(flow.message.value).toContain("entfernt");
+  expect(notify.success).toHaveBeenLastCalledWith("„Hades“ wurde entfernt.", `library:${id}`);
 });
 
 it("toggles favorites optimistically, rolls back failures and ignores unchanged favorites", async () => {
-  const { flow, transport, id } = await setup();
+  const { flow, transport, notify, id } = await setup();
   const write = deferred<unknown>();
   transport.favorite.mockReturnValueOnce(write.promise);
   const save = flow.mutate(id, { favorite: true });
@@ -88,21 +92,27 @@ it("toggles favorites optimistically, rolls back failures and ignores unchanged 
   write.reject(new Error("offline"));
   expect(await save).toBe(false);
   expect(flow.page.value?.items[0]?.favorite).toBe(false);
-  expect(flow.mutationError.value).toBeTruthy();
+  expect(notify.error).toHaveBeenCalledOnce();
   expect(await flow.mutate(id, { favorite: false })).toBeUndefined();
   expect(transport.favorite).toHaveBeenCalledOnce();
   expect(await flow.mutate(id, { favorite: true })).toBe(true);
   expect(transport.favorite).toHaveBeenLastCalledWith(id, true);
-  expect(flow.message.value).toBe("„Hades“ als Favorit gespeichert.");
+  expect(notify.success).toHaveBeenCalledExactlyOnceWith(
+    "„Hades“ als Favorit gespeichert.",
+    `library:${id}`,
+  );
 });
 
 it("keeps a confirmed mutation when the subsequent page refresh fails", async () => {
-  const { flow, transport, id } = await setup();
+  const { flow, transport, notify, id } = await setup();
   transport.list.mockRejectedValueOnce(new Error("offline"));
   expect(await flow.mutate(id, { status: "playing" })).toBe(true);
   expect(flow.page.value?.items[0]?.status).toBe("playing");
-  expect(flow.message.value).toContain("gespeichert");
-  expect(flow.mutationError.value).toBe("");
+  expect(notify.success).toHaveBeenCalledExactlyOnceWith(
+    "„Hades“: Spiele ich gerade gespeichert.",
+    `library:${id}`,
+  );
+  expect(notify.error).not.toHaveBeenCalled();
   expect(flow.failed.value).toBe(true);
 });
 
@@ -141,17 +151,20 @@ it("keeps the list mounted while reconciling an optimistic status update", async
   expect(flow.refreshing.value).toBe(false);
 });
 
-it("replaces the previous status confirmation without clearing it during the next write", async () => {
-  const { flow, transport, id } = await setup();
+it("reports each confirmed write only after it settles, keyed per game", async () => {
+  const { flow, transport, notify, id } = await setup();
   await flow.mutate(id, { status: "playing" });
-  const previousMessage = flow.message.value;
   const update = deferred<unknown>();
   transport.status.mockReturnValueOnce(update.promise);
   const save = flow.mutate(id, { status: "completed" });
-  expect(flow.message.value).toBe(previousMessage);
+  expect(notify.success).toHaveBeenCalledOnce();
   update.resolve(undefined);
   await save;
-  expect(flow.message.value).toContain("Abgeschlossen gespeichert");
+  expect(notify.success).toHaveBeenCalledTimes(2);
+  expect(notify.success.mock.lastCall).toEqual([
+    "„Hades“: Abgeschlossen gespeichert.",
+    `library:${id}`,
+  ]);
 });
 
 it("passes status, platform and opaque cursor and discards late results after a filter change", async () => {
@@ -172,7 +185,7 @@ it("passes status, platform and opaque cursor and discards late results after a 
 });
 
 it("does not restore an obsolete page when a pending mutation fails after navigation", async () => {
-  const { flow, transport, filters, id } = await setup();
+  const { flow, transport, filters, notify, id } = await setup();
   const pending = deferred<unknown>();
   transport.status.mockReturnValueOnce(pending.promise);
   const save = flow.mutate(id, { status: "playing" });
@@ -183,13 +196,14 @@ it("does not restore an obsolete page when a pending mutation fails after naviga
   pending.reject(new Error("offline"));
   await save;
   expect(flow.page.value).toEqual(latest);
-  expect(flow.mutationError.value).toBe("");
+  // The write still failed, so it is reported even though its page is gone.
+  expect(notify.error).toHaveBeenCalledOnce();
 });
 
 it.each(["status", "removal"] as const)(
   "reconciles a successful %s with the current filters after an earlier filter fetch completes",
   async (operation) => {
-    const { flow, transport, filters, initial, id } = await setup();
+    const { flow, transport, filters, notify, initial, id } = await setup();
     const write = deferred<unknown>();
     if (operation === "status") {
       transport.status.mockReturnValueOnce(write.promise);
@@ -215,14 +229,15 @@ it.each(["status", "removal"] as const)(
     expect(transport.list).toHaveBeenCalledTimes(3);
     expect(transport.list.mock.calls.at(-1)![0]).toEqual(filters.value);
     expect(flow.page.value).toEqual(afterCommit);
-    expect(flow.message.value).toBe("");
-    expect(flow.mutationError.value).toBe("");
+    // A confirmed write is reported after a filter change too.
+    expect(notify.success).toHaveBeenCalledOnce();
+    expect(notify.error).not.toHaveBeenCalled();
     expect(flow.pending.value).toBeNull();
   },
 );
 
-it("does not refresh after a pending write succeeds following unmount", async () => {
-  const { flow, transport, scope, id } = await setup();
+it("does not refresh but still confirms a pending write that succeeds after unmount", async () => {
+  const { flow, transport, scope, notify, id } = await setup();
   const write = deferred<unknown>();
   transport.status.mockReturnValueOnce(write.promise);
   const save = flow.mutate(id, { status: "playing" });
@@ -230,7 +245,7 @@ it("does not refresh after a pending write succeeds following unmount", async ()
   write.resolve(undefined);
   expect(await save).toBe(true);
   expect(transport.list).toHaveBeenCalledTimes(1);
-  expect(flow.message.value).toBe("");
+  expect(notify.success).toHaveBeenCalledOnce();
 });
 
 it("distinguishes load errors and empty results, and aborts on unmount", async () => {

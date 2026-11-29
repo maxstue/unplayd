@@ -283,11 +283,6 @@
   grid-template-columns: repeat(auto-fill, minmax(145px, 165px));
   gap: 1.5rem 1.1rem;
 }
-.library-feedback {
-  min-height: 1.5rem;
-  font-size: 0.8125rem;
-  line-height: 1.5;
-}
 .library-card-move,
 .library-card-enter-active,
 .library-card-leave-active {

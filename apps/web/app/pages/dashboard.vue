@@ -7,18 +7,42 @@ const {
   error: overviewError,
   refresh: refreshOverview,
 } = useLazyFetch<LibraryOverview>("/api/library/overview");
-const {
-  data: playing,
-  status,
-  error,
-  refresh,
-} = useLazyFetch<LibraryPageView>("/api/library", { query: { status: "playing", limit: 3 } });
-const {
-  data: backlog,
-  status: backlogStatus,
-  error: backlogError,
-  refresh: refreshBacklog,
-} = useLazyFetch<LibraryPageView>("/api/library", { query: { status: "backlog", limit: 6 } });
+const requestFetch = useRequestFetch();
+const notify = useNotify();
+// Start the sections after hydration, as in the library; SSR renders their loading state.
+const enabled = ref(false);
+onMounted(() => {
+  enabled.value = true;
+});
+function section(status: "playing" | "backlog", limit: number) {
+  return useLibrary(
+    computed(() => ({ status })),
+    {
+      list: (query, signal) =>
+        requestFetch<LibraryPageView>("/api/library", { query: { ...query, limit }, signal }),
+      status: (id, value) =>
+        $fetch(`/api/library/${id}/status`, { method: "PUT", body: { status: value } }),
+      favorite: (id, favorite) =>
+        $fetch(`/api/favorites/${id}`, { method: favorite ? "PUT" : "DELETE" }),
+      remove: (id) => $fetch<null>(`/api/library/${id}`, { method: "DELETE" }),
+    },
+    enabled,
+    notify,
+  );
+}
+const playing = section("playing", 3);
+const backlog = section("backlog", 6);
+const busy = computed(
+  () =>
+    !!(playing.pending.value || backlog.pending.value) ||
+    playing.refreshing.value ||
+    backlog.refreshing.value,
+);
+async function complete(list: typeof playing, gameId: string) {
+  if (await list.mutate(gameId, { status: "completed" })) {
+    void refreshOverview();
+  }
+}
 const summary = computed(() => [
   {
     label: "Spiele insgesamt",
@@ -101,12 +125,15 @@ const summary = computed(() => [
     <div class="dashboard-layout">
       <DashboardGameSection
         title="Weiterspielen"
-        :page="playing"
-        :pending="status === 'pending'"
-        :failed="!!error"
+        :page="playing.page.value"
+        :pending="playing.loading.value"
+        :failed="playing.failed.value"
         status="playing"
         compact
-        @retry="refresh()"
+        :busy="busy"
+        :saving="playing.pending.value"
+        @retry="playing.refresh()"
+        @complete="complete(playing, $event.gameId)"
       />
       <aside class="dashboard-panel collection-panel" aria-labelledby="collection-title">
         <h2 id="collection-title">Deine Bibliothek</h2>
@@ -153,11 +180,14 @@ const summary = computed(() => [
     <DashboardGameSection
       title="Aus deinem Backlog"
       subtitle="Dein nächstes Abenteuer wartet schon."
-      :page="backlog"
-      :pending="backlogStatus === 'pending'"
-      :failed="!!backlogError"
+      :page="backlog.page.value"
+      :pending="backlog.loading.value"
+      :failed="backlog.failed.value"
       status="backlog"
-      @retry="refreshBacklog()"
+      :busy="busy"
+      :saving="backlog.pending.value"
+      @retry="backlog.refresh()"
+      @complete="complete(backlog, $event.gameId)"
     />
   </section>
 </template>

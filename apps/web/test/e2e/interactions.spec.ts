@@ -390,3 +390,135 @@ test("a confirmed change is still reported after leaving the page", async ({ pag
   await request.post(`${fixture}/release-status`);
   await expect(toast(page, "„Hollow Knight“: Abgeschlossen gespeichert.")).toBeVisible();
 });
+
+const knightEntry = async (request: import("@playwright/test").APIRequestContext) =>
+  (
+    (await (await request.get(`${fixture}/state`)).json()).libraries.alice as {
+      gameId: string;
+      status: string;
+    }[]
+  ).find((item) => item.gameId === knight);
+
+test("the detail page changes, completes and removes a library game", async ({ page, request }) => {
+  await page.goto(`/games/${knight}?returnTo=/library`);
+  const status = page.getByLabel("Spielstatus");
+  await expect(status).toHaveValue("backlog");
+  await status.selectOption("playing");
+  await expect(toast(page, "„Hollow Knight“: Spiele ich gerade gespeichert.")).toBeVisible();
+  expect((await knightEntry(request))?.status).toBe("playing");
+
+  // A failed write shows the new status at once and restores the previous one.
+  await request.post(`${fixture}/config`, { data: { failStatus: true } });
+  const complete = page.getByRole("button", { name: "Hollow Knight abschließen" });
+  await complete.click();
+  await expect(
+    toast(
+      page,
+      "„Hollow Knight“: Die Änderung konnte nicht gespeichert werden. Bitte versuche es erneut.",
+    ),
+  ).toBeVisible();
+  await expect(status).toHaveValue("playing");
+  await expect(complete).toBeVisible();
+
+  await request.post(`${fixture}/config`, { data: { failStatus: false } });
+  await complete.focus();
+  await page.keyboard.press("Enter");
+  await expect(status).toHaveValue("completed");
+  await expect(complete).toBeHidden();
+  await expect(status).toBeFocused();
+  await expect(toast(page, "„Hollow Knight“: Abgeschlossen gespeichert.")).toBeVisible();
+  expect((await knightEntry(request))?.status).toBe("completed");
+
+  const remove = page.getByRole("button", { name: "Aus Bibliothek entfernen" });
+  await remove.click();
+  await page.getByRole("dialog").getByRole("button", { name: "Abbrechen" }).click();
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(remove).toBeFocused();
+  await remove.click();
+  await page.getByRole("button", { name: "Spiel entfernen", exact: true }).click();
+  await expect(toast(page, "„Hollow Knight“ wurde entfernt.")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Zu deiner Bibliothek hinzufügen" }),
+  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Hollow Knight", exact: true })).toBeFocused();
+  expect(await knightEntry(request)).toBeUndefined();
+});
+
+test("library cards complete a game with a quick action", async ({ page, request }, testInfo) => {
+  await page.goto("/library");
+  const select = page.getByLabel("Spielstatus für Hollow Knight");
+  await expect(select).toHaveValue("backlog");
+  const complete = page.getByRole("button", { name: "Hollow Knight abschließen" });
+  if (testInfo.project.name === "mobile-chromium") {
+    // Touch devices cannot hover, so the action is always shown.
+    await expect(complete).toHaveCSS("opacity", "1");
+  } else {
+    await expect(complete).toHaveCSS("opacity", "0");
+    await page.locator("article", { has: select }).hover();
+    await expect(complete).toHaveCSS("opacity", "1");
+    await page.mouse.move(0, 0);
+    await expect(complete).toHaveCSS("opacity", "0");
+    await complete.focus();
+    await expect(complete).toHaveCSS("opacity", "1");
+  }
+  await complete.click();
+  await expect(toast(page, "„Hollow Knight“: Abgeschlossen gespeichert.")).toBeVisible();
+  await expect(select).toHaveValue("completed");
+  await expect(complete).toBeHidden();
+  await expect(select).toBeFocused();
+  expect((await knightEntry(request))?.status).toBe("completed");
+});
+
+test("dashboard cards complete a game optimistically and roll back failures", async ({
+  page,
+  request,
+}, testInfo) => {
+  await page.goto("/dashboard");
+  const backlog = page.getByRole("region", { name: "Aus deinem Backlog" });
+  const complete = backlog.getByRole("button", { name: "Hollow Knight abschließen" });
+  await expect(complete).toBeAttached();
+  if (testInfo.project.name === "mobile-chromium") {
+    await expect(complete).toHaveCSS("opacity", "1");
+  } else {
+    await expect(complete).toHaveCSS("opacity", "0");
+    await backlog.getByRole("listitem").first().hover();
+    await expect(complete).toHaveCSS("opacity", "1");
+  }
+
+  await request.post(`${fixture}/config`, { data: { failStatus: true } });
+  await complete.click();
+  await expect(
+    toast(
+      page,
+      "„Hollow Knight“: Die Änderung konnte nicht gespeichert werden. Bitte versuche es erneut.",
+    ),
+  ).toBeVisible();
+  await expect(complete).toBeVisible();
+  expect((await knightEntry(request))?.status).toBe("backlog");
+
+  await request.post(`${fixture}/config`, { data: { failStatus: false } });
+  await complete.click();
+  await expect(toast(page, "„Hollow Knight“: Abgeschlossen gespeichert.")).toBeVisible();
+  await expect(backlog.getByRole("heading", { name: "Hollow Knight" })).toBeHidden();
+  await expect(backlog.getByRole("heading", { name: "Aus deinem Backlog" })).toBeFocused();
+  await expect(page.getByRole("link", { name: /^1 Abgeschlossen/ })).toBeVisible();
+  expect((await knightEntry(request))?.status).toBe("completed");
+});
+
+test("a game started from the next-game draw can be completed right away", async ({
+  page,
+  request,
+}) => {
+  await page.goto("/next-game");
+  await page.getByRole("button", { name: "Spiel ziehen" }).click();
+  await page.getByRole("button", { name: "Jetzt spielen" }).click();
+  const card = page.getByRole("article", { name: "Hollow Knight" });
+  await expect(card.getByText("Viel Spaß!")).toBeVisible();
+  await card.getByRole("button", { name: "Hollow Knight abschließen" }).click();
+  await expect(card.getByText("Geschafft! Das Spiel ist jetzt abgeschlossen.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Zum Dashboard" })).toBeFocused();
+  await expect(
+    page.getByRole("status").filter({ hasText: "„Hollow Knight“: Geschafft!" }),
+  ).toBeAttached();
+  expect((await knightEntry(request))?.status).toBe("completed");
+});

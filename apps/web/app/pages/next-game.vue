@@ -6,12 +6,26 @@ useHead({ title: "Nächstes Spiel · Unplayd" });
 const route = useRoute();
 const router = useRouter();
 const platformId = computed(() => libraryFilters(route.query).platformId);
-const { entry, drawing, failed, onlyCandidate, starting, started, startError, draw, start } =
-  useNextGame(platformId, {
-    draw: (query, signal) => $fetch<NextGameView>("/api/next-game", { query, signal }),
-    start: (id) =>
-      $fetch(`/api/library/${id}/status`, { method: "PUT", body: { status: "playing" } }),
-  });
+const setStatus = (id: string, status: "playing" | "completed") =>
+  $fetch(`/api/library/${id}/status`, { method: "PUT", body: { status } });
+const {
+  entry,
+  drawing,
+  failed,
+  onlyCandidate,
+  starting,
+  started,
+  completing,
+  completed,
+  startError,
+  draw,
+  start,
+  complete,
+} = useNextGame(platformId, {
+  draw: (query, signal) => $fetch<NextGameView>("/api/next-game", { query, signal }),
+  start: (id) => setStatus(id, "playing"),
+  complete: (id) => setStatus(id, "completed"),
+});
 const {
   data: platforms,
   error: platformsError,
@@ -30,6 +44,7 @@ const emptyState = computed(() =>
 );
 const onlyCandidateText = "Das ist das einzige passende Spiel in deinem Backlog.";
 const startedText = "Viel Spaß! Das Spiel steht jetzt auf „Spiele ich gerade“.";
+const completedText = "Geschafft! Das Spiel ist jetzt abgeschlossen.";
 const announcement = computed(() => {
   if (drawing.value) {
     return "Spiel wird gezogen …";
@@ -42,6 +57,9 @@ const announcement = computed(() => {
     return `${emptyState.value.title}.`;
   }
   const title = `„${entry.value.display.title}“`;
+  if (completed.value) {
+    return `${title}: ${completedText}`;
+  }
   if (started.value) {
     return `${title}: ${startedText}`;
   }
@@ -61,6 +79,13 @@ function retry() {
 function showAllPlatforms() {
   drawButton.value?.focus();
   return selectPlatform("");
+}
+async function completeGame() {
+  await complete();
+  await nextTick();
+  if (!document.activeElement || document.activeElement === document.body) {
+    (dashboardLink.value?.$el as HTMLElement | undefined)?.focus();
+  }
 }
 async function startGame() {
   await start();
@@ -88,7 +113,7 @@ async function startGame() {
         ><select
           id="next-game-platform"
           :value="platformId ?? ''"
-          :disabled="starting"
+          :disabled="starting || completing"
           @change="selectPlatform(($event.target as HTMLSelectElement).value)"
         >
           <option value="">Alle Plattformen</option>
@@ -107,7 +132,7 @@ async function startGame() {
         ref="drawButton"
         type="button"
         class="draw-button"
-        :disabled="starting"
+        :disabled="starting || completing"
         @click="draw()"
       >
         <svg
@@ -143,7 +168,9 @@ async function startGame() {
 
       <div v-if="failed" role="alert" class="state-message">
         <p>Es konnte gerade kein Spiel gezogen werden.</p>
-        <button type="button" :disabled="starting" @click="retry()">Erneut versuchen</button>
+        <button type="button" :disabled="starting || completing" @click="retry()">
+          Erneut versuchen
+        </button>
       </div>
       <p v-else-if="entry === undefined && !drawing" class="state-message">
         Ziehe eine Karte. Du kannst so oft neu ziehen, wie du möchtest.
@@ -162,12 +189,14 @@ async function startGame() {
         v-else-if="entry"
         :key="entry.gameId"
         class="next-game-card"
-        :aria-busy="drawing || starting"
+        :aria-busy="drawing || starting || completing"
         aria-labelledby="next-game-title"
       >
         <GameCover :src="entry.display.coverUrl" :title="entry.display.title" />
         <div class="next-game-info">
-          <p class="next-game-eyebrow">{{ started ? "Jetzt aktiv" : "Dein nächstes Spiel" }}</p>
+          <p class="next-game-eyebrow">
+            {{ completed ? "Abgeschlossen" : started ? "Jetzt aktiv" : "Dein nächstes Spiel" }}
+          </p>
           <h2 id="next-game-title">{{ entry.display.title }}</h2>
           <p class="muted">{{ ownershipLabels[entry.ownership] }} · {{ platformLabel(entry) }}</p>
           <p v-if="entry.catalogStatus === 'unavailable'" class="catalog-note">
@@ -177,11 +206,12 @@ async function startGame() {
             Im Katalog nicht mehr verfügbar. Gespeicherte Spieldaten werden angezeigt.
           </p>
           <p v-if="onlyCandidate" class="notice">{{ onlyCandidateText }}</p>
-          <p v-if="started" class="next-game-success">{{ startedText }}</p>
+          <p v-if="completed" class="next-game-success">{{ completedText }}</p>
+          <p v-else-if="started" class="next-game-success">{{ startedText }}</p>
           <p v-if="startError" role="alert" class="error-message">{{ startError }}</p>
           <div class="next-game-actions">
             <button
-              v-if="!started"
+              v-if="!started && !completed"
               ref="startButton"
               type="button"
               :disabled="starting || drawing"
@@ -189,9 +219,17 @@ async function startGame() {
             >
               {{ starting ? "Wird gestartet …" : "Jetzt spielen" }}
             </button>
-            <NuxtLink v-else ref="dashboardLink" to="/dashboard" class="button"
-              >Zum Dashboard</NuxtLink
-            >
+            <template v-else>
+              <NuxtLink ref="dashboardLink" to="/dashboard" class="button">Zum Dashboard</NuxtLink>
+              <CompleteButton
+                v-if="started"
+                :title="entry.display.title"
+                label="Abschließen"
+                class="secondary"
+                :disabled="completing || drawing"
+                @complete="completeGame()"
+              />
+            </template>
             <NuxtLink
               :to="{
                 path: `/games/${entry.gameId}`,

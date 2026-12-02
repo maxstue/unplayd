@@ -36,6 +36,7 @@ function setup(platform?: string) {
   const transport = {
     draw: vi.fn<NextGameTransport["draw"]>(),
     start: vi.fn<NextGameTransport["start"]>().mockResolvedValue({}),
+    complete: vi.fn<NextGameTransport["complete"]>().mockResolvedValue({}),
   };
   const platformId = ref<string | undefined>(platform);
   const scope = effectScope();
@@ -149,4 +150,46 @@ it("does not redraw while the drawn game is being started", async () => {
   pending.resolve({});
   await starting;
   expect(flow.started.value).toBe(true);
+});
+
+it("completes a started game optimistically and only after it was started", async () => {
+  const { flow, transport } = setup();
+  const first = entry();
+  transport.draw.mockResolvedValueOnce(drawn(first)).mockResolvedValueOnce(drawn(null));
+  await flow.draw();
+  await flow.complete();
+  expect(transport.complete).not.toHaveBeenCalled();
+  await flow.start();
+  const pending = deferred<unknown>();
+  transport.complete.mockReturnValueOnce(pending.promise);
+  const completing = flow.complete();
+  expect(flow.entry.value?.status).toBe("completed");
+  expect(flow.completed.value).toBe(true);
+  expect(flow.started.value).toBe(false);
+  await flow.draw();
+  await flow.start();
+  expect(transport.draw).toHaveBeenCalledOnce();
+  expect(transport.start).toHaveBeenCalledOnce();
+  pending.resolve({});
+  await completing;
+  expect(transport.complete).toHaveBeenCalledExactlyOnceWith(first.gameId);
+  expect(flow.completing.value).toBe(false);
+  await flow.draw();
+  // A completed game left the backlog and needs no exclusion.
+  expect(transport.draw.mock.calls[1]![0]).toEqual({});
+});
+
+it("restores the started game after a failed completion and allows a retry", async () => {
+  const { flow, transport } = setup();
+  transport.draw.mockResolvedValue(drawn(entry()));
+  transport.complete.mockRejectedValueOnce(new Error("offline"));
+  await flow.draw();
+  await flow.start();
+  await flow.complete();
+  expect(flow.entry.value?.status).toBe("playing");
+  expect(flow.started.value).toBe(true);
+  expect(flow.startError.value).not.toBe("");
+  await flow.complete();
+  expect(flow.completed.value).toBe(true);
+  expect(flow.startError.value).toBe("");
 });

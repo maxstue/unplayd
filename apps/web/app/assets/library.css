@@ -308,6 +308,8 @@
 }
 .library-card {
   position: relative;
+  /* Lets the quick action place itself on the cover by the card's width. */
+  container-type: inline-size;
 }
 .library-card .game-cover {
   aspect-ratio: 3 / 4;
@@ -595,9 +597,6 @@ button.dialog-close {
   cursor: wait;
 }
 /* The card's width sets the 3:4 cover height, so the action sits on the cover's bottom edge. */
-.library-card {
-  container-type: inline-size;
-}
 .library-card > .complete-action {
   top: calc(0.6rem + 100cqw * 4 / 3 - 0.4rem);
   left: 0.4rem;

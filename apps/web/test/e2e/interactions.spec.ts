@@ -444,6 +444,26 @@ test("the detail page changes, completes and removes a library game", async ({ p
   expect(await knightEntry(request)).toBeUndefined();
 });
 
+test("the detail page blocks removal while a personal-data write is pending", async ({ page }) => {
+  // A late rating write would recreate the entry after the DELETE.
+  let release: (() => void) | undefined;
+  await page.route("**/api/ratings/**", async (route) => {
+    await new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await route.continue();
+  });
+  await page.goto(`/games/${knight}`);
+  const remove = page.getByRole("button", { name: "Aus Bibliothek entfernen" });
+  await expect(remove).toBeEnabled();
+  await page.getByLabel("Bewertung (1–10)").selectOption("8");
+  await expect.poll(() => Boolean(release)).toBe(true);
+  await expect(remove).toBeDisabled();
+  release?.();
+  await expect(toast(page, "Bewertung gespeichert.")).toBeVisible();
+  await expect(remove).toBeEnabled();
+});
+
 test("library cards complete a game with a quick action", async ({ page, request }, testInfo) => {
   await page.goto("/library");
   const select = page.getByLabel("Spielstatus für Hollow Knight");

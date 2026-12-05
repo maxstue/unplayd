@@ -14,8 +14,9 @@ export interface NextGameTransport {
 
 /**
  * Draws random games from the own backlog. Drawing never changes any state; only {@link start}
- * sets the drawn game to `playing`, and only {@link complete} then marks it as `completed`. A redraw excludes the current game, so returning the same game
- * again means it is the only candidate.
+ * sets the drawn game to `playing`, and only {@link complete} then marks it as `completed`. A
+ * redraw excludes the current game, so returning the same game again means it is the only
+ * candidate.
  *
  * @param platformId - Current platform filter; a change discards the current draw.
  * @param transport - {@link NextGameTransport} for drawing, starting and completing.
@@ -92,7 +93,7 @@ export function useNextGame(platformId: Ref<string | undefined>, transport: Next
 
   async function start() {
     const target = entry.value;
-    if (!target || target.status !== "backlog" || starting.value || drawing.value) {
+    if (target?.status !== "backlog" || starting.value || drawing.value) {
       return;
     }
     const current = generation;

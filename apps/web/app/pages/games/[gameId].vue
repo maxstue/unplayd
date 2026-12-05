@@ -190,7 +190,8 @@ function cancelRemove() {
 
 async function remove() {
   removeTarget.value = null;
-  if (!entry.value || removing.value) {
+  // A pending personal-data write would recreate the entry after the DELETE.
+  if (!entry.value || entryBusy.value) {
     return;
   }
   removing.value = true;
@@ -365,7 +366,7 @@ async function addToLibrary() {
                 ref="removeButton"
                 type="button"
                 class="secondary entry-remove"
-                :disabled="statusSaving || removing"
+                :disabled="entryBusy"
                 @click="removeTarget = entry"
               >
                 {{ removing ? "Wird entfernt …" : "Aus Bibliothek entfernen" }}

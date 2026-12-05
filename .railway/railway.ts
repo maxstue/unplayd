@@ -29,6 +29,12 @@ const host = "::";
 // a new version takes traffic only once it reaches its database. Readiness never checks IGDB.
 const readiness = "/health/ready";
 
+// Serverless (app sleeping): a service sleeps after about 10 minutes without outbound traffic
+// and wakes on the next request, public or over the private network. Postgres stays awake so a
+// waking service never waits for a cold database. The catalog refresh worker waits for the next
+// due job instead of polling, so it does not keep catalog-api awake.
+const sleepApplication = true;
+
 // Hobby plans have no Railway Postgres backups. pg_dump runs as a cron job into a dedicated bucket
 // (github.com/maxstue/postgres-s3-backups-cleanup, as in kijk). Keep both images on the same release.
 const backupRelease = "2026.11.0";
@@ -44,7 +50,7 @@ export default defineRailway(() => {
     build: { watchPatterns: ["/apps/catalog-api/**"] },
     // Runs once per deployment in its own container, before the new version starts.
     preDeploy: "/migrate",
-    deploy: { preDeployTimeoutSeconds: 300 },
+    deploy: { preDeployTimeoutSeconds: 300, sleepApplication },
     healthcheck: readiness,
     env: {
       PORT: String(ports.catalogApi),
@@ -61,7 +67,7 @@ export default defineRailway(() => {
     source: source("apps/user-api"),
     build: { watchPatterns: ["/apps/user-api/**"] },
     preDeploy: "/app/bin/user-api migrate",
-    deploy: { preDeployTimeoutSeconds: 300 },
+    deploy: { preDeployTimeoutSeconds: 300, sleepApplication },
     healthcheck: readiness,
     env: {
       HOST: host,
@@ -95,6 +101,7 @@ export default defineRailway(() => {
         "/apps/catalog-api/package.json",
       ],
     },
+    deploy: { sleepApplication },
     healthcheck: "/api/health",
     env: {
       HOST: host,

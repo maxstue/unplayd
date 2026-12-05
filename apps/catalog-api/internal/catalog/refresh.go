@@ -14,6 +14,9 @@ var errLeaseLost = errors.New("refresh lease lost")
 // RefreshPolicy bounds durable background work independently of HTTP requests.
 type RefreshPolicy struct {
 	Poll, Timeout, Lease, Interval, Retry time.Duration
+	// Idle caps the wait while no job is due. Waiting for the next due job instead of
+	// polling keeps the database quiet, so Railway can put the service to sleep.
+	Idle time.Duration
 	// Recovery separates retry rounds after MaxAttempts transient failures.
 	Recovery time.Duration
 	// MaxAttempts bounds a retry round; transient failures remain recoverable.
@@ -21,10 +24,10 @@ type RefreshPolicy struct {
 }
 
 func DefaultRefreshPolicy() RefreshPolicy {
-	return RefreshPolicy{Poll: 5 * time.Second, Timeout: time.Minute, Lease: 90 * time.Second, Interval: 24 * time.Hour, Retry: time.Minute, Recovery: time.Hour, MaxAttempts: 5}
+	return RefreshPolicy{Poll: 5 * time.Second, Timeout: time.Minute, Lease: 90 * time.Second, Interval: 7 * 24 * time.Hour, Retry: time.Minute, Recovery: time.Hour, MaxAttempts: 5, Idle: time.Hour}
 }
 func (p RefreshPolicy) valid() bool {
-	return p.Poll > 0 && p.Timeout > 0 && p.Lease > p.Timeout && p.Interval > 0 && p.Retry > 0 && p.Recovery >= p.Retry && p.MaxAttempts > 0
+	return p.Poll > 0 && p.Timeout > 0 && p.Lease > p.Timeout && p.Interval > 0 && p.Retry > 0 && p.Recovery >= p.Retry && p.MaxAttempts > 0 && p.Idle >= p.Poll
 }
 
 type refreshJob struct {
@@ -93,7 +96,7 @@ func (s *Store) finishRefresh(ctx context.Context, j refreshJob, games []SourceG
 
 func jitter(d time.Duration) time.Duration { return d + time.Duration(rand.Float64()*0.1*float64(d)) }
 
-// RunRefresh runs one bounded worker and daily cache maintenance until cancellation.
+// RunRefresh runs one bounded worker and weekly cache maintenance until cancellation.
 // rejected classifies permanent provider errors; credentials classifies shared auth failure.
 func (s *Store) RunRefresh(ctx context.Context, importer *Importer, p RefreshPolicy, rejected, credentials func(error) bool, logger *slog.Logger) error {
 	if !p.valid() {
@@ -128,7 +131,7 @@ func (s *Store) maintainRefresh(ctx context.Context, logger *slog.Logger) time.T
 	cleanupCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	count, err := s.cleanupSearches(cleanupCtx)
 	cancel()
-	next := 24 * time.Hour
+	next := 7 * 24 * time.Hour
 	if err != nil {
 		logger.Warn("search cache cleanup failed")
 		next = time.Minute
@@ -178,8 +181,9 @@ func (s *Store) runNextRefresh(ctx context.Context, importer *Importer, p Refres
 	if err != nil {
 		if !errors.Is(err, sql.ErrNoRows) {
 			logger.Warn("refresh claim failed")
+			return p.Poll
 		}
-		return p.Poll
+		return s.idleWait(ctx, p)
 	}
 	started := time.Now()
 	jobCtx, cancel := context.WithTimeout(ctx, p.Timeout)
@@ -199,6 +203,24 @@ func (s *Store) runNextRefresh(ctx context.Context, importer *Importer, p Refres
 		logger.Info("catalog refresh", "gameId", j.ID, "attempt", j.Attempts, "result", outcome.code, "failed", outcome.terminal, "durationMs", time.Since(started).Milliseconds(), "nextRunAt", time.Now().Add(outcome.next), "claimId", j.Token)
 	}
 	return outcome.pause
+}
+
+// idleWait returns how long the worker may wait while no job is due: until the next
+// pending job or expiring lease, bounded by Poll and Idle.
+func (s *Store) idleWait(ctx context.Context, p RefreshPolicy) time.Duration {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	var wait sql.NullFloat64
+	err := s.db.QueryRowContext(ctx, `SELECT extract(epoch FROM least(
+ (SELECT min(j.next_run_at) FROM catalog.refresh_jobs j JOIN catalog.games g ON g.id=j.game_id WHERE g.is_active AND j.state='pending'),
+ (SELECT min(lease_until) FROM catalog.refresh_jobs WHERE state='running')) - now())`).Scan(&wait)
+	if err != nil {
+		return p.Poll
+	}
+	if !wait.Valid {
+		return p.Idle
+	}
+	return min(max(time.Duration(wait.Float64*float64(time.Second)), p.Poll), p.Idle)
 }
 
 // fetchRefresh performs no writes: only the current lease owner may commit results.

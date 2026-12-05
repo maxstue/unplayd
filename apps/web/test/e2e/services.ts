@@ -45,6 +45,7 @@ let failDelete = false;
 let failCatalog = false;
 let pendingSearch = false;
 let holdStatus = false;
+let failStatus = false;
 let releaseStatus: (() => void) | undefined;
 function reset() {
   releaseStatus?.();
@@ -55,6 +56,7 @@ function reset() {
   failCatalog = false;
   pendingSearch = false;
   holdStatus = false;
+  failStatus = false;
 }
 reset();
 
@@ -92,6 +94,9 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
     }
     if (typeof config.pendingSearch === "boolean") {
       pendingSearch = config.pendingSearch;
+    }
+    if (typeof config.failStatus === "boolean") {
+      failStatus = config.failStatus;
     }
     if (typeof config.holdStatus === "boolean") {
       holdStatus = config.holdStatus;
@@ -246,6 +251,9 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
       await new Promise<void>((resolve) => {
         releaseStatus = resolve;
       });
+    }
+    if (failStatus) {
+      return json(response, {}, 503);
     }
     selected.status = input.status as Entry["status"];
     return json(response, selected);

@@ -1,5 +1,10 @@
 <script setup lang="ts">
-import { platformLabel, type LibraryPageView, type PlayStatus } from "#shared/library";
+import {
+  platformLabel,
+  type LibraryEntryView,
+  type LibraryPageView,
+  type PlayStatus,
+} from "#shared/library";
 defineProps<{
   title: string;
   subtitle?: string;
@@ -8,15 +13,28 @@ defineProps<{
   failed: boolean;
   status: PlayStatus;
   compact?: boolean;
+  /** Disables quick actions, e.g. while another change is saved. */
+  busy?: boolean;
+  /** The game whose change is being saved. */
+  saving?: string | null;
 }>();
-const emit = defineEmits<{ retry: [] }>();
+const emit = defineEmits<{ retry: []; complete: [entry: LibraryEntryView] }>();
+const heading = useTemplateRef<HTMLHeadingElement>("heading");
+async function complete(entry: LibraryEntryView) {
+  emit("complete", entry);
+  // The optimistic change removes the quick action, so focus returns to the section.
+  await nextTick();
+  if (!document.activeElement || document.activeElement === document.body) {
+    heading.value?.focus({ preventScroll: true });
+  }
+}
 </script>
 
 <template>
   <section class="dashboard-panel" :aria-labelledby="`section-${status}`">
     <div class="section-heading">
       <div>
-        <h2 :id="`section-${status}`">{{ title }}</h2>
+        <h2 :id="`section-${status}`" ref="heading" tabindex="-1">{{ title }}</h2>
         <p v-if="subtitle">{{ subtitle }}</p>
       </div>
       <NuxtLink :to="{ path: '/library', query: { status } }"
@@ -55,8 +73,13 @@ const emit = defineEmits<{ retry: [] }>();
           >{{ compact ? "Zum Backlog" : "Spiele entdecken" }}</NuxtLink
         >
       </div>
-      <ul v-else :class="compact ? 'playing-list' : 'backlog-grid'">
-        <li v-for="entry in page.items" :key="entry.gameId">
+      <ul v-else :class="compact ? 'playing-list' : 'backlog-grid'" :aria-busy="busy">
+        <li
+          v-for="entry in page.items"
+          :key="entry.gameId"
+          class="quick-host"
+          :aria-busy="saving === entry.gameId"
+        >
           <NuxtLink
             :to="{ path: `/games/${entry.gameId}`, query: { returnTo: '/dashboard' } }"
             :class="compact ? 'playing-row' : 'game-link'"
@@ -78,6 +101,12 @@ const emit = defineEmits<{ retry: [] }>();
                 >
                   <path d="M4 12h15m-6-6 6 6-6 6" /></svg></span></template
           ></NuxtLink>
+          <CompleteButton
+            v-if="entry.status !== 'completed'"
+            :title="entry.display.title"
+            :disabled="busy"
+            @complete="complete(entry)"
+          />
         </li>
       </ul>
     </template>

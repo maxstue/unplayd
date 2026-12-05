@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import { kindLabels, type GameDetailView } from "#shared/catalog";
-import { libraryReturnPath, ownershipLabels, type LibraryEntryView } from "#shared/library";
+import {
+  libraryReturnPath,
+  ownershipLabels,
+  statusLabels,
+  type LibraryEntryView,
+  type PlayStatus,
+} from "#shared/library";
 definePageMeta({ middleware: "auth", key: (route) => route.params.gameId as string });
 const route = useRoute();
 const returnTo = computed(() => libraryReturnPath(route.query.returnTo));
@@ -135,6 +141,82 @@ async function saveNote(note: string | null) {
   }
 }
 
+const statusSaving = ref(false);
+const removeTarget = ref<LibraryEntryView | null>(null);
+const removing = ref(false);
+const statusSelect = useTemplateRef<HTMLSelectElement>("statusSelect");
+const removeButton = useTemplateRef<HTMLButtonElement>("removeButton");
+const titleHeading = useTemplateRef<HTMLHeadingElement>("titleHeading");
+const entryBusy = computed(() => statusSaving.value || removing.value || personalSaving.value);
+
+/** Shows the new status immediately and restores the previous one if the write fails. */
+async function changeStatus(status: PlayStatus) {
+  const before = entry.value;
+  if (!before || before.status === status || statusSaving.value || removing.value) {
+    return;
+  }
+  statusSaving.value = true;
+  entry.value = { ...before, status };
+  try {
+    await $fetch(`/api/library/${id}/status`, { method: "PUT", body: { status } });
+    notify.success(`${quotedTitle()}: ${statusLabels[status]} gespeichert.`, toastKey);
+  } catch {
+    // Restore only the status; personal data saved meanwhile stays.
+    if (entry.value) {
+      entry.value = { ...entry.value, status: before.status };
+    }
+    notify.error(
+      `${quotedTitle()}: Die Änderung konnte nicht gespeichert werden. Bitte versuche es erneut.`,
+      toastKey,
+    );
+  } finally {
+    statusSaving.value = false;
+  }
+}
+
+async function complete() {
+  await changeStatus("completed");
+  // The quick action disappears once the game is completed, so focus moves to the status.
+  await nextTick();
+  if (!document.activeElement || document.activeElement === document.body) {
+    statusSelect.value?.focus();
+  }
+}
+
+function cancelRemove() {
+  removeTarget.value = null;
+  removeButton.value?.focus();
+}
+
+async function remove() {
+  removeTarget.value = null;
+  // A pending personal-data write would recreate the entry after the DELETE.
+  if (!entry.value || entryBusy.value) {
+    return;
+  }
+  removing.value = true;
+  try {
+    await $fetch<null>(`/api/library/${id}`, { method: "DELETE" });
+    knownEntries.value[id] = false;
+    added.value = false;
+    reviewError.value = "";
+    notify.success(`${quotedTitle()} wurde entfernt.`, toastKey);
+    entry.value = undefined;
+    await refreshEntry();
+    await nextTick();
+    titleHeading.value?.focus({ preventScroll: true });
+  } catch {
+    notify.error(
+      `${quotedTitle()}: Die Änderung konnte nicht gespeichert werden. Bitte versuche es erneut.`,
+      toastKey,
+    );
+    await nextTick();
+    removeButton.value?.focus();
+  } finally {
+    removing.value = false;
+  }
+}
+
 async function addToLibrary() {
   if (
     saving.value ||
@@ -204,7 +286,7 @@ async function addToLibrary() {
             }"
             >Hauptspiel: {{ detail.game.parent.title }}</NuxtLink
           >
-          <h1>{{ detail.game.title }}</h1>
+          <h1 ref="titleHeading" tabindex="-1">{{ detail.game.title }}</h1>
           <p class="platforms muted">
             {{
               detail.game.platforms.map((platform) => platform.name).join(" · ") ||
@@ -219,15 +301,21 @@ async function addToLibrary() {
               :active="!!entry?.favorite"
               :title="detail.game.title"
               label="Favorit"
-              :disabled="personalSaving || saving"
+              :disabled="entryBusy || saving"
               @toggle="toggleFavorite()"
             />
             <p v-if="!entry && !added" class="muted">
               Fügt das Spiel als Wunschliste im Backlog zu deiner Bibliothek hinzu.
             </p>
           </div>
-          <output v-if="entryStatus === 'pending'">Deine Bibliothek wird geprüft …</output>
-          <div v-else-if="entry || added" class="notice">
+          <output v-if="entryStatus === 'pending' && !entry"
+            >Deine Bibliothek wird geprüft …</output
+          >
+          <div
+            v-else-if="entry || added"
+            class="notice library-entry"
+            :aria-busy="statusSaving || removing"
+          >
             <h2>In deiner Bibliothek</h2>
             <p v-if="entry">
               {{ ownershipLabels[entry.ownership] }} ·
@@ -238,6 +326,52 @@ async function addToLibrary() {
                   : "Ohne Plattformzuordnung"
               }}
             </p>
+            <div v-if="entry" class="entry-actions">
+              <div class="entry-status">
+                <label for="entry-status">Spielstatus</label>
+                <div class="library-status-control">
+                  <select
+                    id="entry-status"
+                    ref="statusSelect"
+                    :value="entry.status"
+                    :disabled="statusSaving || removing"
+                    @change="changeStatus(($event.target as HTMLSelectElement).value as PlayStatus)"
+                  >
+                    <option v-for="(label, value) in statusLabels" :key="value" :value="value">
+                      {{ label }}
+                    </option>
+                  </select>
+                  <svg
+                    class="select-chevron"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.7"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="m7 10 5 5 5-5" />
+                  </svg>
+                </div>
+              </div>
+              <CompleteButton
+                v-if="entry.status !== 'completed'"
+                :title="detail.game.title"
+                label="Abschließen"
+                :disabled="statusSaving || removing"
+                @complete="complete()"
+              />
+              <button
+                ref="removeButton"
+                type="button"
+                class="secondary entry-remove"
+                :disabled="entryBusy"
+                @click="removeTarget = entry"
+              >
+                {{ removing ? "Wird entfernt …" : "Aus Bibliothek entfernen" }}
+              </button>
+            </div>
           </div>
           <div v-else-if="entryError && !missingEntry" role="alert" class="state-message">
             <p>
@@ -284,7 +418,7 @@ async function addToLibrary() {
             v-if="showPersonal"
             :rating="entry?.rating ?? null"
             :note="entry?.note ?? null"
-            :disabled="personalSaving || saving"
+            :disabled="entryBusy || saving"
             :error="reviewError"
             @rate="rate($event)"
             @note="saveNote($event)"
@@ -312,5 +446,6 @@ async function addToLibrary() {
         </section>
       </section>
     </template>
+    <RemoveGameDialog :entry="removeTarget" @cancel="cancelRemove()" @confirm="remove()" />
   </section>
 </template>

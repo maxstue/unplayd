@@ -308,6 +308,8 @@
 }
 .library-card {
   position: relative;
+  /* Lets the quick action place itself on the cover by the card's width. */
+  container-type: inline-size;
 }
 .library-card .game-cover {
   aspect-ratio: 3 / 4;
@@ -557,5 +559,130 @@ button.dialog-close {
   }
   .dialog-actions button {
     flex: 1;
+  }
+}
+/* Quick "complete" action: cards reveal it on hover or keyboard focus, touch devices always show it. */
+.complete-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  transition:
+    color 200ms ease,
+    opacity 150ms ease;
+}
+.complete-action svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+.library-card > .complete-action,
+.quick-host > .complete-action {
+  position: absolute;
+  z-index: 1;
+  margin: 0;
+  color: var(--foreground);
+  background: #18181be6;
+  border: 1px solid #ffffff30;
+  border-radius: 0.35rem;
+}
+.library-card > .complete-action:hover:not(:disabled),
+.quick-host > .complete-action:hover:not(:disabled) {
+  color: var(--accent);
+  filter: none;
+}
+.library-card > .complete-action:disabled,
+.quick-host > .complete-action:disabled {
+  opacity: 1;
+  cursor: wait;
+}
+/* The card's width sets the 3:4 cover height, so the action sits on the cover's bottom edge. */
+.library-card > .complete-action {
+  top: calc(0.6rem + 100cqw * 4 / 3 - 0.4rem);
+  left: 0.4rem;
+  width: auto;
+  min-height: 34px;
+  padding: 0.35rem 0.65rem 0.35rem 0.5rem;
+  font-size: 0.75rem;
+  transform: translateY(-100%);
+}
+/* "Wird aktualisiert" covers the same edge while a change is saved. */
+.library-card[aria-busy="true"] > .complete-action {
+  visibility: hidden;
+}
+.quick-host {
+  position: relative;
+}
+.quick-host > .complete-action {
+  width: 34px;
+  min-height: 34px;
+  padding: 0.4rem;
+}
+.backlog-grid .quick-host > .complete-action {
+  top: 0.4rem;
+  right: 0.4rem;
+}
+.playing-list .quick-host {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.playing-list .quick-host > .playing-row {
+  flex: 1;
+  min-width: 0;
+}
+.playing-list .quick-host > .complete-action {
+  position: static;
+  flex: none;
+}
+@media (hover: hover) {
+  .library-card:not(:hover, :focus-within) > .complete-action,
+  .quick-host:not(:hover, :focus-within) > .complete-action {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .complete-action {
+    transition: none;
+  }
+}
+@media (max-width: 600px) {
+  .quick-host > .complete-action {
+    width: 40px;
+    min-height: 40px;
+  }
+}
+/* Library controls on the detail page. */
+.entry-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+.entry-status {
+  flex: 1 1 12rem;
+  max-width: 16rem;
+}
+.entry-status label {
+  display: block;
+  margin-bottom: 0.4rem;
+  font-size: 0.8125rem;
+}
+.entry-status select {
+  appearance: none;
+  width: 100%;
+  padding-right: 1.8rem;
+}
+.entry-actions > button {
+  flex: none;
+}
+@media (max-width: 600px) {
+  .entry-status {
+    max-width: none;
+    flex-basis: 100%;
+  }
+  .entry-actions > button {
+    flex: 1 1 auto;
   }
 }

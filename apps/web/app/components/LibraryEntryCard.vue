@@ -6,8 +6,35 @@ import {
   type LibraryEntryView,
   type PlayStatus,
 } from "#shared/library";
-defineProps<{ entry: LibraryEntryView; disabled?: boolean; saving?: boolean; returnTo: string }>();
+const props = defineProps<{
+  entry: LibraryEntryView;
+  disabled?: boolean;
+  saving?: boolean;
+  returnTo: string;
+}>();
 const emit = defineEmits<{ status: [status: PlayStatus]; favorite: []; remove: [] }>();
+const statusSelect = useTemplateRef<HTMLSelectElement>("statusSelect");
+// The optimistic change removes the quick action, so focus moves to the status it changed once
+// the card accepts input again.
+const focusStatus = ref(false);
+function complete() {
+  focusStatus.value = true;
+  emit("status", "completed");
+}
+watch(
+  () => props.disabled,
+  async (disabled) => {
+    if (disabled || !focusStatus.value) {
+      return;
+    }
+    focusStatus.value = false;
+    await nextTick();
+    if (!document.activeElement || document.activeElement === document.body) {
+      statusSelect.value?.focus();
+    }
+  },
+  { flush: "post" },
+);
 </script>
 
 <template>
@@ -43,6 +70,13 @@ const emit = defineEmits<{ status: [status: PlayStatus]; favorite: []; remove: [
       </GameCover>
       <h3>{{ entry.display.title }}</h3></NuxtLink
     >
+    <CompleteButton
+      v-if="entry.status !== 'completed'"
+      :title="entry.display.title"
+      label="Abschließen"
+      :disabled="disabled"
+      @complete="complete()"
+    />
     <p class="muted">{{ ownershipLabels[entry.ownership] }} · {{ platformLabel(entry) }}</p>
     <p v-if="entry.catalogStatus !== 'available'" class="muted">
       {{
@@ -57,6 +91,7 @@ const emit = defineEmits<{ status: [status: PlayStatus]; favorite: []; remove: [
     <div class="library-status-control">
       <select
         :id="`status-${entry.gameId}`"
+        ref="statusSelect"
         :value="entry.status"
         :disabled="disabled"
         @change="emit('status', ($event.target as HTMLSelectElement).value as PlayStatus)"

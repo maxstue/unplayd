@@ -197,7 +197,7 @@ func upsertGame(ctx context.Context, tx *sql.Tx, game SourceGame, platformIDs []
 			return "", err
 		}
 		if game.Source == "igdb" {
-			if _, err := tx.ExecContext(ctx, `INSERT INTO catalog.refresh_jobs(game_id, next_run_at) VALUES ($1, now() + interval '24 hours')`, id); err != nil {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO catalog.refresh_jobs(game_id, next_run_at) VALUES ($1, now() + interval '7 days')`, id); err != nil {
 				return "", err
 			}
 		}

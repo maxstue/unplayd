@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // fakeSource answers searches with games and looks up details and children
@@ -42,6 +43,16 @@ func (f *fakeSource) Children(_ context.Context, parentIDs []string) ([]SourceGa
 	f.calls++
 	f.requests = append(f.requests, "children")
 	return f.lookup(func(game SourceGame) bool { return slices.Contains(parentIDs, game.ParentExternalID) }), f.err
+}
+
+func (f *fakeSource) UpdatedAt(_ context.Context, externalIDs []string) (map[string]time.Time, error) {
+	f.calls++
+	f.requests = append(f.requests, "updated")
+	updated := map[string]time.Time{}
+	for _, game := range f.lookup(func(game SourceGame) bool { return slices.Contains(externalIDs, game.ExternalID) }) {
+		updated[game.ExternalID] = game.SourceUpdatedAt
+	}
+	return updated, f.err
 }
 
 func (f *fakeSource) lookup(match func(SourceGame) bool) []SourceGame {

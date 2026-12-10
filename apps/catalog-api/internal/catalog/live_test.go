@@ -56,6 +56,24 @@ func TestLiveIGDBBundling(t *testing.T) {
 			t.Fatal("the Resident Evil 2 remake is not bundled under the original")
 		}
 	})
+	t.Run("updated_at check matches loaded games", func(t *testing.T) {
+		loaded, err := client.Games(t.Context(), []string{"1942", "7346"})
+		if err != nil || len(loaded) != 2 {
+			t.Fatalf("games = %+v, %v", loaded, err)
+		}
+		updated, err := client.UpdatedAt(t.Context(), []string{"1942", "7346", "999999999"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(updated) != 2 {
+			t.Fatalf("updated = %v, want only the two known games", updated)
+		}
+		for _, game := range loaded {
+			if game.SourceUpdatedAt.IsZero() || !updated[game.ExternalID].Equal(game.SourceUpdatedAt) {
+				t.Fatalf("%s: check %v, loaded %v", game.ExternalID, updated[game.ExternalID], game.SourceUpdatedAt)
+			}
+		}
+	})
 	for _, tc := range []struct {
 		category catalog.Category
 		kinds    []catalog.Kind

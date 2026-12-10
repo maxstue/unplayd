@@ -31,8 +31,9 @@ const readiness = "/health/ready";
 
 // Serverless (app sleeping): a service sleeps after about 10 minutes without outbound traffic
 // and wakes on the next request, public or over the private network. Postgres stays awake so a
-// waking service never waits for a cold database. The catalog refresh worker waits for the next
-// due job instead of polling, so it does not keep catalog-api awake.
+// waking service never waits for a cold database. The catalog refresh worker only checks games
+// shortly after they are read and waits for the next due job instead of polling, so it does not
+// keep catalog-api awake.
 const sleepApplication = true;
 
 // Hobby plans have no Railway Postgres backups. pg_dump runs as a cron job into a dedicated bucket

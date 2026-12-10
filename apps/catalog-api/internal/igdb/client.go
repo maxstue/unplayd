@@ -25,7 +25,7 @@ const (
 	defaultAPIURL    = "https://api.igdb.com/v4"
 	defaultTokenURL  = "https://id.twitch.tv/oauth2/token"
 	coverURLPrefix   = "https://images.igdb.com/igdb/image/upload/t_cover_big/"
-	gameFields       = "name,cover.image_id,platforms.name,game_type,parent_game,version_parent"
+	gameFields       = "name,cover.image_id,platforms.name,game_type,parent_game,version_parent,updated_at"
 	maxResultLimit   = 500
 	maxAttempts      = 3
 	maxRetryAfter    = 5 * time.Second
@@ -172,6 +172,33 @@ func (c *Client) Children(ctx context.Context, parentIDs []string) ([]catalog.So
 		gameFields, ids, ids, maxResultLimit))
 }
 
+// UpdatedAt returns when IGDB last changed each of the given games, in one
+// request that loads no other fields. Unknown IDs are omitted.
+func (c *Client) UpdatedAt(ctx context.Context, externalIDs []string) (map[string]time.Time, error) {
+	if err := validateIDs(externalIDs); err != nil {
+		return nil, err
+	}
+	body, err := c.post(ctx, c.apiURL+"/games", fmt.Sprintf(`fields updated_at; where id = (%s); limit %d;`,
+		strings.Join(externalIDs, ","), len(externalIDs)))
+	if err != nil {
+		return nil, err
+	}
+	var found []struct {
+		ID        int64 `json:"id"`
+		UpdatedAt int64 `json:"updated_at"`
+	}
+	if err := json.Unmarshal(body, &found); err != nil || found == nil {
+		return nil, fmt.Errorf("%w: malformed games response", ErrUnavailable)
+	}
+	updated := make(map[string]time.Time, len(found))
+	for _, game := range found {
+		if game.ID > 0 {
+			updated[strconv.FormatInt(game.ID, 10)] = time.Unix(game.UpdatedAt, 0).UTC()
+		}
+	}
+	return updated, nil
+}
+
 func validateIDs(ids []string) error {
 	if len(ids) < 1 || len(ids) > maxResultLimit {
 		return fmt.Errorf("%w: requests require 1 to %d IDs", ErrRejected, maxResultLimit)
@@ -190,6 +217,7 @@ type igdbGame struct {
 	GameType      *int64 `json:"game_type"`
 	ParentGame    int64  `json:"parent_game"`
 	VersionParent int64  `json:"version_parent"`
+	UpdatedAt     int64  `json:"updated_at"`
 	Cover         *struct {
 		ImageID string `json:"image_id"`
 	} `json:"cover"`
@@ -244,6 +272,9 @@ func mapGame(game igdbGame) (catalog.SourceGame, bool) {
 	}
 	if parent > 0 && parent != game.ID {
 		mapped.ParentExternalID = strconv.FormatInt(parent, 10)
+	}
+	if game.UpdatedAt > 0 {
+		mapped.SourceUpdatedAt = time.Unix(game.UpdatedAt, 0).UTC()
 	}
 	if game.Cover != nil && imageIDPattern.MatchString(game.Cover.ImageID) {
 		mapped.CoverURL = coverURLPrefix + game.Cover.ImageID + ".jpg"

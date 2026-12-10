@@ -302,3 +302,28 @@ func TestServiceStopCancelsAndRejectsSearchRefreshes(t *testing.T) {
 	}
 	service.Stop()
 }
+
+func TestIdleWaitFollowsNextDueJob(t *testing.T) {
+	store, db := newTestStore(t)
+	p := DefaultRefreshPolicy()
+	if got := store.idleWait(t.Context(), p); got != p.Idle {
+		t.Fatalf("empty queue waits %s, want %s", got, p.Idle)
+	}
+	upsertOne(t, store, zelda)
+	if _, err := db.Exec(`UPDATE catalog.refresh_jobs SET next_run_at=now()+interval '10 minutes'`); err != nil {
+		t.Fatal(err)
+	}
+	if got := store.idleWait(t.Context(), p); got < 9*time.Minute || got > 10*time.Minute {
+		t.Fatalf("waits %s, want about 10m", got)
+	}
+	if _, err := db.Exec(`UPDATE catalog.refresh_jobs SET next_run_at=now()+interval '30 days'`); err != nil {
+		t.Fatal(err)
+	}
+	if got := store.idleWait(t.Context(), p); got != p.Idle {
+		t.Fatalf("distant job waits %s, want %s", got, p.Idle)
+	}
+	dueRefresh(t, db)
+	if got := store.idleWait(t.Context(), p); got != p.Poll {
+		t.Fatalf("due job waits %s, want %s", got, p.Poll)
+	}
+}

@@ -41,7 +41,7 @@ var (
 // Service answers catalog reads from stored games. Searches that the provider
 // has not answered within the freshness period are refreshed first; details
 // and batches never contact the provider, so stored games stay readable
-// during provider outages.
+// during provider outages. They queue a background check of the read games instead.
 type Service struct {
 	store    *Store
 	importer *Importer
@@ -130,12 +130,36 @@ func (s *Service) Detail(ctx context.Context, id string) (Detail, error) {
 	if err != nil {
 		return Detail{}, err
 	}
-	return s.store.Detail(ctx, id)
+	detail, err := s.store.Detail(ctx, id)
+	if err == nil {
+		s.queueChecks(ctx, []string{detail.Game.ID})
+	}
+	return detail, err
 }
 
 // Batch classifies stored games by ID.
 func (s *Service) Batch(ctx context.Context, ids []string) (Batch, error) {
-	return s.store.Batch(ctx, ids)
+	batch, err := s.store.Batch(ctx, ids)
+	if err == nil && len(batch.Games) > 0 {
+		found := make([]string, len(batch.Games))
+		for index, game := range batch.Games {
+			found[index] = game.ID
+		}
+		s.queueChecks(ctx, found)
+	}
+	return batch, err
+}
+
+// queueChecks asks the refresh worker to check games that were just read. The
+// read itself never waits for the provider and never fails because of this.
+// A refreshed child also refreshes its parent and siblings.
+func (s *Service) queueChecks(ctx context.Context, ids []string) {
+	if s.importer == nil {
+		return
+	}
+	if err := s.store.queueChecks(ctx, ids); err != nil {
+		s.logger.WarnContext(ctx, "refresh check not queued", "error", err.Error())
+	}
 }
 
 // Stop prevents new refreshes and cancels outstanding provider work.

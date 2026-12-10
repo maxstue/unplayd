@@ -196,8 +196,10 @@ func upsertGame(ctx context.Context, tx *sql.Tx, game SourceGame, platformIDs []
 			VALUES ($1, $2, $3)`, game.Source, game.ExternalID, id); err != nil {
 			return "", err
 		}
+		// Jobs only become due once the game is read (queueChecks).
 		if game.Source == "igdb" {
-			if _, err := tx.ExecContext(ctx, `INSERT INTO catalog.refresh_jobs(game_id, next_run_at) VALUES ($1, now() + interval '7 days')`, id); err != nil {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO catalog.refresh_jobs(game_id, next_run_at, source_updated_at)
+				VALUES ($1, 'infinity', $2)`, id, sourceUpdatedAt(game)); err != nil {
 				return "", err
 			}
 		}
@@ -217,10 +219,21 @@ func upsertGame(ctx context.Context, tx *sql.Tx, game SourceGame, platformIDs []
 		SELECT EXISTS (SELECT 1 FROM removed) OR EXISTS (SELECT 1 FROM added)`, id, platformIDs).Scan(&platformsChanged); err != nil {
 		return "", err
 	}
+	if game.Source == "igdb" && !game.SourceUpdatedAt.IsZero() {
+		// Loaded data is as new as the provider reports; a later check can skip it.
+		if _, err := tx.ExecContext(ctx, `UPDATE catalog.refresh_jobs SET source_updated_at = $2
+			WHERE game_id = $1 AND (source_updated_at IS NULL OR source_updated_at < $2)`, id, game.SourceUpdatedAt); err != nil {
+			return "", err
+		}
+	}
 	_, err = tx.ExecContext(ctx, `UPDATE catalog.games SET title = $2, cover_url = $3, kind = $5, updated_at = now()
 		WHERE id = $1 AND (title IS DISTINCT FROM $2 OR cover_url IS DISTINCT FROM $3 OR kind IS DISTINCT FROM $5 OR $4)`,
 		id, game.Title, cover, platformsChanged, game.Kind)
 	return id, err
+}
+
+func sourceUpdatedAt(game SourceGame) sql.NullTime {
+	return sql.NullTime{Time: game.SourceUpdatedAt, Valid: !game.SourceUpdatedAt.IsZero()}
 }
 
 // assignParents links every batch game to the top of its parent chain. Stored

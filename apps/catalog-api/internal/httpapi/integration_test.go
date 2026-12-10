@@ -50,6 +50,16 @@ func (p *providerStub) Children(_ context.Context, ids []string) ([]catalog.Sour
 	return p.match(func(game catalog.SourceGame) bool { return slices.Contains(ids, game.ParentExternalID) }), p.err
 }
 
+func (p *providerStub) UpdatedAt(_ context.Context, ids []string) (map[string]time.Time, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	updated := map[string]time.Time{}
+	for _, game := range p.match(func(game catalog.SourceGame) bool { return slices.Contains(ids, game.ExternalID) }) {
+		updated[game.ExternalID] = game.SourceUpdatedAt
+	}
+	return updated, p.err
+}
+
 func (p *providerStub) match(keep func(catalog.SourceGame) bool) []catalog.SourceGame {
 	if p.err != nil {
 		return nil

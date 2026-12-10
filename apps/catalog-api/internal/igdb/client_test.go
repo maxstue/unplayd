@@ -124,7 +124,7 @@ func TestSearchMapsGamesWithCoversAndPlatforms(t *testing.T) {
 		if r.Header.Get("Authorization") != "Bearer "+issuedToken(1) {
 			t.Error("IGDB request did not use the issued app token")
 		}
-		want := `search "Zelda \"Breath\" \\"; fields name,cover.image_id,platforms.name,game_type,parent_game,version_parent; limit 10;`
+		want := `search "Zelda \"Breath\" \\"; fields name,cover.image_id,platforms.name,game_type,parent_game,version_parent,updated_at; limit 10;`
 		if body := readBody(t, r); body != want {
 			t.Errorf("query = %q, want %q", body, want)
 		}
@@ -155,7 +155,7 @@ func TestSearchMapsGamesWithCoversAndPlatforms(t *testing.T) {
 
 func TestGamesRequestsDetailsByExternalID(t *testing.T) {
 	_, client := newFakeIGDB(t, func(w http.ResponseWriter, r *http.Request) {
-		want := `fields name,cover.image_id,platforms.name,game_type,parent_game,version_parent; where id = (1942,7346); limit 2;`
+		want := `fields name,cover.image_id,platforms.name,game_type,parent_game,version_parent,updated_at; where id = (1942,7346); limit 2;`
 		if body := readBody(t, r); body != want {
 			t.Errorf("query = %q, want %q", body, want)
 		}
@@ -164,6 +164,38 @@ func TestGamesRequestsDetailsByExternalID(t *testing.T) {
 	games, err := client.Games(t.Context(), []string{"1942", "7346"})
 	if err != nil || len(games) != 1 || games[0].ExternalID != "1942" {
 		t.Fatalf("unexpected details: %+v, %v", games, err)
+	}
+}
+
+func TestUpdatedAtChecksGamesInOneLightRequest(t *testing.T) {
+	_, client := newFakeIGDB(t, func(w http.ResponseWriter, r *http.Request) {
+		want := `fields updated_at; where id = (1942,7346,9); limit 3;`
+		if body := readBody(t, r); body != want {
+			t.Errorf("query = %q, want %q", body, want)
+		}
+		_, _ = io.WriteString(w, `[{"id": 1942, "updated_at": 1764374400}, {"id": 7346, "updated_at": 1700000000}]`)
+	})
+	updated, err := client.UpdatedAt(t.Context(), []string{"1942", "7346", "9"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]time.Time{"1942": time.Unix(1764374400, 0).UTC(), "7346": time.Unix(1700000000, 0).UTC()}
+	if !reflect.DeepEqual(updated, want) {
+		t.Fatalf("updated = %v, want %v", updated, want)
+	}
+	if _, err := client.UpdatedAt(t.Context(), []string{"x"}); !errors.Is(err, ErrRejected) {
+		t.Fatalf("invalid ID accepted: %v", err)
+	}
+}
+
+func TestGamesMapProviderUpdateTime(t *testing.T) {
+	_, client := newFakeIGDB(t, respond(http.StatusOK, `[{"id": 1942, "name": "The Witcher 3", "updated_at": 1764374400}, {"id": 2, "name": "Never updated"}]`))
+	games, err := client.Games(t.Context(), []string{"1942", "2"})
+	if err != nil || len(games) != 2 {
+		t.Fatalf("games = %+v, %v", games, err)
+	}
+	if !games[0].SourceUpdatedAt.Equal(time.Unix(1764374400, 0)) || !games[1].SourceUpdatedAt.IsZero() {
+		t.Fatalf("update times = %v, %v", games[0].SourceUpdatedAt, games[1].SourceUpdatedAt)
 	}
 }
 

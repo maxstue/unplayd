@@ -132,6 +132,8 @@ type SourceGame struct {
 	// CoverURL is empty when the provider has no cover.
 	CoverURL  string
 	Platforms []SourcePlatform
+	// SourceUpdatedAt is when the provider last changed the game, or zero.
+	SourceUpdatedAt time.Time
 }
 
 type Platform struct {
@@ -190,6 +192,9 @@ type Source interface {
 	Games(ctx context.Context, externalIDs []string) ([]SourceGame, error)
 	// Children returns games whose direct parent is one of parentIDs.
 	Children(ctx context.Context, parentIDs []string) ([]SourceGame, error)
+	// UpdatedAt returns when the provider last changed each game, keyed by
+	// external ID, in one lightweight request. Unknown games are omitted.
+	UpdatedAt(ctx context.Context, externalIDs []string) (map[string]time.Time, error)
 }
 
 // Importer stores provider results under stable catalog identities.

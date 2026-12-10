@@ -704,3 +704,30 @@ func TestConcurrentDistinctSearchAdmissionIsBounded(t *testing.T) {
 		t.Fatal("Stop/Wait left background searches running")
 	}
 }
+
+func TestReadsQueueChecksWithoutCallingTheProvider(t *testing.T) {
+	store, db := newTestStore(t)
+	game := upsertOne(t, store, zelda)
+	other := upsertOne(t, store, witcher)
+	source := &fakeSource{known: []SourceGame{zelda, witcher}}
+	service := newTestService(store, source, testPolicy)
+	if _, err := service.Detail(t.Context(), game.ID); err != nil {
+		t.Fatal(err)
+	}
+	assertCount(t, db, 1, `SELECT count(*) FROM catalog.refresh_jobs WHERE game_id=$1 AND isfinite(next_run_at)`, game.ID)
+	if _, err := service.Batch(t.Context(), []string{other.ID}); err != nil {
+		t.Fatal(err)
+	}
+	assertCount(t, db, 2, `SELECT count(*) FROM catalog.refresh_jobs WHERE isfinite(next_run_at)`)
+	if source.calls != 0 {
+		t.Fatalf("reads called the provider %d times", source.calls)
+	}
+	// Without an importer nothing would process the jobs, so reads queue nothing.
+	if _, err := db.Exec(`UPDATE catalog.refresh_jobs SET next_run_at='infinity'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := newTestService(store, nil, testPolicy).Detail(t.Context(), game.ID); err != nil {
+		t.Fatal(err)
+	}
+	assertCount(t, db, 0, `SELECT count(*) FROM catalog.refresh_jobs WHERE isfinite(next_run_at)`)
+}

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"log/slog"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -16,31 +17,47 @@ func dueRefresh(t *testing.T, db *sql.DB) {
 		t.Fatal(err)
 	}
 }
+func claimJobs(t *testing.T, store *Store) refreshClaim {
+	t.Helper()
+	claim, err := store.claimRefresh(t.Context(), DefaultRefreshPolicy())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return claim
+}
+
+func succeeded(claim refreshClaim) []refreshOutcome {
+	return make([]refreshOutcome, len(claim.Jobs))
+}
+
 func TestRefreshLeaseRecoveryFencesOldResults(t *testing.T) {
 	store, db := newTestStore(t)
 	game := upsertOne(t, store, zelda)
+	upsertOne(t, store, witcher)
 	dueRefresh(t, db)
-	p := DefaultRefreshPolicy()
-	old, err := store.claimRefresh(t.Context(), p)
-	if err != nil {
+	old := claimJobs(t, store)
+	if len(old.Jobs) != 2 {
+		t.Fatalf("claimed %d jobs, want both due jobs in one batch", len(old.Jobs))
+	}
+	if again := claimJobs(t, store); len(again.Jobs) != 0 {
+		t.Fatalf("duplicate claim: %+v", again)
+	}
+	// Only one job of the batch expires and moves to a new owner.
+	if _, err := db.Exec(`UPDATE catalog.refresh_jobs SET lease_until=now()-interval '1 second' WHERE game_id=$1`, game.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.claimRefresh(t.Context(), p); !errors.Is(err, sql.ErrNoRows) {
-		t.Fatalf("duplicate claim: %v", err)
-	}
-	if _, err := db.Exec(`UPDATE catalog.refresh_jobs SET lease_until=now()-interval '1 second'`); err != nil {
-		t.Fatal(err)
-	}
-	fresh, err := NewStore(db).claimRefresh(t.Context(), p)
-	if err != nil {
-		t.Fatal(err)
+	fresh := claimJobs(t, NewStore(db))
+	if len(fresh.Jobs) != 1 || fresh.Jobs[0].ID != game.ID {
+		t.Fatalf("recovered claim: %+v", fresh)
 	}
 	changed := zelda
 	changed.Title = "New title"
-	if err := store.finishRefresh(t.Context(), old, []SourceGame{changed}, p.Interval, "", false); !errors.Is(err, errLeaseLost) {
+	if err := store.finishRefresh(t.Context(), old, []SourceGame{changed}, succeeded(old)); !errors.Is(err, errLeaseLost) {
 		t.Fatalf("stale owner: %v", err)
 	}
-	if err := store.finishRefresh(t.Context(), fresh, []SourceGame{zelda}, p.Interval, "", false); err != nil {
+	assertCount(t, db, 0, `SELECT count(*) FROM catalog.games WHERE title='New title'`)
+	assertCount(t, db, 2, `SELECT count(*) FROM catalog.refresh_jobs WHERE state='running'`)
+	if err := store.finishRefresh(t.Context(), fresh, []SourceGame{zelda}, succeeded(fresh)); err != nil {
 		t.Fatal(err)
 	}
 	detail, err := store.Detail(t.Context(), game.ID)
@@ -50,29 +67,135 @@ func TestRefreshLeaseRecoveryFencesOldResults(t *testing.T) {
 	if detail.Game.Title != game.Title || !detail.Game.UpdatedAt.Equal(game.UpdatedAt) {
 		t.Fatal("unchanged refresh changed data")
 	}
-	assertCount(t, db, 1, `SELECT count(*) FROM catalog.refresh_jobs WHERE state='pending' AND attempts=0 AND last_success_at IS NOT NULL AND next_run_at>now()`)
+	assertCount(t, db, 1, `SELECT count(*) FROM catalog.refresh_jobs WHERE state='pending' AND attempts=0 AND last_success_at IS NOT NULL AND next_run_at='infinity'`)
 }
 func TestConcurrentRefreshClaimsHaveOneOwner(t *testing.T) {
 	store, db := newTestStore(t)
 	upsertOne(t, store, zelda)
+	upsertOne(t, store, witcher)
 	dueRefresh(t, db)
 	var wg sync.WaitGroup
-	results := make(chan error, 2)
+	results := make(chan refreshClaim, 2)
 	for range 2 {
-		wg.Go(func() { _, err := store.claimRefresh(t.Context(), DefaultRefreshPolicy()); results <- err })
+		wg.Go(func() { results <- claimJobs(t, store) })
 	}
 	wg.Wait()
 	close(results)
-	wins := 0
-	for err := range results {
-		if err == nil {
-			wins++
-		} else if !errors.Is(err, sql.ErrNoRows) {
-			t.Fatal(err)
-		}
+	claimed := 0
+	for claim := range results {
+		claimed += len(claim.Jobs)
 	}
-	if wins != 1 {
-		t.Fatalf("owners=%d", wins)
+	if claimed != 2 {
+		t.Fatalf("claimed %d jobs, want each job once", claimed)
+	}
+	assertCount(t, db, 1, `SELECT count(DISTINCT lease_token) FROM catalog.refresh_jobs`)
+}
+
+func TestNewGamesWaitForAReadBeforeTheirFirstCheck(t *testing.T) {
+	store, db := newTestStore(t)
+	game := upsertOne(t, store, zelda)
+	assertCount(t, db, 1, `SELECT count(*) FROM catalog.refresh_jobs WHERE next_run_at='infinity'`)
+	if claim := claimJobs(t, store); len(claim.Jobs) != 0 {
+		t.Fatalf("unread game claimed: %+v", claim)
+	}
+	if got := store.idleWait(t.Context(), DefaultRefreshPolicy()); got != DefaultRefreshPolicy().Idle {
+		t.Fatalf("parked jobs wait %s", got)
+	}
+	if err := store.queueChecks(t.Context(), []string{game.ID}); err != nil {
+		t.Fatal(err)
+	}
+	assertCount(t, db, 1, `SELECT count(*) FROM catalog.refresh_jobs WHERE next_run_at BETWEEN now() AND now()+interval '31 seconds'`)
+}
+
+func TestQueueChecksRespectsRecentChecksAndRetries(t *testing.T) {
+	store, db := newTestStore(t)
+	checked := upsertOne(t, store, zelda)
+	stale := upsertOne(t, store, witcher)
+	retrying := upsertOne(t, store, bloodAndWine)
+	if _, err := db.Exec(`UPDATE catalog.refresh_jobs SET last_success_at=now()-interval '1 hour' WHERE game_id=$1`, checked.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE catalog.refresh_jobs SET last_success_at=now()-interval '25 hours' WHERE game_id=$1`, stale.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE catalog.refresh_jobs SET attempts=2, last_error_code='provider_unavailable', next_run_at=now()+interval '10 minutes' WHERE game_id=$1`, retrying.ID); err != nil {
+		t.Fatal(err)
+	}
+	ids := []string{checked.ID, stale.ID, retrying.ID}
+	if err := store.queueChecks(t.Context(), ids); err != nil {
+		t.Fatal(err)
+	}
+	assertCount(t, db, 1, `SELECT count(*) FROM catalog.refresh_jobs WHERE game_id=$1 AND next_run_at='infinity'`, checked.ID)
+	assertCount(t, db, 1, `SELECT count(*) FROM catalog.refresh_jobs WHERE game_id=$1 AND next_run_at<now()+interval '31 seconds'`, stale.ID)
+	assertCount(t, db, 1, `SELECT count(*) FROM catalog.refresh_jobs WHERE game_id=$1 AND next_run_at>now()+interval '9 minutes'`, retrying.ID)
+	// A second read of a queued game must not push its check further out.
+	if _, err := db.Exec(`UPDATE catalog.refresh_jobs SET next_run_at=now()+interval '5 seconds' WHERE game_id=$1`, stale.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.queueChecks(t.Context(), ids); err != nil {
+		t.Fatal(err)
+	}
+	assertCount(t, db, 1, `SELECT count(*) FROM catalog.refresh_jobs WHERE game_id=$1 AND next_run_at<now()+interval '6 seconds'`, stale.ID)
+}
+
+func TestRefreshBatchLoadsOnlyChangedGames(t *testing.T) {
+	store, db := newTestStore(t)
+	before := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	unchanged, changed := zelda, witcher
+	unchanged.SourceUpdatedAt, changed.SourceUpdatedAt = before, before
+	upsertOne(t, store, unchanged)
+	upsertOne(t, store, changed)
+	dueRefresh(t, db)
+	changed.SourceUpdatedAt = before.Add(48 * time.Hour)
+	changed.Title = "The Witcher 3: Wild Hunt (updated)"
+	source := &fakeSource{known: []SourceGame{unchanged, changed, bloodAndWine}}
+	store.runNextRefresh(t.Context(), NewImporter(source, store), DefaultRefreshPolicy(), nil, nil, slog.New(slog.DiscardHandler))
+	if want := []string{"updated", "games", "children", "children"}; !slices.Equal(source.requests, want) {
+		t.Fatalf("provider requests = %v, want %v", source.requests, want)
+	}
+	if len(source.externalIDs) != 1 || source.externalIDs[0] != witcher.ExternalID {
+		t.Fatalf("loaded %v, want only the changed game", source.externalIDs)
+	}
+	assertCount(t, db, 1, `SELECT count(*) FROM catalog.games WHERE title=$1`, changed.Title)
+	assertCount(t, db, 1, `SELECT count(*) FROM catalog.games WHERE title=$1`, bloodAndWine.Title)
+	assertCount(t, db, 2, `SELECT count(*) FROM catalog.refresh_jobs j JOIN catalog.external_game_ids e USING (game_id)
+		WHERE e.external_id IN ('7346','1942') AND j.state='pending' AND j.next_run_at='infinity' AND j.last_success_at IS NOT NULL`)
+	assertCount(t, db, 1, `SELECT count(*) FROM catalog.refresh_jobs j JOIN catalog.external_game_ids e USING (game_id)
+		WHERE e.external_id='1942' AND j.source_updated_at=$1`, changed.SourceUpdatedAt)
+}
+
+func TestRefreshBatchMarksOnlyVanishedGamesMissing(t *testing.T) {
+	store, db := newTestStore(t)
+	upsertOne(t, store, zelda)
+	upsertOne(t, store, witcher)
+	dueRefresh(t, db)
+	source := &fakeSource{known: []SourceGame{zelda}}
+	store.runNextRefresh(t.Context(), NewImporter(source, store), DefaultRefreshPolicy(), nil, nil, slog.New(slog.DiscardHandler))
+	assertCount(t, db, 1, `SELECT count(*) FROM catalog.refresh_jobs j JOIN catalog.external_game_ids e USING (game_id)
+		WHERE e.external_id='1942' AND j.state='failed' AND j.last_error_code='provider_missing'`)
+	assertCount(t, db, 1, `SELECT count(*) FROM catalog.refresh_jobs j JOIN catalog.external_game_ids e USING (game_id)
+		WHERE e.external_id='7346' AND j.state='pending' AND j.last_error_code IS NULL`)
+}
+
+func TestRestartedWorkerProcessesWaitingJobs(t *testing.T) {
+	store, db := newTestStore(t)
+	upsertOne(t, store, zelda)
+	upsertOne(t, store, witcher)
+	dueRefresh(t, db)
+	// A previous process died while holding one job.
+	if _, err := db.Exec(`UPDATE catalog.refresh_jobs SET state='running', lease_token=gen_random_uuid(), lease_until=now()-interval '1 second'
+		WHERE game_id=(SELECT game_id FROM catalog.external_game_ids WHERE external_id='7346')`); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
+	defer cancel()
+	source := &fakeSource{known: []SourceGame{zelda, witcher}}
+	if err := NewStore(db).RunRefresh(ctx, NewImporter(source, store), DefaultRefreshPolicy(), nil, nil, slog.New(slog.DiscardHandler)); err != nil {
+		t.Fatal(err)
+	}
+	assertCount(t, db, 2, `SELECT count(*) FROM catalog.refresh_jobs WHERE state='pending' AND last_success_at IS NOT NULL AND next_run_at='infinity'`)
+	if got := slices.Index(source.requests, "updated"); got != 0 || slices.Index(source.requests[1:], "updated") != -1 {
+		t.Fatalf("provider requests = %v, want one batch check", source.requests)
 	}
 }
 
@@ -126,8 +249,8 @@ func (tc refreshOutcomeCase) run(t *testing.T) {
 	}
 	if tc.want == "failed" {
 		dueRefresh(t, db)
-		if _, err := store.claimRefresh(t.Context(), p); !errors.Is(err, sql.ErrNoRows) {
-			t.Fatalf("permanent failure reclaimed: %v", err)
+		if claim := claimJobs(t, store); len(claim.Jobs) != 0 {
+			t.Fatalf("permanent failure reclaimed: %+v", claim)
 		}
 	}
 }
@@ -153,8 +276,8 @@ func TestTransientRefreshFailuresStartANewRoundAfterRecovery(t *testing.T) {
 			t.Fatalf("exhausted retry round waits %fs, want at least %v", delay, p.Recovery)
 		}
 	}
-	if _, err := store.claimRefresh(t.Context(), p); !errors.Is(err, sql.ErrNoRows) {
-		t.Fatalf("refresh reclaimed before recovery: %v", err)
+	if claim := claimJobs(t, store); len(claim.Jobs) != 0 {
+		t.Fatalf("refresh reclaimed before recovery: %+v", claim)
 	}
 	// The next round must call the provider again and commit its recovered data.
 	dueRefresh(t, db)
@@ -197,7 +320,7 @@ type blockedRefreshSource struct {
 	started chan struct{}
 }
 
-func (s blockedRefreshSource) Games(ctx context.Context, _ []string) ([]SourceGame, error) {
+func (s blockedRefreshSource) UpdatedAt(ctx context.Context, _ []string) (map[string]time.Time, error) {
 	close(s.started)
 	<-ctx.Done()
 	return nil, ctx.Err()
@@ -310,6 +433,9 @@ func TestIdleWaitFollowsNextDueJob(t *testing.T) {
 		t.Fatalf("empty queue waits %s, want %s", got, p.Idle)
 	}
 	upsertOne(t, store, zelda)
+	if got := store.idleWait(t.Context(), p); got != p.Idle {
+		t.Fatalf("parked job waits %s, want %s", got, p.Idle)
+	}
 	if _, err := db.Exec(`UPDATE catalog.refresh_jobs SET next_run_at=now()+interval '10 minutes'`); err != nil {
 		t.Fatal(err)
 	}

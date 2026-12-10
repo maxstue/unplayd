@@ -273,9 +273,7 @@ func mapGame(game igdbGame) (catalog.SourceGame, bool) {
 	if parent > 0 && parent != game.ID {
 		mapped.ParentExternalID = strconv.FormatInt(parent, 10)
 	}
-	if game.UpdatedAt > 0 {
-		mapped.SourceUpdatedAt = time.Unix(game.UpdatedAt, 0).UTC()
-	}
+	mapped.SourceUpdatedAt = unixTime(game.UpdatedAt)
 	if game.Cover != nil && imageIDPattern.MatchString(game.Cover.ImageID) {
 		mapped.CoverURL = coverURLPrefix + game.Cover.ImageID + ".jpg"
 	}
@@ -285,6 +283,14 @@ func mapGame(game igdbGame) (catalog.SourceGame, bool) {
 		}
 	}
 	return mapped, true
+}
+
+// unixTime converts an IGDB timestamp; missing values become the zero time.
+func unixTime(seconds int64) time.Time {
+	if seconds <= 0 {
+		return time.Time{}
+	}
+	return time.Unix(seconds, 0).UTC()
 }
 
 // post sends an Apicalypse query and writes one log entry per call with its

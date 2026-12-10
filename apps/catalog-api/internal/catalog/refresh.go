@@ -351,35 +351,48 @@ func (i *Importer) fetchRefresh(ctx context.Context, jobs []refreshJob) (refresh
 	if err != nil {
 		return refreshResult{}, err
 	}
+	changed := changedSince(jobs, ids, checked)
+	result.checked = checked
+	for chunk := range slices.Chunk(changed, refreshLoadChunk) {
+		games, err := i.loadChanged(ctx, chunk, result.checked)
+		if err != nil {
+			return refreshResult{}, err
+		}
+		result.games = append(result.games, games...)
+	}
+	result.changed = len(changed)
+	return result, nil
+}
+
+// changedSince lists the checked games the provider changed after their stored data.
+func changedSince(jobs []refreshJob, ids []string, checked map[string]time.Time) []string {
 	var changed []string
 	for _, id := range ids {
 		at, ok := checked[id]
 		if !ok {
 			continue
 		}
-		result.checked[id] = at
 		if stored := storedUpdate(jobs, id); !stored.Valid || at.After(stored.Time) {
 			changed = append(changed, id)
 		}
 	}
-	for chunk := range slices.Chunk(changed, refreshLoadChunk) {
-		found, err := i.source.Games(ctx, chunk)
-		if err != nil {
-			return refreshResult{}, err
-		}
-		for _, id := range chunk {
-			if !slices.ContainsFunc(found, func(game SourceGame) bool { return game.ExternalID == id }) {
-				delete(result.checked, id)
-			}
-		}
-		batch, err := i.withRelatives(ctx, found)
-		if err != nil {
-			return refreshResult{}, err
-		}
-		result.games = append(result.games, batch.games...)
+	return changed
+}
+
+// loadChanged loads changed games with their relatives. Games the provider no
+// longer returns are removed from checked, so their jobs end as missing.
+func (i *Importer) loadChanged(ctx context.Context, ids []string, checked map[string]time.Time) ([]SourceGame, error) {
+	found, err := i.source.Games(ctx, ids)
+	if err != nil {
+		return nil, err
 	}
-	result.changed = len(changed)
-	return result, nil
+	for _, id := range ids {
+		if !slices.ContainsFunc(found, func(game SourceGame) bool { return game.ExternalID == id }) {
+			delete(checked, id)
+		}
+	}
+	batch, err := i.withRelatives(ctx, found)
+	return batch.games, err
 }
 
 func storedUpdate(jobs []refreshJob, externalID string) sql.NullTime {

@@ -39,12 +39,33 @@ test("a cold search shows results after the catalog asks the browser to retry", 
   request,
 }) => {
   await request.post(`${fixture}/config`, { data: { pendingSearch: true } });
+  const fullResponseAllowed = Promise.withResolvers<undefined>();
+  await page.route(/\/api\/games\?/, async (route) => {
+    const response = await route.fetch();
+    if (response.ok()) {
+      await fullResponseAllowed.promise;
+    }
+    await route.fulfill({ response });
+  });
   const pending = page.waitForResponse(
     (response) => new URL(response.url()).pathname === "/api/games" && response.status() === 503,
   );
-  await page.goto("/?query=Hollow+Knight");
-  expect((await pending).headers()["retry-after"]).toBe("1");
-  await expect(page.getByRole("heading", { name: "Hollow Knight", exact: true })).toBeVisible();
+  const ready = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === "/api/games" && response.status() === 200,
+  );
+  const results = page.getByRole("region", { name: /Suchergebnisse/ });
+  const result = results.getByRole("heading", { name: "Hollow Knight", exact: true });
+  try {
+    await page.goto("/?query=Hollow+Knight");
+    expect((await pending).headers()["retry-after"]).toBe("1");
+    await expect(result).toBeVisible();
+    await expect(results).toHaveAttribute("aria-busy", "true");
+  } finally {
+    fullResponseAllowed.resolve(undefined);
+  }
+  await ready;
+  await expect(results).toHaveAttribute("aria-busy", "false");
+  await expect(result).toBeVisible();
 });
 
 test("a status mutation finishing after a filter change reconciles the current view", async ({

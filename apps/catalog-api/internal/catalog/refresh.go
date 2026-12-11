@@ -333,10 +333,18 @@ type refreshResult struct {
 	changed int
 }
 
+type backgroundRefreshKey struct{}
+
+// IsBackgroundRefresh reports whether a provider call belongs to the refresh worker.
+func IsBackgroundRefresh(ctx context.Context) bool {
+	return ctx.Value(backgroundRefreshKey{}) == true
+}
+
 // fetchRefresh performs no writes: only the current lease owner may commit
 // results. It checks every job with one request and loads only the games the
 // provider changed since their stored data.
 func (i *Importer) fetchRefresh(ctx context.Context, jobs []refreshJob) (refreshResult, error) {
+	ctx = context.WithValue(ctx, backgroundRefreshKey{}, true)
 	result := refreshResult{checked: map[string]time.Time{}}
 	ids := make([]string, 0, len(jobs))
 	for _, job := range jobs {

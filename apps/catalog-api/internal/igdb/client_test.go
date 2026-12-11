@@ -16,6 +16,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/maxstue/unplayd/apps/catalog-api/internal/catalog"
@@ -50,7 +51,7 @@ func newFakeIGDB(t *testing.T, games http.HandlerFunc) (*fakeIGDB, *Client) {
 	client.apiURL = server.URL + "/v4"
 	client.tokenURL = server.URL + "/oauth2/token"
 	client.retryDelay = time.Millisecond
-	client.rate = &limiter{}
+	client.rate.interval = 0
 	return fake, client
 }
 
@@ -444,12 +445,14 @@ func TestProviderCallsAreLoggedWithDurationAndOutcomeButNoQuery(t *testing.T) {
 				t.Fatalf("want exactly one JSON log entry, got %q: %v", logs.String(), err)
 			}
 			if entry["msg"] != "provider call" || entry["level"] != tc.level || entry["provider"] != "igdb" ||
-				entry["endpoint"] != "/games" || entry["outcome"] != tc.outcome ||
-				entry["attempts"] != tc.attempts || entry["status"] != tc.status {
+				entry["endpoint"] != "/games" || entry["operation"] != "search" || entry["outcome"] != tc.outcome ||
+				entry["attempts"] != tc.attempts || entry["httpAttempts"] != tc.attempts || entry["status"] != tc.status {
 				t.Fatalf("unexpected provider log entry: %v", entry)
 			}
-			if _, ok := entry["durationMs"].(float64); !ok {
-				t.Fatalf("provider log entry has no duration: %v", entry)
+			for _, field := range []string{"durationMs", "rateLimitWaitMs", "httpDurationMs"} {
+				if value, ok := entry[field].(float64); !ok || value < 0 {
+					t.Fatalf("provider log entry has invalid %s: %v", field, entry)
+				}
 			}
 			for _, private := range []string{"secret search text", fake.clientSecret, issuedToken(1)} {
 				if strings.Contains(logs.String(), private) {
@@ -549,7 +552,7 @@ func TestOpenRequestsAreBounded(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 		_, _ = io.WriteString(w, `[]`)
 	})
-	client.open = make(chan struct{}, 2)
+	client.rate.maxOpen = 2
 	var wg sync.WaitGroup
 	for range 6 {
 		wg.Go(func() {
@@ -566,7 +569,7 @@ func TestOpenRequestsAreBounded(t *testing.T) {
 
 func TestRequestsAreSpacedByRateLimit(t *testing.T) {
 	_, client := newFakeIGDB(t, respond(http.StatusOK, `[]`))
-	client.rate = &limiter{interval: 25 * time.Millisecond}
+	client.rate.interval = 25 * time.Millisecond
 	started := time.Now()
 	for range 4 {
 		if _, err := client.Search(t.Context(), "zelda", catalog.SearchFilter{}, 1); err != nil {
@@ -576,6 +579,41 @@ func TestRequestsAreSpacedByRateLimit(t *testing.T) {
 	if elapsed := time.Since(started); elapsed < 75*time.Millisecond {
 		t.Fatalf("four requests took %v, want at least three intervals", elapsed)
 	}
+}
+
+func TestForegroundRequestsPassQueuedRefreshes(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		l := &limiter{interval: requestInterval, maxOpen: 1}
+		if err := l.acquire(ctx, false); err != nil {
+			t.Fatal(err)
+		}
+		started := make(chan string, 3)
+		call := func(ctx context.Context, name string, background bool) {
+			if err := l.acquire(ctx, background); err == nil {
+				started <- name
+				l.release()
+			}
+		}
+		go call(ctx, "refresh", true)
+		synctest.Wait()
+		cancelled, cancelSearch := context.WithCancel(ctx)
+		defer cancelSearch()
+		go call(cancelled, "cancelled search", false)
+		synctest.Wait()
+		go call(ctx, "search", false)
+		synctest.Wait()
+		cancelSearch()
+		synctest.Wait()
+		l.release()
+
+		for _, want := range []string{"search", "refresh"} {
+			if got := <-started; got != want {
+				t.Fatalf("admitted %s, want %s", got, want)
+			}
+		}
+	})
 }
 
 func TestRetryDelayHonorsBoundedRetryAfter(t *testing.T) {

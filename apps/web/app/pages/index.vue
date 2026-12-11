@@ -10,17 +10,24 @@ onMounted(() => {
   mounted.value = true;
 });
 const searchEnabled = computed(() => mounted.value && enabled.value);
-const { items, status, nextCursor, loadingMore, moreError, retry, loadMore } = useGameSearch(
-  query,
-  searchEnabled,
-  (term, cursor, signal) =>
-    $fetch("/api/games", {
-      query: { query: term, limit: 24, ...(cursor ? { cursor } : {}) },
-      signal,
-      retry: 0,
-    }),
-  { debounceMs: 0, retryPending: true },
-);
+const { items, previewItems, status, nextCursor, loadingMore, moreError, retry, loadMore } =
+  useGameSearch(
+    query,
+    searchEnabled,
+    (term, cursor, signal) =>
+      $fetch("/api/games", {
+        query: { query: term, limit: 24, ...(cursor ? { cursor } : {}) },
+        signal,
+        retry: 0,
+      }),
+    {
+      debounceMs: 0,
+      retryPending: true,
+      fetchPreview: (term, signal) =>
+        $fetch("/api/games/suggestions", { query: { query: term }, signal, retry: 0 }),
+    },
+  );
+const visibleItems = computed(() => (items.value.length ? items.value : previewItems.value));
 async function submitSearch(term: string) {
   if (term === query.value) {
     await retry();
@@ -108,7 +115,7 @@ useHead({ title: "Spiele entdecken · Unplayd" });
           </output>
         </div>
         <output v-if="status === 'loading'" class="state-message muted">
-          Spiele werden gesucht …
+          {{ previewItems.length ? "Suche nach weiteren Treffern …" : "Spiele werden gesucht …" }}
         </output>
         <div v-else-if="status === 'error'" role="alert" class="state-message">
           <p>Die Suche ist gerade nicht verfügbar. Bitte versuche es erneut.</p>
@@ -118,8 +125,8 @@ useHead({ title: "Spiele entdecken · Unplayd" });
           Keine Spiele gefunden. Versuche einen anderen Titel.
         </output>
         <p v-else-if="status === 'idle'" class="muted">Deine Suche beginnt hier.</p>
-        <ul v-if="items.length" class="game-grid">
-          <li v-for="hit in items" :key="hit.game.id">
+        <ul v-if="visibleItems.length" class="game-grid">
+          <li v-for="hit in visibleItems" :key="hit.game.id">
             <GameCard
               :game="hit.game"
               :in-library="inLibrary(hit)"

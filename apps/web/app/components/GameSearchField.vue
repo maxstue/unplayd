@@ -144,13 +144,9 @@ function move(direction: number) {
   }
   const keys = optionKeys.value;
   const current = activeKey.value ? keys.indexOf(activeKey.value) : -1;
-  const next =
-    current < 0
-      ? direction > 0
-        ? 0
-        : keys.length - 1
-      : (current + direction + keys.length) % keys.length;
-  active.value = keys[next] ?? null;
+  // Without a highlight, ArrowDown starts at the first option and ArrowUp wraps to the last.
+  const from = current < 0 && direction < 0 ? 0 : current;
+  active.value = keys[(from + direction + keys.length) % keys.length] ?? null;
   if (active.value) {
     document.getElementById(optionId(active.value))?.scrollIntoView({ block: "nearest" });
   }

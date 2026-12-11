@@ -39,8 +39,9 @@ type SearchRequest struct {
 
 // SearchPage is one page of search hits. NextCursor is empty on the last page.
 type SearchPage struct {
-	Hits       []SearchHit
-	NextCursor string
+	Hits           []SearchHit
+	NextCursor     string
+	RefreshPending bool
 }
 
 // Batch classifies requested catalog IDs. Each ID appears in exactly one list,

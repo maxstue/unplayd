@@ -449,7 +449,7 @@ func TestProviderCallsAreLoggedWithDurationAndOutcomeButNoQuery(t *testing.T) {
 				entry["attempts"] != tc.attempts || entry["httpAttempts"] != tc.attempts || entry["status"] != tc.status {
 				t.Fatalf("unexpected provider log entry: %v", entry)
 			}
-			for _, field := range []string{"durationMs", "rateLimitWaitMs", "httpDurationMs"} {
+			for _, field := range []string{"durationMs", "admissionWaitMs", "httpDurationMs"} {
 				if value, ok := entry[field].(float64); !ok || value < 0 {
 					t.Fatalf("provider log entry has invalid %s: %v", field, entry)
 				}

@@ -597,6 +597,10 @@
           "nextCursor": {
             "type": "string",
             "nullable": true
+          },
+          "refreshPending": {
+            "type": "boolean",
+            "description": "True when these stored results are provisional while a provider refresh is still running. Retry the first page after one second to obtain updated results. Omitted or false when the response is final."
           }
         },
         "required": ["items", "nextCursor"],

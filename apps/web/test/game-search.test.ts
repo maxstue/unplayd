@@ -206,22 +206,63 @@ describe("catalog search lifecycle", () => {
     expect(search.items.value[0]?.game.id).toBe("complete");
   });
 
-  it("cancels a pending retry when input changes", async () => {
-    const pending = Object.assign(new Error("Search still running"), {
-      response: new Response(null, { status: 503, headers: { "Retry-After": "1" } }),
-    });
+  it("keeps polling provisional HTTP 200 pages while showing stored hits", async () => {
     const fetcher = vi
       .fn<Parameters<typeof useGameSearch>[2]>()
-      .mockRejectedValueOnce(pending)
-      .mockResolvedValueOnce(page("Hades"));
+      .mockResolvedValueOnce({ ...page("stored", "provisional-cursor"), refreshPending: true })
+      .mockResolvedValueOnce(page("updated", "final-cursor"));
     const { query, search } = setup(fetcher);
     query.value = "Hollow";
     await vi.advanceTimersByTimeAsync(300);
-    query.value = "Hades";
-    await vi.advanceTimersByTimeAsync(1300);
-    expect(fetcher.mock.calls.map(([term]) => term)).toEqual(["Hollow", "Hades"]);
-    expect(search.items.value[0]?.game.id).toBe("Hades");
+    expect(search.status.value).toBe("loading");
+    expect(search.items.value[0]?.game.id).toBe("stored");
+    expect(search.nextCursor.value).toBeNull();
+    await search.loadMore();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(search.status.value).toBe("success");
+    expect(search.items.value[0]?.game.id).toBe("updated");
+    expect(search.nextCursor.value).toBe("final-cursor");
+    expect(fetcher.mock.calls.map((call) => call[1])).toEqual([null, null]);
   });
+
+  it("bounds provisional polling and preserves stored hits if the refresh never finishes", async () => {
+    const fetcher = vi
+      .fn<Parameters<typeof useGameSearch>[2]>()
+      .mockResolvedValue({ ...page("stored"), refreshPending: true });
+    const { query, search } = setup(fetcher);
+    query.value = "Hollow";
+    await vi.advanceTimersByTimeAsync(24_000);
+    const calls = fetcher.mock.calls.length;
+    expect(search.status.value).toBe("error");
+    expect(search.items.value[0]?.game.id).toBe("stored");
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(fetcher).toHaveBeenCalledTimes(calls);
+  });
+
+  it.each(["503", "provisional 200"])(
+    "cancels a pending retry after %s when input changes",
+    async (response) => {
+      const pending = Object.assign(new Error("Search still running"), {
+        response: new Response(null, { status: 503, headers: { "Retry-After": "1" } }),
+      });
+      const fetcher = vi
+        .fn<Parameters<typeof useGameSearch>[2]>()
+        .mockImplementationOnce(() =>
+          response === "503"
+            ? Promise.reject(pending)
+            : Promise.resolve({ ...page("stored"), refreshPending: true }),
+        )
+        .mockResolvedValueOnce(page("Hades"));
+      const { query, search } = setup(fetcher);
+      query.value = "Hollow";
+      await vi.advanceTimersByTimeAsync(300);
+      query.value = "Hades";
+      await vi.advanceTimersByTimeAsync(1300);
+      expect(fetcher.mock.calls.map(([term]) => term)).toEqual(["Hollow", "Hades"]);
+      expect(search.items.value[0]?.game.id).toBe("Hades");
+    },
+  );
 
   it.each([
     { retryPending: true, retryAfter: "24" },

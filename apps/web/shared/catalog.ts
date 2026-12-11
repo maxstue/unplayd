@@ -24,6 +24,7 @@ export interface GameDetailView {
 export interface CatalogPage {
   items: SearchHit[];
   nextCursor: string | null;
+  refreshPending?: boolean;
 }
 
 export const kindLabels: Record<string, string> = {

@@ -40,20 +40,36 @@ async function waitForSearchRetry(signal: AbortSignal, delayMs: number) {
   signal.throwIfAborted();
 }
 
-async function fetchSearchPage(fetchPage: FetchPage, term: string, signal: AbortSignal) {
+async function fetchSearchPage(
+  fetchPage: FetchPage,
+  term: string,
+  signal: AbortSignal,
+  onPending: (page: CatalogPage) => void,
+) {
   const retryUntil = Date.now() + searchRetryWindowMs;
   for (;;) {
+    let delayMs = 1000;
+    let pendingError: unknown = new Error("Search refresh did not finish in time");
     try {
-      return await fetchPage(term, null, signal);
+      const page = await fetchPage(term, null, signal);
+      if (!page.refreshPending) {
+        return page;
+      }
+      onPending(page);
     } catch (error) {
-      const delayMs = pendingSearchDelayMs(error);
-      if (delayMs === undefined || Date.now() + delayMs >= retryUntil) {
+      const retryDelay = pendingSearchDelayMs(error);
+      if (retryDelay === undefined) {
         throw error;
       }
-      await waitForSearchRetry(signal, delayMs);
-      if (Date.now() >= retryUntil) {
-        throw error;
-      }
+      delayMs = retryDelay;
+      pendingError = error;
+    }
+    if (Date.now() + delayMs >= retryUntil) {
+      throw pendingError;
+    }
+    await waitForSearchRetry(signal, delayMs);
+    if (Date.now() >= retryUntil) {
+      throw pendingError;
     }
   }
 }
@@ -131,7 +147,13 @@ export function useGameSearch(
     try {
       const page =
         retryPending && !append
-          ? await fetchSearchPage(fetchPage, term, signal)
+          ? await fetchSearchPage(fetchPage, term, signal, (page) => {
+              if (current === generation) {
+                items.value = page.items;
+                previewItems.value = [];
+                nextCursor.value = null;
+              }
+            })
           : await fetchPage(term, append ? nextCursor.value : null, signal);
       // Some transports resolve after abort; they must never replace newer results.
       if (current !== generation) {
@@ -190,7 +212,7 @@ export function useGameSearch(
     moreError,
     retry: () => request(),
     loadMore: () => {
-      if (!nextCursor.value || loadingMore.value) {
+      if (!nextCursor.value || loadingMore.value || status.value !== "success") {
         return;
       }
       return request(true);

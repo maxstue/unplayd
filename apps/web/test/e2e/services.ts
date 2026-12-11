@@ -44,6 +44,7 @@ let failLibrary = false;
 let failDelete = false;
 let failCatalog = false;
 let pendingSearch = false;
+let pendingStoredSearch = false;
 let holdStatus = false;
 let failStatus = false;
 let releaseStatus: (() => void) | undefined;
@@ -55,6 +56,7 @@ function reset() {
   failDelete = false;
   failCatalog = false;
   pendingSearch = false;
+  pendingStoredSearch = false;
   holdStatus = false;
   failStatus = false;
 }
@@ -94,6 +96,9 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
     }
     if (typeof config.pendingSearch === "boolean") {
       pendingSearch = config.pendingSearch;
+    }
+    if (typeof config.pendingStoredSearch === "boolean") {
+      pendingStoredSearch = config.pendingStoredSearch;
     }
     if (typeof config.failStatus === "boolean") {
       failStatus = config.failStatus;
@@ -135,11 +140,16 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
         return json(response, {}, 503);
       }
       const query = url.searchParams.get("query")?.toLowerCase() ?? "";
+      const refreshPending = path === "/games" && pendingStoredSearch;
+      if (path === "/games") {
+        pendingStoredSearch = false;
+      }
       return json(response, {
         items: games
           .filter((game) => game.title.toLowerCase().includes(query))
           .map((game) => ({ game, childCounts: [], matchedChildren: [] })),
         nextCursor: null,
+        ...(refreshPending ? { refreshPending: true } : {}),
       });
     }
     const game = games.find((item) => path === `/games/${item.id}`);

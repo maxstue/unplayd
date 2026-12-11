@@ -67,8 +67,9 @@ type searchHitDTO struct {
 }
 
 type gamePageDTO struct {
-	Items      []searchHitDTO `json:"items"`
-	NextCursor *string        `json:"nextCursor"`
+	Items          []searchHitDTO `json:"items"`
+	NextCursor     *string        `json:"nextCursor"`
+	RefreshPending bool           `json:"refreshPending,omitempty"`
 }
 
 type batchRequestDTO struct {
@@ -110,7 +111,7 @@ func (a api) suggestions(w http.ResponseWriter, r *http.Request) {
 }
 
 func writeSearchPage(w http.ResponseWriter, page catalog.SearchPage) {
-	body := gamePageDTO{Items: make([]searchHitDTO, len(page.Hits))}
+	body := gamePageDTO{Items: make([]searchHitDTO, len(page.Hits)), RefreshPending: page.RefreshPending}
 	for index, hit := range page.Hits {
 		counts := make([]kindCountDTO, len(hit.ChildCounts))
 		for i, count := range hit.ChildCounts {

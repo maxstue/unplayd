@@ -307,7 +307,7 @@ func (c *Client) post(ctx context.Context, endpoint, operation, query string) ([
 		"operation", operation, "attempts", call.attempts, "httpAttempts", call.httpAttempts,
 		"status", call.status, "durationMs", time.Since(started).Milliseconds(),
 		"backgroundRefresh", catalog.IsBackgroundRefresh(ctx),
-		"rateLimitWaitMs", call.rateLimitWait.Milliseconds(), "httpDurationMs", call.httpDuration.Milliseconds()}
+		"admissionWaitMs", call.admissionWait.Milliseconds(), "httpDurationMs", call.httpDuration.Milliseconds()}
 	switch {
 	case err == nil:
 		logger.InfoContext(ctx, providerCallMessage, append(attrs, "outcome", "ok")...)
@@ -323,7 +323,7 @@ func (c *Client) post(ctx context.Context, endpoint, operation, query string) ([
 type providerCall struct {
 	attempts      int
 	httpAttempts  int
-	rateLimitWait time.Duration
+	admissionWait time.Duration
 	httpDuration  time.Duration
 	// status is the last HTTP status IGDB answered with, 0 without any answer.
 	status int
@@ -390,7 +390,7 @@ func (c *Client) postWithRetries(ctx context.Context, endpoint, query string, ca
 func (c *Client) send(ctx context.Context, endpoint, query, token string, call *providerCall) (int, []byte, time.Duration, error) {
 	waitStarted := time.Now()
 	err := c.rate.acquire(ctx, catalog.IsBackgroundRefresh(ctx))
-	call.rateLimitWait += time.Since(waitStarted)
+	call.admissionWait += time.Since(waitStarted)
 	if err != nil {
 		return 0, nil, 0, err
 	}

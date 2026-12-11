@@ -115,7 +115,7 @@ useHead({ title: "Spiele entdecken · Unplayd" });
           </output>
         </div>
         <output v-if="status === 'loading'" class="state-message muted">
-          {{ previewItems.length ? "Suche nach weiteren Treffern …" : "Spiele werden gesucht …" }}
+          {{ visibleItems.length ? "Suche nach weiteren Treffern …" : "Spiele werden gesucht …" }}
         </output>
         <div v-else-if="status === 'error'" role="alert" class="state-message">
           <p>Die Suche ist gerade nicht verfügbar. Bitte versuche es erneut.</p>

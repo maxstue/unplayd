@@ -400,6 +400,45 @@ func TestSlowRefreshesFinishInTheBackgroundAndAreShared(t *testing.T) {
 	}
 }
 
+func TestStoredSearchHitsRemainProvisionalUntilTheRefreshFinishes(t *testing.T) {
+	store, _ := newTestStore(t)
+	if _, err := store.Upsert(t.Context(), []SourceGame{witcher}); err != nil {
+		t.Fatal(err)
+	}
+	next := witcher
+	next.ExternalID = "new-witcher"
+	next.Title = "The Witcher 4"
+	source := &blockingSource{
+		fakeSource: &fakeSource{games: []SourceGame{witcher, next}},
+		release:    make(chan struct{}),
+	}
+	policy := testPolicy
+	policy.Wait = 20 * time.Millisecond
+	service := newTestService(store, source, policy)
+	var release sync.Once
+	t.Cleanup(func() {
+		release.Do(func() { close(source.release) })
+		service.Wait()
+	})
+
+	page := searchPage(t, service, SearchRequest{Query: "witcher"})
+	if !page.RefreshPending {
+		t.Fatal("stored hits must be marked provisional while the refresh is running")
+	}
+	assertTitles(t, hitTitles(page.Hits), witcher.Title)
+	release.Do(func() { close(source.release) })
+	service.Wait()
+
+	page = searchPage(t, service, SearchRequest{Query: "witcher"})
+	if page.RefreshPending {
+		t.Fatal("completed refresh must return final hits")
+	}
+	assertTitles(t, hitTitles(page.Hits), witcher.Title, next.Title)
+	if source.searches.Load() != 1 {
+		t.Fatalf("provider searches = %d, want one shared refresh", source.searches.Load())
+	}
+}
+
 // searchInBackground starts a search with ctx and reports its error.
 func searchInBackground(service *Service, ctx context.Context, query string) <-chan error {
 	errs := make(chan error, 1)

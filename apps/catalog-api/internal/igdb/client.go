@@ -1,6 +1,7 @@
 package igdb
 
 import (
+	"container/list"
 	"context"
 	"encoding/json"
 	"errors"
@@ -67,7 +68,6 @@ type Client struct {
 	tokenURL   string
 	timeout    time.Duration
 	retryDelay time.Duration
-	open       chan struct{}
 	rate       *limiter
 	now        func() time.Time
 	logger     *slog.Logger
@@ -90,8 +90,7 @@ func NewClient(config Config) (*Client, error) {
 		tokenURL:   defaultTokenURL,
 		timeout:    5 * time.Second,
 		retryDelay: 250 * time.Millisecond,
-		open:       make(chan struct{}, maxOpenRequests),
-		rate:       &limiter{interval: requestInterval},
+		rate:       &limiter{interval: requestInterval, maxOpen: maxOpenRequests},
 		now:        time.Now,
 		logger:     slog.Default(),
 		tokenLock:  make(chan struct{}, 1),
@@ -114,7 +113,7 @@ func (c *Client) Search(ctx context.Context, query string, filter catalog.Search
 	if err != nil {
 		return nil, err
 	}
-	return c.games(ctx, fmt.Sprintf(`search "%s"; fields %s;%s limit %d;`, escaped, gameFields, where, limit))
+	return c.games(ctx, "search", fmt.Sprintf(`search "%s"; fields %s;%s limit %d;`, escaped, gameFields, where, limit))
 }
 
 // filterCondition translates filter into an Apicalypse where clause, or "" for
@@ -158,7 +157,7 @@ func (c *Client) Games(ctx context.Context, externalIDs []string) ([]catalog.Sou
 	if err := validateIDs(externalIDs); err != nil {
 		return nil, err
 	}
-	return c.games(ctx, fmt.Sprintf(`fields %s; where id = (%s); limit %d;`, gameFields, strings.Join(externalIDs, ","), len(externalIDs)))
+	return c.games(ctx, "details", fmt.Sprintf(`fields %s; where id = (%s); limit %d;`, gameFields, strings.Join(externalIDs, ","), len(externalIDs)))
 }
 
 // Children returns editions, add-ons and other games whose direct parent is one
@@ -168,7 +167,7 @@ func (c *Client) Children(ctx context.Context, parentIDs []string) ([]catalog.So
 		return nil, err
 	}
 	ids := strings.Join(parentIDs, ",")
-	return c.games(ctx, fmt.Sprintf(`fields %s; where parent_game = (%s) | version_parent = (%s); sort id asc; limit %d;`,
+	return c.games(ctx, "children", fmt.Sprintf(`fields %s; where parent_game = (%s) | version_parent = (%s); sort id asc; limit %d;`,
 		gameFields, ids, ids, maxResultLimit))
 }
 
@@ -178,7 +177,7 @@ func (c *Client) UpdatedAt(ctx context.Context, externalIDs []string) (map[strin
 	if err := validateIDs(externalIDs); err != nil {
 		return nil, err
 	}
-	body, err := c.post(ctx, c.apiURL+"/games", fmt.Sprintf(`fields updated_at; where id = (%s); limit %d;`,
+	body, err := c.post(ctx, c.apiURL+"/games", "updated_at", fmt.Sprintf(`fields updated_at; where id = (%s); limit %d;`,
 		strings.Join(externalIDs, ","), len(externalIDs)))
 	if err != nil {
 		return nil, err
@@ -227,8 +226,8 @@ type igdbGame struct {
 	} `json:"platforms"`
 }
 
-func (c *Client) games(ctx context.Context, query string) ([]catalog.SourceGame, error) {
-	body, err := c.post(ctx, c.apiURL+"/games", query)
+func (c *Client) games(ctx context.Context, operation, query string) ([]catalog.SourceGame, error) {
+	body, err := c.post(ctx, c.apiURL+"/games", operation, query)
 	if err != nil {
 		return nil, err
 	}
@@ -296,7 +295,7 @@ func unixTime(seconds int64) time.Time {
 // post sends an Apicalypse query and writes one log entry per call with its
 // duration, attempts, last HTTP status and outcome. The query is left out
 // because it carries user search text.
-func (c *Client) post(ctx context.Context, endpoint, query string) ([]byte, error) {
+func (c *Client) post(ctx context.Context, endpoint, operation, query string) ([]byte, error) {
 	started := time.Now()
 	call := providerCall{}
 	body, err := c.postWithRetries(ctx, endpoint, query, &call)
@@ -305,7 +304,10 @@ func (c *Client) post(ctx context.Context, endpoint, query string) ([]byte, erro
 		logger = slog.Default()
 	}
 	attrs := []any{"provider", source, "endpoint", strings.TrimPrefix(endpoint, c.apiURL),
-		"attempts", call.attempts, "status", call.status, "durationMs", time.Since(started).Milliseconds()}
+		"operation", operation, "attempts", call.attempts, "httpAttempts", call.httpAttempts,
+		"status", call.status, "durationMs", time.Since(started).Milliseconds(),
+		"backgroundRefresh", catalog.IsBackgroundRefresh(ctx),
+		"admissionWaitMs", call.admissionWait.Milliseconds(), "httpDurationMs", call.httpDuration.Milliseconds()}
 	switch {
 	case err == nil:
 		logger.InfoContext(ctx, providerCallMessage, append(attrs, "outcome", "ok")...)
@@ -319,7 +321,10 @@ func (c *Client) post(ctx context.Context, endpoint, query string) ([]byte, erro
 
 // providerCall collects what post logs about a call.
 type providerCall struct {
-	attempts int
+	attempts      int
+	httpAttempts  int
+	admissionWait time.Duration
+	httpDuration  time.Duration
 	// status is the last HTTP status IGDB answered with, 0 without any answer.
 	status int
 }
@@ -347,7 +352,7 @@ func (c *Client) postWithRetries(ctx context.Context, endpoint, query string, ca
 		var status int
 		var retryAfter time.Duration
 		if err == nil {
-			status, body, retryAfter, err = c.send(ctx, endpoint, query, token)
+			status, body, retryAfter, err = c.send(ctx, endpoint, query, token, call)
 		}
 		if status != 0 {
 			call.status = status
@@ -382,14 +387,14 @@ func (c *Client) postWithRetries(ctx context.Context, endpoint, query string, ca
 	}
 }
 
-func (c *Client) send(ctx context.Context, endpoint, query, token string) (int, []byte, time.Duration, error) {
-	if err := acquire(ctx, c.open); err != nil {
+func (c *Client) send(ctx context.Context, endpoint, query, token string, call *providerCall) (int, []byte, time.Duration, error) {
+	waitStarted := time.Now()
+	err := c.rate.acquire(ctx, catalog.IsBackgroundRefresh(ctx))
+	call.admissionWait += time.Since(waitStarted)
+	if err != nil {
 		return 0, nil, 0, err
 	}
-	defer func() { <-c.open }()
-	if err := c.rate.wait(ctx); err != nil {
-		return 0, nil, 0, err
-	}
+	defer c.rate.release()
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(query))
@@ -400,7 +405,10 @@ func (c *Client) send(ctx context.Context, endpoint, query, token string) (int, 
 	request.Header.Set("Authorization", "Bearer "+token)
 	request.Header.Set("Accept", "application/json")
 	request.Header.Set("Content-Type", "text/plain")
+	call.httpAttempts++
+	httpStarted := time.Now()
 	status, body, header, err := c.do(request)
+	call.httpDuration += time.Since(httpStarted)
 	if err != nil {
 		return 0, nil, 0, err
 	}
@@ -521,21 +529,76 @@ func sleep(ctx context.Context, delay time.Duration) error {
 	}
 }
 
-// limiter spaces requests at a fixed interval across all callers.
+// limiter shares the request rate and open-request limit across all calls.
+// Foreground calls take the next available slot before background refreshes.
 type limiter struct {
-	mu       sync.Mutex
-	next     time.Time
-	interval time.Duration
+	mu         sync.Mutex
+	next       time.Time
+	interval   time.Duration
+	maxOpen    int
+	open       int
+	foreground list.List
+	background list.List
+	changed    chan struct{}
 }
 
-func (l *limiter) wait(ctx context.Context) error {
+func (l *limiter) acquire(ctx context.Context, background bool) error {
 	l.mu.Lock()
-	now := time.Now()
-	slot := l.next
-	if slot.Before(now) {
-		slot = now
+	queue := &l.foreground
+	if background {
+		queue = &l.background
 	}
-	l.next = slot.Add(l.interval)
+	waiter := queue.PushBack(nil)
+	for {
+		if err := ctx.Err(); err != nil {
+			queue.Remove(waiter)
+			l.notify()
+			l.mu.Unlock()
+			return err
+		}
+		var timer *time.Timer
+		var ready <-chan time.Time
+		if l.open < l.maxOpen && queue.Front() == waiter && (!background || l.foreground.Len() == 0) {
+			now := time.Now()
+			if !now.Before(l.next) {
+				queue.Remove(waiter)
+				l.open++
+				l.next = now.Add(l.interval)
+				l.notify()
+				l.mu.Unlock()
+				return nil
+			}
+			timer = time.NewTimer(l.next.Sub(now))
+			ready = timer.C
+		}
+		if l.changed == nil {
+			l.changed = make(chan struct{})
+		}
+		changed := l.changed
+		l.mu.Unlock()
+		select {
+		case <-ctx.Done():
+		case <-changed:
+		case <-ready:
+		}
+		if timer != nil {
+			timer.Stop()
+		}
+		l.mu.Lock()
+	}
+}
+
+func (l *limiter) release() {
+	l.mu.Lock()
+	l.open--
+	l.notify()
 	l.mu.Unlock()
-	return sleep(ctx, slot.Sub(now))
+}
+
+// notify wakes waiters to recheck their position and capacity. The caller holds mu.
+func (l *limiter) notify() {
+	if l.changed != nil {
+		close(l.changed)
+		l.changed = nil
+	}
 }

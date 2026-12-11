@@ -7,6 +7,7 @@ type FetchPage = (
   cursor: string | null,
   signal: AbortSignal,
 ) => Promise<CatalogPage>;
+type FetchPreview = (query: string, signal: AbortSignal) => Promise<CatalogPage>;
 
 // Give the catalog's twenty-second refresh time to finish.
 const searchRetryWindowMs = 23_000;
@@ -39,20 +40,36 @@ async function waitForSearchRetry(signal: AbortSignal, delayMs: number) {
   signal.throwIfAborted();
 }
 
-async function fetchSearchPage(fetchPage: FetchPage, term: string, signal: AbortSignal) {
+async function fetchSearchPage(
+  fetchPage: FetchPage,
+  term: string,
+  signal: AbortSignal,
+  onPending: (page: CatalogPage) => void,
+) {
   const retryUntil = Date.now() + searchRetryWindowMs;
   for (;;) {
+    let delayMs = 1000;
+    let pendingError: unknown = new Error("Search refresh did not finish in time");
     try {
-      return await fetchPage(term, null, signal);
+      const page = await fetchPage(term, null, signal);
+      if (!page.refreshPending) {
+        return page;
+      }
+      onPending(page);
     } catch (error) {
-      const delayMs = pendingSearchDelayMs(error);
-      if (delayMs === undefined || Date.now() + delayMs >= retryUntil) {
+      const retryDelay = pendingSearchDelayMs(error);
+      if (retryDelay === undefined) {
         throw error;
       }
-      await waitForSearchRetry(signal, delayMs);
-      if (Date.now() >= retryUntil) {
-        throw error;
-      }
+      delayMs = retryDelay;
+      pendingError = error;
+    }
+    if (Date.now() + delayMs >= retryUntil) {
+      throw pendingError;
+    }
+    await waitForSearchRetry(signal, delayMs);
+    if (Date.now() >= retryUntil) {
+      throw pendingError;
     }
   }
 }
@@ -64,16 +81,21 @@ async function fetchSearchPage(fetchPage: FetchPage, term: string, signal: Abort
  * @param query - Search term; 2 to 200 characters after trimming trigger a search.
  * @param enabled - Pauses searching while `false`.
  * @param fetchPage - Loads one {@link CatalogPage}; must honor the given {@link AbortSignal}.
- * @param options - Debounce delay and whether to wait for a pending catalog refresh.
- * @returns Reactive {@link SearchHit} items and status, plus `retry` and `loadMore`.
+ * @param options - Debounce delay, pending refresh retries, and an optional stored-results preview.
+ * @returns Reactive results, preview items, and status, plus `retry` and `loadMore`.
  */
 export function useGameSearch(
   query: Ref<string>,
   enabled: Ref<boolean>,
   fetchPage: FetchPage,
-  { debounceMs = 300, retryPending = false } = {},
+  {
+    debounceMs = 300,
+    retryPending = false,
+    fetchPreview,
+  }: { debounceMs?: number; retryPending?: boolean; fetchPreview?: FetchPreview } = {},
 ) {
   const items = shallowRef<SearchHit[]>([]);
+  const previewItems = shallowRef<SearchHit[]>([]);
   const nextCursor = ref<string | null>(null);
   const status = ref<"idle" | "loading" | "success" | "error">("idle");
   const loadingMore = ref(false);
@@ -86,6 +108,22 @@ export function useGameSearch(
     generation++;
     clearTimeout(timer);
     controller?.abort();
+  }
+
+  async function loadPreview(
+    fetch: FetchPreview,
+    term: string,
+    signal: AbortSignal,
+    current: number,
+  ) {
+    try {
+      const { items } = await fetch(term, signal);
+      if (current === generation && status.value !== "success") {
+        previewItems.value = items;
+      }
+    } catch {
+      // The full search owns the error state.
+    }
   }
 
   async function request(append = false) {
@@ -101,12 +139,21 @@ export function useGameSearch(
       loadingMore.value = true;
     } else {
       status.value = "loading";
+      if (fetchPreview && !items.value.length && !previewItems.value.length) {
+        void loadPreview(fetchPreview, term, signal, current);
+      }
     }
     moreError.value = false;
     try {
       const page =
         retryPending && !append
-          ? await fetchSearchPage(fetchPage, term, signal)
+          ? await fetchSearchPage(fetchPage, term, signal, (page) => {
+              if (current === generation) {
+                items.value = page.items;
+                previewItems.value = [];
+                nextCursor.value = null;
+              }
+            })
           : await fetchPage(term, append ? nextCursor.value : null, signal);
       // Some transports resolve after abort; they must never replace newer results.
       if (current !== generation) {
@@ -114,6 +161,7 @@ export function useGameSearch(
       }
       const combined = append ? [...items.value, ...page.items] : page.items;
       items.value = [...new Map(combined.map((hit) => [hit.game.id, hit])).values()];
+      previewItems.value = [];
       nextCursor.value = page.nextCursor;
       status.value = "success";
     } catch {
@@ -137,6 +185,7 @@ export function useGameSearch(
     () => {
       cancel();
       items.value = [];
+      previewItems.value = [];
       nextCursor.value = null;
       moreError.value = false;
       loadingMore.value = false;
@@ -156,13 +205,14 @@ export function useGameSearch(
 
   return {
     items,
+    previewItems,
     nextCursor,
     status,
     loadingMore,
     moreError,
     retry: () => request(),
     loadMore: () => {
-      if (!nextCursor.value || loadingMore.value) {
+      if (!nextCursor.value || loadingMore.value || status.value !== "success") {
         return;
       }
       return request(true);

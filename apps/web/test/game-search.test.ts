@@ -23,11 +23,17 @@ function deferred<T>() {
   });
   return { promise, resolve };
 }
-function setup(fetchPage: Parameters<typeof useGameSearch>[2], retryPending = true) {
+function setup(
+  fetchPage: Parameters<typeof useGameSearch>[2],
+  retryPending = true,
+  fetchPreview?: NonNullable<Parameters<typeof useGameSearch>[3]>["fetchPreview"],
+) {
   const scope = effectScope();
   const query = ref("");
   const enabled = ref(true);
-  const search = scope.run(() => useGameSearch(query, enabled, fetchPage, { retryPending }))!;
+  const search = scope.run(() =>
+    useGameSearch(query, enabled, fetchPage, { retryPending, fetchPreview }),
+  )!;
   scopes.push(scope);
   return { query, enabled, search, scope };
 }
@@ -161,22 +167,102 @@ describe("catalog search lifecycle", () => {
     expect(search.status.value).toBe("success");
   });
 
-  it("cancels a pending retry when input changes", async () => {
-    const pending = Object.assign(new Error("Search still running"), {
-      response: new Response(null, { status: 503, headers: { "Retry-After": "1" } }),
-    });
-    const fetcher = vi
-      .fn<Parameters<typeof useGameSearch>[2]>()
-      .mockRejectedValueOnce(pending)
-      .mockResolvedValueOnce(page("Hades"));
-    const { query, search } = setup(fetcher);
+  it("shows stored hits during a cold search and replaces them with the complete page", async () => {
+    const full = deferred<CatalogPage>();
+    const { query, search } = setup(
+      () => full.promise,
+      true,
+      async () => page("stored"),
+    );
+    query.value = "Hollow";
+    await vi.advanceTimersByTimeAsync(300);
+    expect(search.status.value).toBe("loading");
+    expect(search.previewItems.value[0]?.game.id).toBe("stored");
+    expect(search.items.value).toEqual([]);
+    expect(search.nextCursor.value).toBeNull();
+
+    full.resolve(page("complete", "next-page"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(search.status.value).toBe("success");
+    expect(search.previewItems.value).toEqual([]);
+    expect(search.items.value[0]?.game.id).toBe("complete");
+    expect(search.nextCursor.value).toBe("next-page");
+  });
+
+  it("ignores previews from a previous query or after the full response", async () => {
+    const old = deferred<CatalogPage>();
+    const late = deferred<CatalogPage>();
+    const fetchPreview = vi.fn().mockReturnValueOnce(old.promise).mockReturnValueOnce(late.promise);
+    const { query, search } = setup(async () => page("complete"), true, fetchPreview);
     query.value = "Hollow";
     await vi.advanceTimersByTimeAsync(300);
     query.value = "Hades";
-    await vi.advanceTimersByTimeAsync(1300);
-    expect(fetcher.mock.calls.map(([term]) => term)).toEqual(["Hollow", "Hades"]);
-    expect(search.items.value[0]?.game.id).toBe("Hades");
+    old.resolve(page("stale"));
+    await vi.advanceTimersByTimeAsync(300);
+    late.resolve(page("late"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetchPreview.mock.calls[0]?.[1].aborted).toBe(true);
+    expect(search.previewItems.value).toEqual([]);
+    expect(search.items.value[0]?.game.id).toBe("complete");
   });
+
+  it("keeps polling provisional HTTP 200 pages while showing stored hits", async () => {
+    const fetcher = vi
+      .fn<Parameters<typeof useGameSearch>[2]>()
+      .mockResolvedValueOnce({ ...page("stored", "provisional-cursor"), refreshPending: true })
+      .mockResolvedValueOnce(page("updated", "final-cursor"));
+    const { query, search } = setup(fetcher);
+    query.value = "Hollow";
+    await vi.advanceTimersByTimeAsync(300);
+    expect(search.status.value).toBe("loading");
+    expect(search.items.value[0]?.game.id).toBe("stored");
+    expect(search.nextCursor.value).toBeNull();
+    await search.loadMore();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(search.status.value).toBe("success");
+    expect(search.items.value[0]?.game.id).toBe("updated");
+    expect(search.nextCursor.value).toBe("final-cursor");
+    expect(fetcher.mock.calls.map((call) => call[1])).toEqual([null, null]);
+  });
+
+  it("bounds provisional polling and preserves stored hits if the refresh never finishes", async () => {
+    const fetcher = vi
+      .fn<Parameters<typeof useGameSearch>[2]>()
+      .mockResolvedValue({ ...page("stored"), refreshPending: true });
+    const { query, search } = setup(fetcher);
+    query.value = "Hollow";
+    await vi.advanceTimersByTimeAsync(24_000);
+    const calls = fetcher.mock.calls.length;
+    expect(search.status.value).toBe("error");
+    expect(search.items.value[0]?.game.id).toBe("stored");
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(fetcher).toHaveBeenCalledTimes(calls);
+  });
+
+  it.each(["503", "provisional 200"])(
+    "cancels a pending retry after %s when input changes",
+    async (response) => {
+      const pending = Object.assign(new Error("Search still running"), {
+        response: new Response(null, { status: 503, headers: { "Retry-After": "1" } }),
+      });
+      const fetcher = vi
+        .fn<Parameters<typeof useGameSearch>[2]>()
+        .mockImplementationOnce(() =>
+          response === "503"
+            ? Promise.reject(pending)
+            : Promise.resolve({ ...page("stored"), refreshPending: true }),
+        )
+        .mockResolvedValueOnce(page("Hades"));
+      const { query, search } = setup(fetcher);
+      query.value = "Hollow";
+      await vi.advanceTimersByTimeAsync(300);
+      query.value = "Hades";
+      await vi.advanceTimersByTimeAsync(1300);
+      expect(fetcher.mock.calls.map(([term]) => term)).toEqual(["Hollow", "Hades"]);
+      expect(search.items.value[0]?.game.id).toBe("Hades");
+    },
+  );
 
   it.each([
     { retryPending: true, retryAfter: "24" },
@@ -227,10 +313,10 @@ it("loads a committed search immediately while a separate draft only drives dela
     .mockResolvedValue(page("suggestion"));
   scope.run(() => {
     useGameSearch(committed, enabled, fetchResults, { debounceMs: 0, retryPending: true });
-    useGameSearch(draft, enabled, fetchSuggestions, { debounceMs: 500 });
+    useGameSearch(draft, enabled, fetchSuggestions, { debounceMs: 250 });
   });
   draft.value = "Hollow";
-  await vi.advanceTimersByTimeAsync(499);
+  await vi.advanceTimersByTimeAsync(249);
   expect(fetchResults).not.toHaveBeenCalled();
   expect(fetchSuggestions).not.toHaveBeenCalled();
   await vi.advanceTimersByTimeAsync(1);
@@ -239,7 +325,7 @@ it("loads a committed search immediately while a separate draft only drives dela
   committed.value = draft.value;
   expect(fetchResults).toHaveBeenCalledWith("Hollow", null, expect.any(AbortSignal));
   draft.value = "Hollow Knight";
-  await vi.advanceTimersByTimeAsync(500);
+  await vi.advanceTimersByTimeAsync(250);
   expect(fetchResults).toHaveBeenCalledTimes(1);
   expect(fetchSuggestions).toHaveBeenCalledTimes(2);
 });

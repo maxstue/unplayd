@@ -107,7 +107,7 @@ func (s *Service) Search(ctx context.Context, request SearchRequest) (SearchPage
 		}
 		s.logger.WarnContext(ctx, "search answered from stored games without provider refresh", "error", providerErr.Error())
 	}
-	page := SearchPage{Hits: hits}
+	page := SearchPage{Hits: hits, RefreshPending: errors.Is(providerErr, ErrRefreshPending)}
 	if next != nil {
 		page.NextCursor = next.encode()
 	}

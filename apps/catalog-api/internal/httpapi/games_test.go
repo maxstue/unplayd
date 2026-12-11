@@ -59,6 +59,15 @@ func TestSearchPassesParametersAndRendersTheContract(t *testing.T) {
 	if body := decode[map[string]any](t, response); !reflect.DeepEqual(body, expected) {
 		t.Fatalf("body = %v\nwant %v", body, expected)
 	}
+	t.Run("provisional stored hits", func(t *testing.T) {
+		games := &fakeCatalog{page: catalog.SearchPage{
+			Hits: []catalog.SearchHit{{Game: parent}}, RefreshPending: true,
+		}}
+		response := serve(newTestHandler(testToken, games), http.MethodGet, "/games?query=witcher", "")
+		if response.Code != http.StatusOK || !decode[gamePageDTO](t, response).RefreshPending {
+			t.Fatalf("expected provisional search results with HTTP 200: %s", response.Body)
+		}
+	})
 
 	t.Run("defaults and last page", func(t *testing.T) {
 		games := &fakeCatalog{page: catalog.SearchPage{Hits: []catalog.SearchHit{}}}

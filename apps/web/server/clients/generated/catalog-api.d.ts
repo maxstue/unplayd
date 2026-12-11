@@ -191,6 +191,8 @@ export interface components {
         GamePage: {
             items: components["schemas"]["GameSearchHit"][];
             nextCursor: string | null;
+            /** @description True when these stored results are provisional while a provider refresh is still running. Retry the first page after one second to obtain updated results. Omitted or false when the response is final. */
+            refreshPending?: boolean;
         };
         GameBatchRequest: {
             gameIds: string[];

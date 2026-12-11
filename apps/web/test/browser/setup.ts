@@ -8,6 +8,8 @@ Object.assign(globalThis, {
   computed: vue.computed,
   watch: vue.watch,
   nextTick: vue.nextTick,
+  useId: vue.useId,
+  onBeforeUnmount: vue.onBeforeUnmount,
   useGameSearch,
 });
 afterEach(() => vi.unstubAllGlobals());

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import { render } from "vitest-browser-vue";
+import { defineComponent, h } from "vue";
 import GameSearchField from "../../app/components/GameSearchField.vue";
 import GameCover from "../../app/components/GameCover.vue";
 import FavoriteButton from "../../app/components/FavoriteButton.vue";
@@ -61,55 +62,131 @@ describe("native removal dialog", () => {
   });
 });
 
-describe("game search keyboard interactions", () => {
-  it("selects a suggestion with the current trimmed draft", async () => {
-    vi.stubGlobal(
-      "$fetch",
-      vi.fn().mockResolvedValue({
-        items: [{ game, matchedChildren: [], childCounts: [] }],
-        nextCursor: null,
-      }),
-    );
+describe("game search combobox", () => {
+  const hit = { game, matchedChildren: [], childCounts: [] };
+  const suggestions = () =>
+    page.getByRole("listbox", { name: "Spielvorschläge", includeHidden: true });
+
+  it("selects a suggestion with the current trimmed draft while focus stays in the field", async () => {
+    vi.stubGlobal("$fetch", vi.fn().mockResolvedValue({ items: [hit], nextCursor: null }));
     const select = vi.fn();
     await render(GameSearchField, {
       props: { query: "old query", enabled: true, onSelect: select },
     });
-    await page.getByRole("searchbox").fill(" Hollow Knight ");
-    const suggestion = page.getByRole("button", { name: "Hollow Knight" });
+    const input = page.getByRole("combobox", { name: "Spiele suchen" });
+    await input.fill(" Hollow Knight ");
+    const suggestion = page.getByRole("option", { name: "Hollow Knight", exact: true });
     await expect.element(suggestion).toBeVisible();
+    await expect.element(input).toHaveAttribute("aria-expanded", "true");
+    const listId = suggestions().element().id;
+    expect(listId).toMatch(/-suggestions$/);
+    await expect.element(input).toHaveAttribute("aria-controls", listId);
     await userEvent.keyboard("{ArrowDown}");
-    await expect.element(suggestion).toHaveFocus();
+    await expect.element(input).toHaveFocus();
+    await expect.element(suggestion).toHaveAttribute("aria-selected", "true");
+    await expect.element(input).toHaveAttribute("aria-activedescendant", `${listId}-${game.id}`);
     await userEvent.keyboard("{Enter}");
     expect(select).toHaveBeenCalledExactlyOnceWith(game, "Hollow Knight");
-    await expect
-      .element(page.getByRole("list", { name: "Spielvorschläge" }))
-      .not.toBeInTheDocument();
+    await expect.element(suggestions()).not.toBeVisible();
+    await expect.element(input).toHaveAttribute("aria-expanded", "false");
   });
 
   it("dismisses suggestions with Escape and submits the draft with Enter", async () => {
-    vi.stubGlobal(
-      "$fetch",
-      vi.fn().mockResolvedValue({
-        items: [{ game, matchedChildren: [], childCounts: [] }],
-        nextCursor: null,
-      }),
-    );
+    vi.stubGlobal("$fetch", vi.fn().mockResolvedValue({ items: [hit], nextCursor: null }));
     const search = vi.fn();
     const select = vi.fn();
     await render(GameSearchField, {
       props: { query: "", enabled: true, onSearch: search, onSelect: select },
     });
-    const input = page.getByRole("searchbox");
+    const input = page.getByRole("combobox");
     await input.fill(" Hollow Knight ");
-    await expect.element(page.getByRole("button", { name: "Hollow Knight" })).toBeVisible();
+    await expect
+      .element(page.getByRole("option", { name: "Hollow Knight", exact: true }))
+      .toBeVisible();
     await userEvent.keyboard("{ArrowUp}{Escape}");
     await expect.element(input).toHaveFocus();
-    await expect
-      .element(page.getByRole("list", { name: "Spielvorschläge" }))
-      .not.toBeInTheDocument();
+    await expect.element(suggestions()).not.toBeVisible();
+    await expect.element(input).not.toHaveAttribute("aria-activedescendant");
+    await userEvent.keyboard("{Escape}");
+    await expect.element(input).toHaveValue(" Hollow Knight ");
     await userEvent.keyboard("{Enter}");
     expect(search).toHaveBeenCalledExactlyOnceWith("Hollow Knight");
     expect(select).not.toHaveBeenCalled();
+  });
+
+  it("keeps the highlighted all-results option while suggestions arrive", async () => {
+    const response = Promise.withResolvers<unknown>();
+    vi.stubGlobal("$fetch", vi.fn().mockReturnValue(response.promise));
+    const search = vi.fn();
+    await render(GameSearchField, { props: { query: "", enabled: true, onSearch: search } });
+    const input = page.getByRole("combobox");
+    await input.fill("Hollow");
+    const status = page.getByRole("status");
+    await expect.element(status).toHaveTextContent("Vorschläge werden geladen …");
+    const all = page.getByRole("option", { name: "Alle Ergebnisse für „Hollow“ anzeigen" });
+    await expect.element(all).toBeVisible();
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.element(all).toHaveAttribute("aria-selected", "true");
+    response.resolve({ items: [hit], nextCursor: null });
+    await expect.element(page.getByRole("option", { name: "Hollow Knight" })).toBeVisible();
+    await expect.poll(() => status.element().textContent).toMatch(/^1 Spielvorschlag\./);
+    await expect.element(all).toHaveAttribute("aria-selected", "true");
+    await expect
+      .element(input)
+      .toHaveAttribute("aria-activedescendant", `${suggestions().element().id}-all`);
+    await userEvent.keyboard("{ArrowDown}");
+    await expect
+      .element(page.getByRole("option", { name: "Hollow Knight" }))
+      .toHaveAttribute("aria-selected", "true");
+    await userEvent.keyboard("{ArrowUp}{Enter}");
+    expect(search).toHaveBeenCalledExactlyOnceWith("Hollow");
+  });
+
+  it("reopens dismissed suggestions with ArrowDown without loading them again", async () => {
+    const fetch = vi.fn().mockResolvedValue({ items: [hit], nextCursor: null });
+    vi.stubGlobal("$fetch", fetch);
+    await render(GameSearchField, { props: { query: "", enabled: true } });
+    const input = page.getByRole("combobox");
+    await input.fill("Hollow");
+    const option = page.getByRole("option", { name: "Hollow Knight" });
+    await expect.element(option).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(input).toHaveAttribute("aria-expanded", "false");
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.element(option).toHaveAttribute("aria-selected", "true");
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
+  it("gives two search fields in one app distinct IDs", async () => {
+    vi.stubGlobal("$fetch", vi.fn().mockResolvedValue({ items: [], nextCursor: null }));
+    const props = { query: "", enabled: true };
+    await render(
+      defineComponent(() => () => [h(GameSearchField, props), h(GameSearchField, props)]),
+    );
+    const [first, second] = page.getByRole("combobox", { name: "Spiele suchen" }).elements();
+    expect(first!.id).not.toBe(second!.id);
+    expect(first!.getAttribute("aria-controls")).not.toBe(second!.getAttribute("aria-controls"));
+  });
+
+  it.each([
+    [
+      "no matches",
+      () => vi.fn().mockResolvedValue({ items: [], nextCursor: null }),
+      "Keine Vorschläge für „Zzzz“.",
+    ],
+    [
+      "an error",
+      () => vi.fn().mockRejectedValue(new Error("down")),
+      "Vorschläge gerade nicht verfügbar.",
+    ],
+  ])("shows %s inside the popover and still offers all results", async (_, fetch, message) => {
+    vi.stubGlobal("$fetch", fetch());
+    const search = vi.fn();
+    await render(GameSearchField, { props: { query: "", enabled: true, onSearch: search } });
+    await page.getByRole("combobox").fill("Zzzz");
+    await expect.element(page.getByText(message)).toBeVisible();
+    await page.getByRole("option", { name: "Alle Ergebnisse für „Zzzz“ anzeigen" }).click();
+    expect(search).toHaveBeenCalledExactlyOnceWith("Zzzz");
   });
 });
 

@@ -19,19 +19,66 @@ test("keyboard suggestion navigation retains the draft through details and retur
 }) => {
   await page.goto("/?query=Celeste");
   await expect(page.getByRole("heading", { name: "Suchergebnisse für „Celeste“" })).toBeVisible();
-  const input = page.getByRole("searchbox");
+  const input = page.getByRole("combobox", { name: "Spiele suchen" });
   await input.fill("Hollow Knight");
-  await expect(page.getByRole("button", { name: "Hollow Knight" })).toBeVisible();
+  await expect(page.getByRole("option", { name: /^Hollow Knight/ })).toBeVisible();
   await input.press("ArrowDown");
-  await page.getByRole("button", { name: "Hollow Knight" }).press("Enter");
+  await expect(page.getByRole("option", { name: /^Hollow Knight/ })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await input.press("Enter");
   await expect(page).toHaveURL(new RegExp(`/games/${knight}\\?query=Hollow\\+Knight`));
   await expect(page.getByRole("heading", { name: "Hollow Knight", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Zurück zur Suche" }).click();
-  await expect(page.getByRole("searchbox")).toHaveValue("Hollow Knight");
+  await expect(page.getByRole("combobox", { name: "Spiele suchen" })).toHaveValue("Hollow Knight");
   await page.reload();
-  await expect(page.getByRole("searchbox")).toHaveValue("Hollow Knight");
+  await expect(page.getByRole("combobox", { name: "Spiele suchen" })).toHaveValue("Hollow Knight");
   await page.goBack();
   await expect(page.getByRole("heading", { name: "Hollow Knight", exact: true })).toBeVisible();
+});
+
+test("the suggestion popover stays inside the viewport and opens all results", async ({
+  page,
+}, testInfo) => {
+  await page.goto("/");
+  const input = page.getByRole("combobox", { name: "Spiele suchen" });
+  await input.fill("Hollow");
+  const listbox = page.getByRole("listbox", { name: "Spielvorschläge" });
+  await expect(page.getByRole("option", { name: /^Hollow Knight/ })).toBeVisible();
+  const box = (await listbox.boundingBox())!;
+  const viewport = page.viewportSize()!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+  expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+  const all = page.getByRole("option", { name: "Alle Ergebnisse für „Hollow“ anzeigen" });
+  // Touch devices must keep the field focused through a real tap, not only a mouse click.
+  await (testInfo.project.use.hasTouch ? all.tap() : all.click());
+  await expect(page).toHaveURL(/\?query=Hollow$/);
+  await expect(page.getByRole("heading", { name: "Suchergebnisse für „Hollow“" })).toBeVisible();
+  await expect(listbox).toBeHidden();
+  await expect(input).toHaveAttribute("aria-expanded", "false");
+});
+
+test("the suggestion popover stays above an on-screen keyboard", async ({ page }) => {
+  // An on-screen keyboard shrinks only the visual viewport; dvh and the window keep their size.
+  await page.addInitScript(() => {
+    const viewport = Object.assign(new EventTarget(), { height: innerHeight, offsetTop: 0 });
+    Object.defineProperty(window, "visualViewport", { value: viewport });
+  });
+  await page.goto("/");
+  await page.getByRole("combobox", { name: "Spiele suchen" }).fill("Hollow");
+  const listbox = page.getByRole("listbox", { name: "Spielvorschläge" });
+  await expect(page.getByRole("option", { name: /^Hollow Knight/ })).toBeVisible();
+  const keyboardTop = await listbox.evaluate((list) => {
+    const viewport = window.visualViewport as unknown as EventTarget & { height: number };
+    viewport.height = list.parentElement!.getBoundingClientRect().top + 120;
+    viewport.dispatchEvent(new Event("resize"));
+    return viewport.height;
+  });
+  await expect
+    .poll(() => listbox.evaluate((list) => list.parentElement!.getBoundingClientRect().bottom))
+    .toBeLessThanOrEqual(keyboardTop);
 });
 
 for (const mode of ["cold", "stored"] as const) {

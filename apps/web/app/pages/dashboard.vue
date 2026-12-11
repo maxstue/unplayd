@@ -117,9 +117,7 @@ const summary = computed(() => [
           <path v-else-if="item.icon === 'play'" d="m8 4 12 8-12 8V4Z" />
           <path v-else-if="item.icon === 'bookmark'" d="M6 4h12v17l-6-4-6 4V4Z" />
           <path v-else d="m5 12 4 4L19 6" /></svg
-        ><span
-          ><strong>{{ item.count ?? "—" }}</strong> {{ item.label }}</span
-        >
+        ><span><strong>{{ item.count ?? "—" }}</strong> {{ item.label }}</span>
       </NuxtLink>
     </nav>
     <div class="dashboard-layout">

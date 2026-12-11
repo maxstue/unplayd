@@ -60,6 +60,27 @@ test("the suggestion popover stays inside the viewport and opens all results", a
   await expect(input).toHaveAttribute("aria-expanded", "false");
 });
 
+test("the suggestion popover stays above an on-screen keyboard", async ({ page }) => {
+  // An on-screen keyboard shrinks only the visual viewport; dvh and the window keep their size.
+  await page.addInitScript(() => {
+    const viewport = Object.assign(new EventTarget(), { height: innerHeight, offsetTop: 0 });
+    Object.defineProperty(window, "visualViewport", { value: viewport });
+  });
+  await page.goto("/");
+  await page.getByRole("combobox", { name: "Spiele suchen" }).fill("Hollow");
+  const listbox = page.getByRole("listbox", { name: "Spielvorschläge" });
+  await expect(page.getByRole("option", { name: /^Hollow Knight/ })).toBeVisible();
+  const keyboardTop = await listbox.evaluate((list) => {
+    const viewport = window.visualViewport as unknown as EventTarget & { height: number };
+    viewport.height = list.parentElement!.getBoundingClientRect().top + 120;
+    viewport.dispatchEvent(new Event("resize"));
+    return viewport.height;
+  });
+  await expect
+    .poll(() => listbox.evaluate((list) => list.parentElement!.getBoundingClientRect().bottom))
+    .toBeLessThanOrEqual(keyboardTop);
+});
+
 for (const mode of ["cold", "stored"] as const) {
   test(`a ${mode} search shows stored hits and waits for the final refreshed results`, async ({
     page,

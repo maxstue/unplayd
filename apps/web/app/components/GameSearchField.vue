@@ -13,18 +13,22 @@ const ALL = "all";
 const active = ref<string | null>(null);
 const form = ref<HTMLFormElement>();
 const input = ref<HTMLInputElement>();
-const listId = "game-suggestions";
-const suggestionEnabled = computed(
+const popover = ref<HTMLElement>();
+const uid = useId();
+const inputId = `${uid}-input`;
+const listId = `${uid}-suggestions`;
+const hintId = `${uid}-hint`;
+// Dismissing only hides the popover, so reopening it with ArrowDown reuses the loaded suggestions.
+const suggestionsWanted = computed(
   () =>
     props.enabled &&
     focused.value &&
-    !dismissed.value &&
     draft.value.trim().length >= 3 &&
     draft.value.trim() !== props.query.trim(),
 );
 const { items, status } = useGameSearch(
   draft,
-  suggestionEnabled,
+  suggestionsWanted,
   (term, _cursor, signal) =>
     $fetch("/api/games/suggestions", { query: { query: term }, signal, retry: 0 }),
   { debounceMs: 250 },
@@ -32,7 +36,43 @@ const { items, status } = useGameSearch(
 const matches = computed(() => items.value.slice(0, 5).map((hit) => hit.game));
 const valid = computed(() => draft.value.trim().length >= 2 && draft.value.trim().length <= 200);
 // The popover shows every state of the current draft; "all results" is always its last option.
-const expanded = computed(() => suggestionEnabled.value && status.value !== "idle");
+const expanded = computed(
+  () => suggestionsWanted.value && !dismissed.value && status.value !== "idle",
+);
+// dvh ignores the on-screen keyboard on iOS; the visual viewport is the area the user can see.
+const popoverMaxHeight = ref<string>();
+function fitPopover() {
+  const viewport = window.visualViewport;
+  if (!viewport || !popover.value) {
+    return;
+  }
+  const available =
+    viewport.offsetTop + viewport.height - popover.value.getBoundingClientRect().top;
+  popoverMaxHeight.value = `${Math.max(available - 8, 120)}px`;
+}
+let stopFitting: (() => void) | undefined;
+watch(expanded, async (open) => {
+  stopFitting?.();
+  stopFitting = undefined;
+  const viewport = window.visualViewport;
+  if (!open || !viewport) {
+    return;
+  }
+  await nextTick();
+  if (!expanded.value || stopFitting) {
+    return;
+  }
+  fitPopover();
+  viewport.addEventListener("resize", fitPopover);
+  viewport.addEventListener("scroll", fitPopover);
+  window.addEventListener("scroll", fitPopover, { passive: true });
+  stopFitting = () => {
+    viewport.removeEventListener("resize", fitPopover);
+    viewport.removeEventListener("scroll", fitPopover);
+    window.removeEventListener("scroll", fitPopover);
+  };
+});
+onBeforeUnmount(() => stopFitting?.());
 const optionKeys = computed(() => [...matches.value.map((game) => game.id), ALL]);
 const optionId = (key: string) => `${listId}-${key}`;
 const activeKey = computed(() =>
@@ -153,11 +193,11 @@ function focusout(event: FocusEvent) {
     @submit.prevent="submit()"
     @focusout="focusout"
   >
-    <label for="game-search">Spiele suchen</label>
+    <label :for="inputId">Spiele suchen</label>
     <div class="search-combobox">
       <div class="search-field">
         <input
-          id="game-search"
+          :id="inputId"
           ref="input"
           v-model="draft"
           type="search"
@@ -172,7 +212,7 @@ function focusout(event: FocusEvent) {
           maxlength="200"
           autocomplete="off"
           enterkeyhint="search"
-          aria-describedby="search-hint"
+          :aria-describedby="hintId"
           @focus="
             focused = true;
             dismissed = false;
@@ -213,7 +253,13 @@ function focusout(event: FocusEvent) {
         </button>
       </div>
       <!-- Options keep focus in the input: mousedown.prevent stops the blur before the click. -->
-      <div v-show="expanded" class="search-popover" @mousedown.prevent>
+      <div
+        v-show="expanded"
+        ref="popover"
+        class="search-popover"
+        :style="popoverMaxHeight && { '--popover-max-height': popoverMaxHeight }"
+        @mousedown.prevent
+      >
         <div v-if="status === 'loading'" class="suggestion-skeleton" aria-hidden="true">
           <span v-for="row in 3" :key="row" class="skeleton-row"
             ><span class="skeleton-cover" /><span class="skeleton-line"
@@ -266,7 +312,7 @@ function focusout(event: FocusEvent) {
         </ul>
       </div>
     </div>
-    <p id="search-hint" class="muted">
+    <p :id="hintId" class="muted search-hint">
       {{
         valid
           ? "Mit Enter oder der Lupe alle Treffer anzeigen."

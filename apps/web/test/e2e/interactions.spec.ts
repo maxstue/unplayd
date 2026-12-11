@@ -19,19 +19,42 @@ test("keyboard suggestion navigation retains the draft through details and retur
 }) => {
   await page.goto("/?query=Celeste");
   await expect(page.getByRole("heading", { name: "Suchergebnisse für „Celeste“" })).toBeVisible();
-  const input = page.getByRole("searchbox");
+  const input = page.getByRole("combobox", { name: "Spiele suchen" });
   await input.fill("Hollow Knight");
-  await expect(page.getByRole("button", { name: "Hollow Knight" })).toBeVisible();
+  await expect(page.getByRole("option", { name: /^Hollow Knight/ })).toBeVisible();
   await input.press("ArrowDown");
-  await page.getByRole("button", { name: "Hollow Knight" }).press("Enter");
+  await expect(page.getByRole("option", { name: /^Hollow Knight/ })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await input.press("Enter");
   await expect(page).toHaveURL(new RegExp(`/games/${knight}\\?query=Hollow\\+Knight`));
   await expect(page.getByRole("heading", { name: "Hollow Knight", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Zurück zur Suche" }).click();
-  await expect(page.getByRole("searchbox")).toHaveValue("Hollow Knight");
+  await expect(page.getByRole("combobox", { name: "Spiele suchen" })).toHaveValue("Hollow Knight");
   await page.reload();
-  await expect(page.getByRole("searchbox")).toHaveValue("Hollow Knight");
+  await expect(page.getByRole("combobox", { name: "Spiele suchen" })).toHaveValue("Hollow Knight");
   await page.goBack();
   await expect(page.getByRole("heading", { name: "Hollow Knight", exact: true })).toBeVisible();
+});
+
+test("the suggestion popover fits the viewport and leads to all results by tap", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const input = page.getByRole("combobox", { name: "Spiele suchen" });
+  await input.fill("Hollow");
+  const listbox = page.getByRole("listbox", { name: "Spielvorschläge" });
+  await expect(page.getByRole("option", { name: /^Hollow Knight/ })).toBeVisible();
+  const box = await listbox.boundingBox();
+  const viewport = page.viewportSize()!;
+  expect(box!.x).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width);
+  await page.getByRole("option", { name: "Alle Ergebnisse für „Hollow“ anzeigen" }).click();
+  await expect(page).toHaveURL(/\?query=Hollow$/);
+  await expect(page.getByRole("heading", { name: "Suchergebnisse für „Hollow“" })).toBeVisible();
+  await expect(listbox).toBeHidden();
+  await expect(input).toHaveAttribute("aria-expanded", "false");
 });
 
 for (const mode of ["cold", "stored"] as const) {

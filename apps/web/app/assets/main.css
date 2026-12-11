@@ -915,25 +915,25 @@ output {
   padding: 0.75rem 0.7rem;
   overflow-wrap: anywhere;
 }
-.suggestion-skeleton span {
+.skeleton-row {
   display: flex;
   align-items: center;
   gap: 0.8rem;
   min-height: 60px;
   padding: 0.5rem 0.7rem;
 }
-.suggestion-skeleton i,
-.suggestion-skeleton b {
+.skeleton-cover,
+.skeleton-line {
   display: block;
   background: var(--line);
   border-radius: 0.15rem;
   animation: skeleton-pulse 1.2s ease-in-out infinite alternate;
 }
-.suggestion-skeleton i {
+.skeleton-cover {
   width: 32px;
   height: 44px;
 }
-.suggestion-skeleton b {
+.skeleton-line {
   width: min(14rem, 60%);
   height: 0.75rem;
 }
@@ -943,8 +943,8 @@ output {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .suggestion-skeleton i,
-  .suggestion-skeleton b {
+  .skeleton-cover,
+  .skeleton-line {
     animation: none;
   }
 }

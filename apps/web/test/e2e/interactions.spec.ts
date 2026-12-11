@@ -38,19 +38,22 @@ test("keyboard suggestion navigation retains the draft through details and retur
   await expect(page.getByRole("heading", { name: "Hollow Knight", exact: true })).toBeVisible();
 });
 
-test("the suggestion popover fits the viewport and leads to all results by tap", async ({
+test("the suggestion popover stays inside the viewport and opens all results", async ({
   page,
-}) => {
+}, testInfo) => {
   await page.goto("/");
   const input = page.getByRole("combobox", { name: "Spiele suchen" });
   await input.fill("Hollow");
   const listbox = page.getByRole("listbox", { name: "Spielvorschläge" });
   await expect(page.getByRole("option", { name: /^Hollow Knight/ })).toBeVisible();
-  const box = await listbox.boundingBox();
+  const box = (await listbox.boundingBox())!;
   const viewport = page.viewportSize()!;
-  expect(box!.x).toBeGreaterThanOrEqual(0);
-  expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width);
-  await page.getByRole("option", { name: "Alle Ergebnisse für „Hollow“ anzeigen" }).click();
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+  expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+  const all = page.getByRole("option", { name: "Alle Ergebnisse für „Hollow“ anzeigen" });
+  // Touch devices must keep the field focused through a real tap, not only a mouse click.
+  await (testInfo.project.use.hasTouch ? all.tap() : all.click());
   await expect(page).toHaveURL(/\?query=Hollow$/);
   await expect(page.getByRole("heading", { name: "Suchergebnisse für „Hollow“" })).toBeVisible();
   await expect(listbox).toBeHidden();

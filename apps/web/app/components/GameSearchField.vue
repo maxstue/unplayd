@@ -8,12 +8,12 @@ const emit = defineEmits<{
 const draft = ref(props.query);
 const focused = ref(false);
 const dismissed = ref(false);
-const active = ref(-1);
+// Key of the highlighted option: a game ID or ALL. A key survives option changes, unlike an index.
+const ALL = "all";
+const active = ref<string | null>(null);
 const form = ref<HTMLFormElement>();
 const input = ref<HTMLInputElement>();
-const listbox = ref<HTMLElement>();
 const listId = "game-suggestions";
-const allOptionId = `${listId}-all`;
 const suggestionEnabled = computed(
   () =>
     props.enabled &&
@@ -29,17 +29,16 @@ const { items, status } = useGameSearch(
     $fetch("/api/games/suggestions", { query: { query: term }, signal, retry: 0 }),
   { debounceMs: 250 },
 );
-const matches = computed(() =>
-  status.value === "success" ? items.value.slice(0, 5).map((hit) => hit.game) : [],
-);
+const matches = computed(() => items.value.slice(0, 5).map((hit) => hit.game));
 const valid = computed(() => draft.value.trim().length >= 2 && draft.value.trim().length <= 200);
 // The popover shows every state of the current draft; "all results" is always its last option.
 const expanded = computed(() => suggestionEnabled.value && status.value !== "idle");
-const optionCount = computed(() => matches.value.length + 1);
-const optionId = (index: number) =>
-  index === matches.value.length ? allOptionId : `${listId}-${index}`;
-const activeId = computed(() =>
-  expanded.value && active.value >= 0 ? optionId(active.value) : undefined,
+const optionKeys = computed(() => [...matches.value.map((game) => game.id), ALL]);
+const optionId = (key: string) => `${listId}-${key}`;
+const activeKey = computed(() =>
+  expanded.value && active.value && optionKeys.value.includes(active.value)
+    ? active.value
+    : undefined,
 );
 const announcement = computed(() => {
   if (!expanded.value) {
@@ -50,34 +49,34 @@ const announcement = computed(() => {
       return "Vorschläge werden geladen …";
     case "error":
       return "Vorschläge gerade nicht verfügbar. Mit Enter alle Spiele durchsuchen.";
-    default:
-      return matches.value.length
-        ? `${matches.value.length} Spielvorschläge. Mit den Pfeiltasten auswählen und mit Enter öffnen.`
-        : "Keine Vorschläge.";
+    default: {
+      const count = matches.value.length;
+      if (!count) {
+        return "Keine Vorschläge.";
+      }
+      return `${count} ${count === 1 ? "Spielvorschlag" : "Spielvorschläge"}. Mit den Pfeiltasten auswählen und mit Enter öffnen.`;
+    }
   }
 });
 watch(
   draft,
   () => {
     dismissed.value = false;
-    active.value = -1;
+    active.value = null;
   },
   { flush: "sync" },
 );
-watch([items, status], () => {
-  active.value = -1;
-});
 watch(
   () => props.query,
   (value) => {
     draft.value = value;
     dismissed.value = true;
-    active.value = -1;
+    active.value = null;
   },
 );
 function dismiss() {
   dismissed.value = true;
-  active.value = -1;
+  active.value = null;
 }
 function submit() {
   if (!valid.value) {
@@ -90,28 +89,31 @@ function choose(game: GameCardModel) {
   dismiss();
   emit("select", game, draft.value.trim());
 }
-function activate(index: number) {
-  if (index === matches.value.length) {
-    submit();
-    return;
-  }
-  const game = matches.value[index];
+function activate(key: string) {
+  const game = matches.value.find(({ id }) => id === key);
   if (game) {
     choose(game);
+  } else if (key === ALL) {
+    submit();
   }
 }
-async function move(direction: number) {
+function move(direction: number) {
   dismissed.value = false;
   if (!expanded.value) {
     return;
   }
-  const count = optionCount.value;
-  active.value =
-    active.value < 0 ? (direction > 0 ? 0 : count - 1) : (active.value + direction + count) % count;
-  await nextTick();
-  listbox.value
-    ?.querySelector(`#${CSS.escape(optionId(active.value))}`)
-    ?.scrollIntoView({ block: "nearest" });
+  const keys = optionKeys.value;
+  const current = activeKey.value ? keys.indexOf(activeKey.value) : -1;
+  const next =
+    current < 0
+      ? direction > 0
+        ? 0
+        : keys.length - 1
+      : (current + direction + keys.length) % keys.length;
+  active.value = keys[next] ?? null;
+  if (active.value) {
+    document.getElementById(optionId(active.value))?.scrollIntoView({ block: "nearest" });
+  }
 }
 function keydown(event: KeyboardEvent) {
   if (event.isComposing) {
@@ -119,27 +121,26 @@ function keydown(event: KeyboardEvent) {
   }
   switch (event.key) {
     case "Escape":
-      if (expanded.value) {
-        event.preventDefault();
-        dismiss();
-      }
+      // Always handled: the native search field would otherwise clear the draft.
+      event.preventDefault();
+      dismiss();
       return;
     case "ArrowDown":
     case "ArrowUp":
       event.preventDefault();
-      void move(event.key === "ArrowDown" ? 1 : -1);
+      move(event.key === "ArrowDown" ? 1 : -1);
       return;
     case "Enter":
-      if (expanded.value && active.value >= 0) {
+      if (activeKey.value) {
         event.preventDefault();
-        activate(active.value);
+        activate(activeKey.value);
       }
   }
 }
 function focusout(event: FocusEvent) {
   if (!form.value?.contains(event.relatedTarget as Node | null)) {
     focused.value = false;
-    active.value = -1;
+    active.value = null;
   }
 }
 </script>
@@ -162,10 +163,9 @@ function focusout(event: FocusEvent) {
           type="search"
           role="combobox"
           aria-autocomplete="list"
-          aria-haspopup="listbox"
           :aria-expanded="expanded"
           :aria-controls="listId"
-          :aria-activedescendant="activeId"
+          :aria-activedescendant="activeKey && optionId(activeKey)"
           name="query"
           placeholder="Spielnamen eingeben …"
           minlength="2"
@@ -215,7 +215,9 @@ function focusout(event: FocusEvent) {
       <!-- Options keep focus in the input: mousedown.prevent stops the blur before the click. -->
       <div v-show="expanded" class="search-popover" @mousedown.prevent>
         <div v-if="status === 'loading'" class="suggestion-skeleton" aria-hidden="true">
-          <span v-for="row in 3" :key="row"><i /><b /></span>
+          <span v-for="row in 3" :key="row" class="skeleton-row"
+            ><span class="skeleton-cover" /><span class="skeleton-line"
+          /></span>
         </div>
         <p v-else-if="status === 'error'" class="suggestion-hint">
           Vorschläge gerade nicht verfügbar.
@@ -223,16 +225,15 @@ function focusout(event: FocusEvent) {
         <p v-else-if="!matches.length" class="suggestion-hint">
           Keine Vorschläge für „{{ draft.trim() }}“.
         </p>
-        <ul :id="listId" ref="listbox" role="listbox" aria-label="Spielvorschläge">
+        <ul :id="listId" role="listbox" aria-label="Spielvorschläge">
           <li
-            v-for="(game, index) in matches"
-            :id="optionId(index)"
+            v-for="game in matches"
+            :id="optionId(game.id)"
             :key="game.id"
             role="option"
-            :aria-selected="active === index"
+            :aria-selected="activeKey === game.id"
             class="suggestion-option"
             @click="choose(game)"
-            @pointermove="active = index"
           >
             <img
               v-if="game.coverUrl"
@@ -254,12 +255,11 @@ function focusout(event: FocusEvent) {
             >
           </li>
           <li
-            :id="allOptionId"
+            :id="optionId(ALL)"
             role="option"
-            :aria-selected="active === matches.length"
+            :aria-selected="activeKey === ALL"
             class="suggestion-option suggestion-all"
             @click="submit()"
-            @pointermove="active = matches.length"
           >
             Alle Ergebnisse für „{{ draft.trim() }}“ anzeigen
           </li>

@@ -626,3 +626,31 @@ test("a game started from the next-game draw can be completed right away", async
   ).toBeAttached();
   expect((await knightEntry(request))?.status).toBe("completed");
 });
+
+test("related games preserve the draft and navigation context", async ({ page }) => {
+  await page.goto(`/games/${knight}?query=knight&returnTo=/library`);
+  const section = page.getByRole("region", { name: /Editionen & Zusatzinhalte/ });
+  const cards = section.getByRole("link");
+  await expect(cards).toHaveCount(4);
+  await expect(section.getByRole("button", { name: /Favorit/ })).toHaveCount(0);
+  const note = page.getByLabel("Persönliche Notiz");
+  await note.fill("Entwurf");
+  await section.getByRole("button", { name: "Alle 5 anzeigen" }).press("Enter");
+  await expect(cards).toHaveCount(5);
+  const editions = section.getByRole("button", { name: "Editionen" });
+  await editions.press("Space");
+  await expect(editions).toHaveAttribute("aria-pressed", "true");
+  await expect(cards).toHaveCount(1);
+  await expect(note).toHaveValue("Entwurf");
+  await section.getByRole("button", { name: "Alle", exact: true }).click();
+  await expect(cards).toHaveCount(4);
+  await editions.click();
+  await cards.click();
+  await expect(page.getByRole("heading", { name: "Voidheart Edition" })).toBeVisible();
+  expect(new URL(page.url()).searchParams.get("query")).toBe("knight");
+  await expect(page.getByRole("link", { name: "Zurück zur Bibliothek" })).toHaveAttribute(
+    "href",
+    "/library",
+  );
+  await expect(section).toHaveCount(0);
+});

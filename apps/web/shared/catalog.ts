@@ -27,21 +27,24 @@ export interface CatalogPage {
   refreshPending?: boolean;
 }
 
-export const kindLabels: Record<string, string> = {
-  game: "Hauptspiel",
-  edition: "Editionen",
-  dlc: "DLCs",
-  expansion: "Erweiterungen",
-  standalone_expansion: "Eigenständige Erweiterungen",
-  pack: "Packs",
-  update: "Updates",
-  bundle: "Bundles",
-  remake: "Remakes",
-  remaster: "Remaster",
-  expanded_game: "Erweiterte Editionen",
-  port: "Ports",
-  mod: "Mods",
-  fork: "Abwandlungen",
-  episode: "Episoden",
-  season: "Staffeln",
+export const kindLabels: Record<string, { singular: string; plural: string }> = {
+  game: { singular: "Hauptspiel", plural: "Hauptspiel" },
+  edition: { singular: "Edition", plural: "Editionen" },
+  dlc: { singular: "DLC", plural: "DLCs" },
+  expansion: { singular: "Erweiterung", plural: "Erweiterungen" },
+  standalone_expansion: {
+    singular: "Eigenständige Erweiterung",
+    plural: "Eigenständige Erweiterungen",
+  },
+  pack: { singular: "Pack", plural: "Packs" },
+  update: { singular: "Update", plural: "Updates" },
+  bundle: { singular: "Bundle", plural: "Bundles" },
+  remake: { singular: "Remake", plural: "Remakes" },
+  remaster: { singular: "Remaster", plural: "Remaster" },
+  expanded_game: { singular: "Erweiterte Edition", plural: "Erweiterte Editionen" },
+  port: { singular: "Port", plural: "Ports" },
+  mod: { singular: "Mod", plural: "Mods" },
+  fork: { singular: "Abwandlung", plural: "Abwandlungen" },
+  episode: { singular: "Episode", plural: "Episoden" },
+  season: { singular: "Staffel", plural: "Staffeln" },
 };

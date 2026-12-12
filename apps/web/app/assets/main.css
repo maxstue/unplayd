@@ -512,19 +512,29 @@ output {
 .detail-layout {
   display: grid;
   grid-template-columns: 240px minmax(0, 1fr);
-  gap: 3rem;
+  gap: 1rem 3rem;
   align-items: start;
 }
+.detail-header {
+  display: contents;
+}
+.detail-cover {
+  grid-row: 1 / 3;
+}
+.detail-summary > * + * {
+  margin-top: 0.75rem;
+}
 .detail-main {
+  grid-column: 2;
   min-width: 0;
 }
 .detail-main > * + * {
   margin-top: 1.5rem;
 }
-.detail-main h1 {
+.detail-summary h1 {
   overflow-wrap: anywhere;
 }
-.detail-main .platforms {
+.detail-summary .platforms {
   line-height: 1.7;
   font-size: 0.9375rem;
 }
@@ -562,29 +572,44 @@ output {
   margin-top: 0.75rem;
 }
 .related-games {
-  margin-top: 4rem;
-}
-.related-group {
-  margin-top: 2rem;
-}
-.related-group > h3 {
-  margin-bottom: 1rem;
-  color: var(--muted);
-}
-.related-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  max-width: 45rem;
-}
-.related-list li + li {
+  margin-top: 3rem;
+  padding-top: 2rem;
   border-top: 1px solid var(--line);
 }
-.related-list a {
+.related-games > * + * {
+  margin-top: 1.25rem;
+}
+.related-games .game-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  max-width: 52rem;
+  margin-top: 1.25rem;
+}
+.related-filters {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 1.5rem;
+  border-bottom: 1px solid var(--line);
+}
+.related-filters button {
+  background: transparent;
+  color: var(--muted);
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  padding: 0.75rem 0.125rem;
+  min-width: 44px;
+  margin-bottom: -1px;
+}
+.related-filters button:hover {
+  color: var(--foreground);
+}
+.related-filters button[aria-pressed="true"] {
+  color: var(--accent);
+  border-bottom-color: currentColor;
+}
+.related-toggle {
   display: block;
-  padding-block: 1rem;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
+  margin-inline: auto;
 }
 .matched-children {
   margin-top: 0.5rem;
@@ -702,8 +727,19 @@ output {
     grid-template-columns: minmax(0, 1fr);
     gap: 1.75rem;
   }
-  .detail-cover {
-    width: min(55%, 220px);
+  .detail-header {
+    display: grid;
+    grid-template-columns: 28% minmax(0, 1fr);
+    gap: 1rem;
+  }
+  .detail-summary h1 {
+    font-size: 1.5rem;
+  }
+  .detail-main {
+    grid-column: 1;
+  }
+  .related-games .game-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .library-form button,
   .personal-review-actions button {

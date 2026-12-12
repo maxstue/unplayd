@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { kindLabels, type GameDetailView } from "#shared/catalog";
+import type { GameDetailView } from "#shared/catalog";
 import {
   libraryReturnPath,
   ownershipLabels,
@@ -274,40 +274,44 @@ async function addToLibrary() {
     </div>
     <template v-else-if="detail">
       <div class="detail-layout">
-        <div class="detail-cover">
-          <GameCover :src="detail.game.coverUrl" :title="detail.game.title" />
-        </div>
-        <div class="detail-main">
-          <NuxtLink
-            v-if="detail.game.parent"
-            :to="{
-              path: `/games/${detail.game.parent.id}`,
-              query: { query: route.query.query, returnTo: returnTo ?? undefined },
-            }"
-            >Hauptspiel: {{ detail.game.parent.title }}</NuxtLink
-          >
-          <h1 ref="titleHeading" tabindex="-1">{{ detail.game.title }}</h1>
-          <p class="platforms muted">
-            {{
-              detail.game.platforms.map((platform) => platform.name).join(" · ") ||
-              "Keine Plattformangabe"
-            }}
-          </p>
-          <p v-if="!detail.game.isActive" class="notice">
-            Dieses Spiel ist im Katalog nicht mehr aktiv und kann nicht hinzugefügt werden.
-          </p>
-          <div v-if="showPersonal" class="favorite-action">
-            <FavoriteButton
-              :active="!!entry?.favorite"
-              :title="detail.game.title"
-              label="Favorit"
-              :disabled="entryBusy || saving"
-              @toggle="toggleFavorite()"
-            />
-            <p v-if="!entry && !added" class="muted">
-              Fügt das Spiel als Wunschliste im Backlog zu deiner Bibliothek hinzu.
-            </p>
+        <header class="detail-header">
+          <div class="detail-cover">
+            <GameCover :src="detail.game.coverUrl" :title="detail.game.title" />
           </div>
+          <div class="detail-summary">
+            <NuxtLink
+              v-if="detail.game.parent"
+              :to="{
+                path: `/games/${detail.game.parent.id}`,
+                query: { query: route.query.query, returnTo: returnTo ?? undefined },
+              }"
+              >Hauptspiel: {{ detail.game.parent.title }}</NuxtLink
+            >
+            <h1 ref="titleHeading" tabindex="-1">{{ detail.game.title }}</h1>
+            <p class="platforms muted">
+              {{
+                detail.game.platforms.map((platform) => platform.name).join(" · ") ||
+                "Keine Plattformangabe"
+              }}
+            </p>
+            <p v-if="!detail.game.isActive" class="notice">
+              Dieses Spiel ist im Katalog nicht mehr aktiv und kann nicht hinzugefügt werden.
+            </p>
+            <div v-if="showPersonal" class="favorite-action">
+              <FavoriteButton
+                :active="!!entry?.favorite"
+                :title="detail.game.title"
+                label="Favorit"
+                :disabled="entryBusy || saving"
+                @toggle="toggleFavorite()"
+              />
+              <p v-if="!entry && !added" class="muted">
+                Fügt das Spiel als Wunschliste im Backlog zu deiner Bibliothek hinzu.
+              </p>
+            </div>
+          </div>
+        </header>
+        <div class="detail-main">
           <output v-if="entryStatus === 'pending' && !entry"
             >Deine Bibliothek wird geprüft …</output
           >
@@ -428,23 +432,7 @@ async function addToLibrary() {
           </p>
         </div>
       </div>
-      <section v-if="detail.children.length" class="related-games" aria-labelledby="related-title">
-        <h2 id="related-title">Editionen &amp; Zusatzinhalte</h2>
-        <section v-for="group in detail.children" :key="group.kind" class="related-group">
-          <h3>{{ kindLabels[group.kind] ?? group.kind }}</h3>
-          <ul class="related-list">
-            <li v-for="child in group.games" :key="child.id">
-              <NuxtLink
-                :to="{
-                  path: `/games/${child.id}`,
-                  query: { query: route.query.query, returnTo: returnTo ?? undefined },
-                }"
-                >{{ child.title }}</NuxtLink
-              >
-            </li>
-          </ul>
-        </section>
-      </section>
+      <RelatedGames :groups="detail.children" :return-to="returnTo ?? undefined" />
     </template>
     <RemoveGameDialog :entry="removeTarget" @cancel="cancelRemove()" @confirm="remove()" />
   </section>

@@ -1,3 +1,4 @@
+import type { GameDetailView } from "../../shared/catalog";
 import { setResponseHeader, setResponseStatus, type H3Event } from "h3";
 import {
   withServices,
@@ -61,7 +62,11 @@ export function searchGames(event: H3Event, config: ServicesConfig, fetcher?: ty
  * @param fetcher - Optional `fetch` override, used in tests.
  * @returns The catalog game detail.
  */
-export function getGame(event: H3Event, config: ServicesConfig, fetcher?: typeof fetch) {
+export function getGame(
+  event: H3Event,
+  config: ServicesConfig,
+  fetcher?: typeof fetch,
+): Promise<GameDetailView> {
   return withCatalogService(
     event,
     config,

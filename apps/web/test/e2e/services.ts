@@ -24,6 +24,20 @@ const games: GameDetailView["game"][] = [
     parent: null,
   },
 ];
+function extra(title: string, index: number) {
+  return {
+    id: `30000000-0000-4000-8000-00000000000${index}`,
+    title,
+    coverUrl: null,
+    platforms: [],
+    isActive: true,
+    parent: { id: knight, title: "Hollow Knight" },
+  };
+}
+const edition = extra("Voidheart Edition", 0);
+const dlcs = ["Hidden Dreams", "The Grimm Troupe", "Lifeblood", "Godmaster"].map((title, index) =>
+  extra(title, index + 1),
+);
 function entry(gameId: string): Entry {
   return {
     id: gameId,
@@ -152,8 +166,23 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
         ...(refreshPending ? { refreshPending: true } : {}),
       });
     }
-    const game = games.find((item) => path === `/games/${item.id}`);
-    return json(response, game ? { game, children: [] } : {}, game ? 200 : 404);
+    const game = [...games, edition, ...dlcs].find((item) => path === `/games/${item.id}`);
+    return json(
+      response,
+      game
+        ? {
+            game,
+            children:
+              game.id === knight
+                ? [
+                    { kind: "edition", games: [edition] },
+                    { kind: "dlc", games: dlcs },
+                  ]
+                : [],
+          }
+        : {},
+      game ? 200 : 404,
+    );
   }
   const user = request.headers.authorization?.replace("Bearer ", "") ?? "";
   const entries = libraries[user];

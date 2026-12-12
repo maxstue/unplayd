@@ -1,12 +1,17 @@
 <script setup lang="ts">
 import type { GameCardModel } from "../../shared/catalog";
-defineProps<{
-  game: GameCardModel;
-  inLibrary?: boolean;
-  /** Shows the favorite toggle; omit it while the library state is unknown. */
-  favorite?: boolean;
-  favoriteDisabled?: boolean;
-}>();
+withDefaults(
+  defineProps<{
+    game: GameCardModel;
+    returnTo?: string;
+    subtitle?: string;
+    inLibrary?: boolean;
+    /** Shows the favorite toggle; omit it while the library state is unknown. */
+    favorite?: boolean;
+    favoriteDisabled?: boolean;
+  }>(),
+  { favorite: undefined, returnTo: undefined, subtitle: undefined },
+);
 const emit = defineEmits<{ favorite: [] }>();
 const route = useRoute();
 </script>
@@ -21,14 +26,15 @@ const route = useRoute();
       @toggle="emit('favorite')"
     />
     <NuxtLink
-      :to="{ path: `/games/${game.id}`, query: { query: route.query.query } }"
+      :to="{ path: `/games/${game.id}`, query: { query: route.query.query, returnTo } }"
       class="game-link"
     >
       <GameCover :src="game.coverUrl" :title="game.title"
         ><span v-if="inLibrary" class="library-badge">In deiner Bibliothek</span></GameCover
       >
       <h3>{{ game.title }}</h3>
-      <p class="muted">
+      <p v-if="subtitle" class="muted">{{ subtitle }}</p>
+      <p v-else class="muted">
         {{
           game.platforms
             .slice(0, 2)

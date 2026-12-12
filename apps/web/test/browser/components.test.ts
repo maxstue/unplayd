@@ -1,3 +1,4 @@
+import RelatedGames from "../../app/components/RelatedGames.vue";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import { render } from "vitest-browser-vue";
@@ -245,5 +246,58 @@ describe("personal review", () => {
     await save.click();
     await page.getByRole("button", { name: "Notiz löschen" }).click();
     expect(screen.emitted("note")).toEqual([["Neue Notiz"], [null]]);
+  });
+});
+
+describe("related games", () => {
+  it("shows all four games without controls even across two categories", async () => {
+    await render(RelatedGames, {
+      props: {
+        groups: [
+          { kind: "edition", games: [game, { ...game, id: "2" }] },
+          {
+            kind: "dlc",
+            games: [
+              { ...game, id: "3" },
+              { ...game, id: "4" },
+            ],
+          },
+        ],
+      },
+      global: { components: { GameCard: () => null } },
+    });
+    expect(page.getByRole("listitem").elements()).toHaveLength(4);
+    expect(page.getByRole("button").elements()).toHaveLength(0);
+  });
+
+  it.each([0, 1, 4, 5])("shows a compact preview for %i games of one kind", async (count) => {
+    const games = Array.from({ length: count }, (_, index) => ({ ...game, id: String(index) }));
+    await render(RelatedGames, {
+      props: {
+        groups: [
+          { kind: "edition", games: [] },
+          { kind: "dlc", games },
+        ],
+      },
+      global: {
+        components: {
+          GameCard: defineComponent({
+            props: { subtitle: String },
+            setup: (props) => () => h("span", props.subtitle),
+          }),
+        },
+      },
+    });
+    expect(page.getByRole("region").elements()).toHaveLength(count ? 1 : 0);
+    expect(page.getByText("DLC", { exact: true }).elements()).toHaveLength(Math.min(4, count));
+    expect(page.getByRole("group").elements()).toHaveLength(0);
+    if (count === 5) {
+      await page.getByRole("button", { name: "Alle 5 anzeigen" }).click();
+      expect(page.getByRole("listitem").elements()).toHaveLength(5);
+      await page.getByRole("button", { name: "Weniger anzeigen" }).click();
+      expect(page.getByRole("listitem").elements()).toHaveLength(4);
+    } else {
+      expect(page.getByRole("button").elements()).toHaveLength(0);
+    }
   });
 });

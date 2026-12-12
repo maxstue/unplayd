@@ -250,6 +250,26 @@ describe("personal review", () => {
 });
 
 describe("related games", () => {
+  it("shows all four games without controls even across two categories", async () => {
+    await render(RelatedGames, {
+      props: {
+        groups: [
+          { kind: "edition", games: [game, { ...game, id: "2" }] },
+          {
+            kind: "dlc",
+            games: [
+              { ...game, id: "3" },
+              { ...game, id: "4" },
+            ],
+          },
+        ],
+      },
+      global: { components: { GameCard: () => null } },
+    });
+    expect(page.getByRole("listitem").elements()).toHaveLength(4);
+    expect(page.getByRole("button").elements()).toHaveLength(0);
+  });
+
   it.each([0, 1, 4, 5])("shows a compact preview for %i games of one kind", async (count) => {
     const games = Array.from({ length: count }, (_, index) => ({ ...game, id: String(index) }));
     await render(RelatedGames, {

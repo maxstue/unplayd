@@ -631,12 +631,18 @@ test("related games preserve the draft and navigation context", async ({ page })
   await page.goto(`/games/${knight}?query=knight&returnTo=/library`);
   const section = page.getByRole("region", { name: /Editionen & Zusatzinhalte/ });
   const cards = section.getByRole("link");
-  await expect(cards).toHaveCount(4);
+  await expect(section.getByRole("heading", { level: 3 })).toHaveText([
+    "Voidheart Edition",
+    "Hidden Dreams",
+    "The Grimm Troupe",
+    "Lifeblood",
+  ]);
   await expect(section.getByRole("button", { name: /Favorit/ })).toHaveCount(0);
   const note = page.getByLabel("Persönliche Notiz");
   await note.fill("Entwurf");
   await section.getByRole("button", { name: "Alle 5 anzeigen" }).press("Enter");
   await expect(cards).toHaveCount(5);
+  await expect(section.getByRole("link", { name: /Godmaster/ })).toBeFocused();
   const editions = section.getByRole("button", { name: "Editionen" });
   await editions.press("Space");
   await expect(editions).toHaveAttribute("aria-pressed", "true");

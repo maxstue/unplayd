@@ -1,20 +1,34 @@
 <script setup lang="ts">
-import { kindLabels, type GameDetailView } from "#shared/catalog";
+import { kindLabels, type GameDetailView, type GameKind } from "#shared/catalog";
 
 const props = defineProps<{ groups: GameDetailView["children"]; returnTo?: string }>();
 const limit = 4;
-const selected = ref("");
+type Filter = GameKind | "all";
+const selected = ref<Filter>("all");
+const list = ref<HTMLUListElement | null>(null);
 const expanded = ref(false);
 const groups = computed(() => props.groups.filter((group) => group.games.length > 0));
+const filters = computed<Filter[]>(() => ["all", ...groups.value.map((group) => group.kind)]);
 const games = computed(() =>
   groups.value.flatMap(({ kind, games }) => games.map((game) => ({ game, kind }))),
 );
 const filtered = computed(() =>
-  selected.value ? games.value.filter((item) => item.kind === selected.value) : games.value,
+  selected.value !== "all"
+    ? games.value.filter((item) => item.kind === selected.value)
+    : games.value,
 );
 const visible = computed(() => (expanded.value ? filtered.value : filtered.value.slice(0, limit)));
 
-function select(kind: string) {
+async function toggleExpanded(event: MouseEvent) {
+  expanded.value = !expanded.value;
+  // Keyboard activation would otherwise leave focus after the newly inserted links.
+  if (expanded.value && event.detail === 0) {
+    await nextTick();
+    list.value?.children[limit]?.querySelector("a")?.focus();
+  }
+}
+
+function select(kind: Filter) {
   if (selected.value !== kind) {
     selected.value = kind;
     expanded.value = false;
@@ -34,16 +48,16 @@ function select(kind: string) {
       aria-label="Nach Typ filtern"
     >
       <button
-        v-for="kind in ['', ...groups.map((group) => group.kind)]"
+        v-for="kind in filters"
         :key="kind"
         type="button"
         :aria-pressed="selected === kind"
         @click="select(kind)"
       >
-        {{ kind ? (kindLabels[kind]?.plural ?? kind) : "Alle" }}
+        {{ kind === "all" ? "Alle" : (kindLabels[kind]?.plural ?? kind) }}
       </button>
     </div>
-    <ul id="related-list" class="game-grid">
+    <ul id="related-list" ref="list" class="game-grid">
       <li v-for="{ game, kind } in visible" :key="game.id">
         <GameCard
           :game="game"
@@ -58,7 +72,7 @@ function select(kind: string) {
       type="button"
       aria-controls="related-list"
       :aria-expanded="expanded"
-      @click="expanded = !expanded"
+      @click="toggleExpanded"
     >
       {{ expanded ? "Weniger anzeigen" : `Alle ${filtered.length} anzeigen` }}
     </button>

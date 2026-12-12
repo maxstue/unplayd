@@ -1,6 +1,8 @@
 // Browser view models. Service credentials and clients stay in server/.
 import type { LibraryState } from "./library";
 
+export type GameKind = keyof typeof kindLabels;
+
 export interface GameCardModel {
   id: string;
   title: string;
@@ -10,7 +12,7 @@ export interface GameCardModel {
 
 export interface SearchHit {
   game: GameCardModel;
-  childCounts: { kind: string; count: number }[];
+  childCounts: { kind: GameKind; count: number }[];
   matchedChildren: GameCardModel[];
   /** The user's state for this game; `null` when it could not be loaded. */
   library: LibraryState | null;
@@ -18,7 +20,7 @@ export interface SearchHit {
 
 export interface GameDetailView {
   game: GameCardModel & { isActive: boolean; parent: { id: string; title: string } | null };
-  children: { kind: string; games: GameCardModel[] }[];
+  children: { kind: GameKind; games: GameCardModel[] }[];
 }
 
 export interface CatalogPage {
@@ -27,7 +29,7 @@ export interface CatalogPage {
   refreshPending?: boolean;
 }
 
-export const kindLabels: Record<string, { singular: string; plural: string }> = {
+export const kindLabels = {
   game: { singular: "Hauptspiel", plural: "Hauptspiel" },
   edition: { singular: "Edition", plural: "Editionen" },
   dlc: { singular: "DLC", plural: "DLCs" },

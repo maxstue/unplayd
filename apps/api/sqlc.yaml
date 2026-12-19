@@ -1,0 +1,31 @@
+version: "2"
+# Generate with `go tool sqlc generate`; CI fails on drift via `go tool sqlc diff`.
+# UUIDs are plain strings and timestamps time.Time, so generated code needs no pgtype.
+overrides:
+  go:
+    overrides:
+      - db_type: uuid
+        go_type: string
+      - db_type: uuid
+        nullable: true
+        go_type:
+          type: string
+          pointer: true
+      - db_type: timestamptz
+        go_type: time.Time
+      - db_type: timestamptz
+        nullable: true
+        go_type:
+          import: time
+          type: Time
+          pointer: true
+sql:
+  - engine: postgresql
+    schema: internal/db/migrations
+    queries: internal/catalog/queries.sql
+    gen:
+      go:
+        package: catalogdb
+        out: internal/catalog/catalogdb
+        sql_package: pgx/v5
+        emit_pointers_for_null_types: true

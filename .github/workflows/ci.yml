@@ -85,43 +85,43 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  catalog-api:
-    name: Catalog API
+  api:
+    name: API
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     defaults:
       run:
-        working-directory: apps/catalog-api
+        working-directory: apps/api
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
-          go-version-file: apps/catalog-api/go.mod
-          cache-dependency-path: apps/catalog-api/go.sum
+          go-version-file: apps/api/go.mod
+          cache-dependency-path: apps/api/go.sum
       - name: Format
         run: files=$(gofmt -l .) && test -z "$files"
       - name: Vet
         run: go vet ./...
-      - name: Build service
-        run: go build -trimpath -o build/catalog-api ./cmd/catalog-api
-      - name: Build migrator
-        run: go build -trimpath -o build/migrate ./cmd/migrate
+      - name: Generated queries are current
+        run: go tool sqlc diff && go tool sqlc vet
+      - name: Build
+        run: go build -trimpath -o build/api ./cmd/api
       - name: Test and coverage
-        run: go test -race -count=1 -v -coverprofile=coverage.out ./...
-      - name: Upload Catalog API coverage
+        run: go test -p 1 -race -count=1 -v -coverprofile=coverage.out ./...
+      - name: Upload API coverage
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: catalog-api-reports
-          path: apps/catalog-api/coverage.out
+          name: api-reports
+          path: apps/api/coverage.out
           if-no-files-found: error
           retention-days: 7
 
   sonar:
     name: Sonar Quality Gate
-    needs: [repository, web, user-api, catalog-api]
+    needs: [repository, web, user-api, api]
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -140,11 +140,11 @@ jobs:
         with:
           name: user-api-reports
           path: apps/user-api/build/
-      - name: Download Catalog API coverage
+      - name: Download API coverage
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: catalog-api-reports
-          path: apps/catalog-api/
+          name: api-reports
+          path: apps/api/
       - name: Scan and wait for Quality Gate
         uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
         with:
@@ -154,7 +154,7 @@ jobs:
 
   quality:
     name: quality
-    needs: [repository, web, user-api, catalog-api, sonar]
+    needs: [repository, web, user-api, api, sonar]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -164,7 +164,7 @@ jobs:
             ${{ needs.repository.result == 'success' &&
                 needs.web.result == 'success' &&
                 needs.user-api.result == 'success' &&
-                needs.catalog-api.result == 'success' &&
+                needs.api.result == 'success' &&
                 (needs.sonar.result == 'success' ||
                   (needs.sonar.result == 'skipped' &&
                    github.event_name == 'pull_request' &&

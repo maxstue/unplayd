@@ -1,5 +1,5 @@
-// Railway infrastructure for Unplayd: web, user-api, catalog-api and PostgreSQL from this repository.
-// Only web gets a public domain; the backends and the database are reachable over the
+// Railway infrastructure for Unplayd: web, api and PostgreSQL from this repository.
+// Only web gets a public domain; the api and the database are reachable over the
 // private network only. Secrets use preserve() and are set in Railway, never here.
 // Workflow: `railway config plan`, review, then `railway config apply` (runbook: Unplayd Operations in Linear).
 import {
@@ -16,7 +16,7 @@ import {
 } from "railway/iac";
 
 const repository = "maxstue/unplayd";
-const ports = { web: 8444, userApi: 8445, catalogApi: 8446 } as const;
+const ports = { web: 8444, api: 8445 } as const;
 
 // Deploy only after the GitHub checks of the commit (CI incl. the `quality` gate) succeeded.
 const source = (rootDirectory?: string) =>
@@ -25,7 +25,7 @@ const source = (rootDirectory?: string) =>
 // Railway's private network and healthchecks use IPv6; "::" also accepts IPv4.
 const host = "::";
 
-// Railway probes the healthcheck only while a deployment starts, so the APIs use readiness:
+// Railway probes the healthcheck only while a deployment starts, so the api uses readiness:
 // a new version takes traffic only once it reaches its database. Readiness never checks IGDB.
 const readiness = "/health/ready";
 
@@ -33,7 +33,7 @@ const readiness = "/health/ready";
 // and wakes on the next request, public or over the private network. Postgres stays awake so a
 // waking service never waits for a cold database. The catalog refresh worker only checks games
 // shortly after they are read and waits for the next due job instead of polling, so it does not
-// keep catalog-api awake.
+// keep the api awake.
 const sleepApplication = true;
 
 // Hobby plans have no Railway Postgres backups. pg_dump runs as a cron job into a dedicated bucket
@@ -44,42 +44,25 @@ export default defineRailway(() => {
   const db = postgres("postgres");
   const privateHost = "${{postgres.RAILWAY_PRIVATE_DOMAIN}}:5432/${{postgres.PGDATABASE}}";
 
-  const catalogApi = service("catalog-api", {
-    source: source("apps/catalog-api"),
+  const api = service("api", {
+    source: source("apps/api"),
     // The Dockerfile in the root directory is used automatically. The image contains only
-    // apps/catalog-api, so only that directory triggers a deploy.
-    build: { watchPatterns: ["/apps/catalog-api/**"] },
+    // apps/api, so only that directory triggers a deploy.
+    build: { watchPatterns: ["/apps/api/**"] },
     // Runs once per deployment in its own container, before the new version starts.
-    preDeploy: "/migrate",
+    preDeploy: "/api migrate",
     deploy: { preDeployTimeoutSeconds: 300, sleepApplication },
     healthcheck: readiness,
     env: {
-      PORT: String(ports.catalogApi),
-      DATABASE_URL: `postgresql://${privateHost}?search_path=catalog&sslmode=require`,
-      DATABASE_USER: "catalog",
-      DATABASE_PASSWORD: preserve(),
-      CATALOG_SERVICE_TOKEN: preserve(),
-      IGDB_CLIENT_ID: preserve(),
-      IGDB_CLIENT_SECRET: preserve(),
-    },
-  });
-
-  const userApi = service("user-api", {
-    source: source("apps/user-api"),
-    build: { watchPatterns: ["/apps/user-api/**"] },
-    preDeploy: "/app/bin/user-api migrate",
-    deploy: { preDeployTimeoutSeconds: 300, sleepApplication },
-    healthcheck: readiness,
-    env: {
-      HOST: host,
-      PORT: String(ports.userApi),
-      DATABASE_URL: `jdbc:postgresql://${privateHost}?currentSchema=user_data&sslmode=require`,
-      DATABASE_USER: "user_api",
-      DATABASE_PASSWORD: preserve(),
+      PORT: String(ports.api),
+      // The app role from infra/postgres/init.sh, not the superuser. The password goes into the
+      // URL unencoded, so it must be URL-safe (for example `openssl rand -hex 32`).
+      APP_DB_PASSWORD: preserve(),
+      DATABASE_URL: `postgresql://app:\${{APP_DB_PASSWORD}}@${privateHost}?sslmode=require`,
       CLERK_ISSUER: preserve(),
       CLERK_AUTHORIZED_PARTY: "https://${{web.RAILWAY_PUBLIC_DOMAIN}}",
-      CATALOG_API_URL: `http://\${{catalog-api.RAILWAY_PRIVATE_DOMAIN}}:${ports.catalogApi}`,
-      CATALOG_SERVICE_TOKEN: catalogApi.env.CATALOG_SERVICE_TOKEN,
+      IGDB_CLIENT_ID: preserve(),
+      IGDB_CLIENT_SECRET: preserve(),
     },
   });
 
@@ -91,15 +74,14 @@ export default defineRailway(() => {
       dockerfilePath: "apps/web/Dockerfile",
       watchPatterns: [
         "/apps/web/**",
-        // Web consumes both contracts (generated types in apps/web/server/clients/generated).
+        // Web consumes the api contract (generated types in apps/web/shared/generated).
         "/contracts/**",
         "/package.json",
         "/pnpm-lock.yaml",
         "/pnpm-workspace.yaml",
         "/.dockerignore",
         // Copied into the web build so the frozen workspace install resolves.
-        "/apps/user-api/package.json",
-        "/apps/catalog-api/package.json",
+        "/apps/api/package.json",
       ],
     },
     deploy: { sleepApplication },
@@ -108,9 +90,7 @@ export default defineRailway(() => {
       HOST: host,
       PORT: String(ports.web),
       NUXT_APP_ORIGIN: "https://${{RAILWAY_PUBLIC_DOMAIN}}",
-      NUXT_USER_API_URL: `http://\${{user-api.RAILWAY_PRIVATE_DOMAIN}}:${ports.userApi}`,
-      NUXT_CATALOG_API_URL: `http://\${{catalog-api.RAILWAY_PRIVATE_DOMAIN}}:${ports.catalogApi}`,
-      NUXT_CATALOG_SERVICE_TOKEN: catalogApi.env.CATALOG_SERVICE_TOKEN,
+      NUXT_API_URL: `http://\${{api.RAILWAY_PRIVATE_DOMAIN}}:${ports.api}`,
       NUXT_PUBLIC_CLERK_PUBLISHABLE_KEY: preserve(),
       NUXT_CLERK_SECRET_KEY: preserve(),
     },
@@ -124,7 +104,7 @@ export default defineRailway(() => {
     // Monthly on day 1 at 02:00 UTC, as in kijk; the job runs once and exits.
     deploy: { cronSchedule: "0 2 1 * *", restartPolicyType: "NEVER" },
     env: {
-      // Superuser URL over the private network: the dump covers user_data and catalog.
+      // Superuser URL over the private network: the dump covers the whole database.
       BACKUP_DATABASE_URL: ref(db, "DATABASE_URL"),
       AWS_ACCESS_KEY_ID: ref(backups, "ACCESS_KEY_ID"),
       AWS_SECRET_ACCESS_KEY: ref(backups, "SECRET_ACCESS_KEY"),
@@ -158,7 +138,7 @@ export default defineRailway(() => {
 
   return project("unplayd", {
     resources: [
-      group("Backend", [db, userApi, catalogApi]),
+      group("Backend", [db, api]),
       group("Backups", [backups, backup, backupCleanup]),
       web,
     ],

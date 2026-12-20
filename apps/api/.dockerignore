@@ -1,4 +1,4 @@
-catalog-api
+/api
 coverage.out
 build
 .env*

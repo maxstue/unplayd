@@ -364,9 +364,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "enum": [
-                "true"
-              ]
+              "enum": ["true"]
             },
             "description": "Only favorites."
           },
@@ -758,10 +756,7 @@
             "minLength": 1
           }
         },
-        "required": [
-          "id",
-          "name"
-        ]
+        "required": ["id", "name"]
       },
       "GameKind": {
         "type": "string",
@@ -787,16 +782,7 @@
       },
       "KindFilter": {
         "type": "string",
-        "enum": [
-          "game",
-          "dlc",
-          "expansion",
-          "edition",
-          "remake",
-          "port",
-          "mod",
-          "episode"
-        ],
+        "enum": ["game", "dlc", "expansion", "edition", "remake", "port", "mod", "episode"],
         "description": "Search category. game: parents. dlc: dlc, pack, update. expansion: expansion, standalone_expansion. edition: edition, bundle, expanded_game. remake: remake, remaster. port: port. mod: mod, fork. episode: episode, season."
       },
       "Game": {
@@ -828,10 +814,7 @@
                 "minLength": 1
               }
             },
-            "required": [
-              "id",
-              "title"
-            ],
+            "required": ["id", "title"],
             "description": "Parent of a child game; null for parents. The hierarchy has a single level."
           },
           "coverUrl": {
@@ -877,10 +860,7 @@
             "minimum": 1
           }
         },
-        "required": [
-          "kind",
-          "count"
-        ]
+        "required": ["kind", "count"]
       },
       "ChildGroup": {
         "type": "object",
@@ -898,10 +878,7 @@
             "description": "Sorted by title."
           }
         },
-        "required": [
-          "kind",
-          "games"
-        ]
+        "required": ["kind", "games"]
       },
       "GameDetail": {
         "type": "object",
@@ -928,11 +905,7 @@
             "type": "object"
           }
         },
-        "required": [
-          "game",
-          "children",
-          "libraryEntry"
-        ]
+        "required": ["game", "children", "libraryEntry"]
       },
       "GameSearchHit": {
         "type": "object",
@@ -966,12 +939,7 @@
             "type": "object"
           }
         },
-        "required": [
-          "game",
-          "childCounts",
-          "matchedChildren",
-          "libraryEntry"
-        ]
+        "required": ["game", "childCounts", "matchedChildren", "libraryEntry"]
       },
       "GamePage": {
         "type": "object",
@@ -992,10 +960,7 @@
             "description": "True when these stored results are provisional while a provider refresh is still running. Retry the first page after one second to obtain updated results. Omitted or false when the response is final."
           }
         },
-        "required": [
-          "items",
-          "nextCursor"
-        ],
+        "required": ["items", "nextCursor"],
         "example": {
           "items": [],
           "nextCursor": null
@@ -1036,16 +1001,10 @@
                 "$ref": "#/components/schemas/RequestId"
               }
             },
-            "required": [
-              "code",
-              "message",
-              "requestId"
-            ]
+            "required": ["code", "message", "requestId"]
           }
         },
-        "required": [
-          "error"
-        ],
+        "required": ["error"],
         "example": {
           "error": {
             "code": "invalid_request",
@@ -1056,22 +1015,12 @@
       },
       "Ownership": {
         "type": "string",
-        "enum": [
-          "owned",
-          "wishlist",
-          "subscription"
-        ],
+        "enum": ["owned", "wishlist", "subscription"],
         "description": "Independent of play status. An implicit library entry starts as wishlist."
       },
       "PlayStatus": {
         "type": "string",
-        "enum": [
-          "backlog",
-          "playing",
-          "paused",
-          "completed",
-          "dropped"
-        ]
+        "enum": ["backlog", "playing", "paused", "completed", "dropped"]
       },
       "Health": {
         "type": "object",
@@ -1079,21 +1028,14 @@
         "properties": {
           "status": {
             "type": "string",
-            "enum": [
-              "ok"
-            ]
+            "enum": ["ok"]
           },
           "service": {
             "type": "string",
-            "enum": [
-              "api"
-            ]
+            "enum": ["api"]
           }
         },
-        "required": [
-          "status",
-          "service"
-        ]
+        "required": ["status", "service"]
       },
       "Readiness": {
         "type": "object",
@@ -1102,16 +1044,11 @@
         "properties": {
           "status": {
             "type": "string",
-            "enum": [
-              "ok",
-              "unavailable"
-            ]
+            "enum": ["ok", "unavailable"]
           },
           "service": {
             "type": "string",
-            "enum": [
-              "api"
-            ]
+            "enum": ["api"]
           },
           "checks": {
             "type": "object",
@@ -1119,22 +1056,13 @@
             "properties": {
               "database": {
                 "type": "string",
-                "enum": [
-                  "ok",
-                  "unavailable"
-                ]
+                "enum": ["ok", "unavailable"]
               }
             },
-            "required": [
-              "database"
-            ]
+            "required": ["database"]
           }
         },
-        "required": [
-          "status",
-          "service",
-          "checks"
-        ]
+        "required": ["status", "service", "checks"]
       },
       "Me": {
         "type": "object",
@@ -1149,10 +1077,7 @@
             "pattern": "^user_[a-zA-Z0-9]+$"
           }
         },
-        "required": [
-          "id",
-          "clerkId"
-        ]
+        "required": ["id", "clerkId"]
       },
       "LibraryGame": {
         "type": "object",
@@ -1180,13 +1105,7 @@
             "description": "False when the provider no longer lists the game; the entry stays readable."
           }
         },
-        "required": [
-          "id",
-          "title",
-          "kind",
-          "coverUrl",
-          "isActive"
-        ]
+        "required": ["id", "title", "kind", "coverUrl", "isActive"]
       },
       "EmbeddedLibraryEntry": {
         "type": "object",
@@ -1340,10 +1259,7 @@
             "nullable": true
           }
         },
-        "required": [
-          "items",
-          "nextCursor"
-        ]
+        "required": ["items", "nextCursor"]
       },
       "AddLibraryEntry": {
         "type": "object",
@@ -1363,10 +1279,7 @@
             "nullable": true
           }
         },
-        "required": [
-          "gameId",
-          "ownership"
-        ]
+        "required": ["gameId", "ownership"]
       },
       "LibraryEntryPatch": {
         "type": "object",
@@ -1427,19 +1340,10 @@
                 "minimum": 0
               }
             },
-            "required": [
-              "backlog",
-              "playing",
-              "paused",
-              "completed",
-              "dropped"
-            ]
+            "required": ["backlog", "playing", "paused", "completed", "dropped"]
           }
         },
-        "required": [
-          "total",
-          "statuses"
-        ]
+        "required": ["total", "statuses"]
       },
       "LibraryPlatforms": {
         "type": "object",
@@ -1453,9 +1357,7 @@
             "description": "Platforms of the caller's entries, by name."
           }
         },
-        "required": [
-          "items"
-        ]
+        "required": ["items"]
       },
       "NextGame": {
         "type": "object",
@@ -1471,9 +1373,7 @@
             "type": "object"
           }
         },
-        "required": [
-          "entry"
-        ]
+        "required": ["entry"]
       }
     },
     "headers": {

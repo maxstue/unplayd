@@ -266,29 +266,31 @@ Gearbeitet wird auf **einem Branch** mit einem Commit pro Schritt und **einem PR
 - Der E2E-Mock (`test/e2e/services.ts`) bildet nur noch die eine API nach.
 - Offen für Schritt 4: `NUXT_API_URL` in Infisical `/Web` und auf Railway setzen und die alten `NUXT_*_API_URL`/`NUXT_CATALOG_SERVICE_TOKEN` entfernen.
 
-### Schritt 4 – Infrastruktur, CI, Doku
-- `compose.yaml`: Service `api` (Port 8445) statt `user-api`/`catalog-api`, `postgres` mit dem gekürzten `init.sh`.
-- `.railway/railway.ts`: Service `api` (`preDeploy: "/api migrate"`, Healthcheck `/health/ready`, `sleepApplication`), `DATABASE_URL` aus `app` + `APP_DB_PASSWORD` + privater Postgres-Domain gebaut. `user-api` und `catalog-api` entfernen. `web` mit `NUXT_API_URL`, `watchPatterns` angepasst.
-- CI: Jobs `user-api` und `catalog-api` → ein Job `api` (gofmt, `go vet`, `go tool sqlc diff`, `go tool sqlc vet`, `go test -race`). Java fällt weg.
-- Root-`package.json`: `*:user-api`/`*:catalog-api` → `*:api`.
-- `.env.example`, README und die Linear-Doku (Architektur, Operations) anpassen.
+### Schritt 4 – Infrastruktur, CI, Doku (im Repo umgesetzt)
+- `compose.yaml`, CI (ein Job `api`), Root-`package.json` und `.env.example` waren schon mit Schritt 1 bis 3 umgestellt.
+- `.railway/railway.ts`: Service `api` mit `preDeploy: "/api migrate"`, Healthcheck `/health/ready` und `sleepApplication`. `DATABASE_URL` wird aus der Rolle `app`, der Service-Variable `APP_DB_PASSWORD` und der privaten Postgres-Domain gebaut. Das Passwort steht unkodiert in der URL und muss deshalb URL-sicher sein (`openssl rand -hex 32`). `web` bekommt nur noch `NUXT_API_URL`; `watchPatterns` zeigen auf `apps/api/package.json`. `user-api` und `catalog-api` sind entfernt.
+- Die Health-Routen sind schon seit Schritt 1 aus den otelhttp-Traces gefiltert (`httpapi/handler.go`).
+- `railway config plan` gegen Produktion zeigt: `api` anlegen, `web.NUXT_API_URL` setzen, die drei alten `web`-Variablen löschen, `watchPatterns` ändern, `user-api` und `catalog-api` löschen.
+- Offen: die Linear-Doku (Technische Architektur, Operations) erst nach dem Neuaufbau anpassen, damit sie nicht vorher einen Stand beschreibt, den Produktion noch nicht hat.
 
 ## Neuaufbau in Produktion (Runbook)
 
-Erst nach dem Merge, wenn die CI grün ist.
+Erst nach dem Merge, wenn die CI grün ist. Zwischen Merge und Schritt 5 ist die App nicht nutzbar: `web` deployt den neuen Code, bevor `api` läuft. Für ein Hobbyprojekt ist das in Ordnung.
 
 1. **Optional: letztes Backup.** Den Backup-Cron-Job einmal von Hand auslösen. Das kostet nichts und hält die alten Bibliotheksdaten für den Notfall fest.
-2. **Alte Inhalte löschen** (als Superuser). Der Postgres-Service selbst bleibt, damit Volume, Variablen und der Backup-Job unverändert bleiben:
+2. **Passwort erzeugen:** `openssl rand -hex 32` und als `APP_DB_PASSWORD` in Infisical `prod` unter `/API` ablegen. `/API` bekommt dazu `CLERK_ISSUER`, `IGDB_CLIENT_ID` und `IGDB_CLIENT_SECRET` (die Werte aus `/User_API` und `/Catalog_API`).
+3. **Alte Inhalte löschen und Bootstrap** (als Superuser, über den öffentlichen TCP-Proxy von Postgres). Der Postgres-Service selbst bleibt, damit Volume, Variablen und der Backup-Job unverändert bleiben:
    ```sql
    DROP SCHEMA user_data CASCADE;
    DROP SCHEMA catalog CASCADE;   -- entfernt auch pg_trgm, das dort lag
    DROP ROLE user_api;
    DROP ROLE catalog;
    ```
-3. **Bootstrap** (als Superuser): das neue `init.sh` ausführen (Rolle `app`, Rechte auf `public`, `pg_trgm`). Vorher `APP_DB_PASSWORD` in Infisical und Railway setzen.
-4. **Railway-Konfiguration anwenden:** `railway config plan` prüfen, dann `apply`. `api` kommt hinzu, `user-api` und `catalog-api` werden entfernt. Falls `apply` Dienste nicht von selbst löscht, die beiden im Dashboard löschen. Beim ersten Deploy legt `/api migrate` die Tabellen an.
-5. **Smoke-Test:** Login, Suche (füllt den Katalog aus IGDB), Detailseite, Eintrag hinzufügen, ändern und entfernen, Next-Game.
-6. **Aufräumen:** in Infisical `/User_API` und `/Catalog_API` sowie `CATALOG_SERVICE_TOKEN`, `USER_API_DB_PASSWORD` und `CATALOG_DB_PASSWORD` löschen.
+   Danach `infra/postgres/init.sh` mit `APP_DB_PASSWORD` ausführen. Das Skript nutzt `psql` mit `POSTGRES_USER` und `POSTGRES_DB`; Host, Port und Passwort kommen aus `PGHOST`, `PGPORT` und `PGPASSWORD` (Werte des TCP-Proxys).
+4. **Railway-Konfiguration anwenden:** `railway config plan` prüfen (erwartet wie oben), dann `railway config apply`. Der erste Deploy von `api` scheitert, weil die `preserve()`-Variablen noch fehlen.
+5. **Variablen setzen und neu deployen:** auf `api` `APP_DB_PASSWORD`, `CLERK_ISSUER`, `IGDB_CLIENT_ID` und `IGDB_CLIENT_SECRET` setzen und `api` neu deployen. `/api migrate` legt dabei die Tabellen an. Danach `web` neu deployen, damit es `NUXT_API_URL` hat.
+6. **Smoke-Test:** Login, Suche (füllt den Katalog aus IGDB), Detailseite, Eintrag hinzufügen, ändern und entfernen, Next-Game.
+7. **Aufräumen:** in Infisical (`dev` und `prod`) `/User_API` und `/Catalog_API` löschen, in `/Web` `NUXT_USER_API_URL`, `NUXT_CATALOG_API_URL` und `NUXT_CATALOG_SERVICE_TOKEN` entfernen und `NUXT_API_URL` setzen. Die Linear-Doku (Technische Architektur, Operations) auf den neuen Stand bringen.
 
 Ein Rollback ist nicht vorgesehen. Im Notfall den letzten Commit vor dem Merge neu deployen und das Backup aus Schritt 1 einspielen.
 

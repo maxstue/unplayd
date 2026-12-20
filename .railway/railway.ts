@@ -55,9 +55,9 @@ export default defineRailway(() => {
     healthcheck: readiness,
     env: {
       PORT: String(ports.api),
-      // The app role from infra/postgres/init.sh, not the superuser. The password goes into the
-      // URL unencoded, so it must be URL-safe (for example `openssl rand -hex 32`).
-      APP_DB_PASSWORD: preserve(),
+      // The app role from infra/postgres/init.sh, not the superuser. Railway generates the
+      // password on the first apply and keeps it; hex stays URL-safe inside DATABASE_URL.
+      APP_DB_PASSWORD: '${{secret(64, "abcdef0123456789")}}',
       DATABASE_URL: `postgresql://app:\${{APP_DB_PASSWORD}}@${privateHost}?sslmode=require`,
       CLERK_ISSUER: preserve(),
       CLERK_AUTHORIZED_PARTY: "https://${{web.RAILWAY_PUBLIC_DOMAIN}}",

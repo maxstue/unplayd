@@ -12,16 +12,16 @@ Alles, was nur wegen der Trennung in zwei Services nötig war, fällt weg.
 
 ## Ausgangslage (Ist)
 
-| Bereich | Heute | Grund dafür |
-|---|---|---|
-| Services | 2 Backends + Nuxt-BFF | historisch zwei Teams/Sprachen |
-| DB-Zugriff | 2 Rollen (`user_api`, `catalog`), 2 Schemas, Rollenprüfung beim Connect, Credentials getrennt von `DATABASE_URL` | Isolation zwischen Services |
-| Service-zu-Service | user-api → catalog-api per HTTP + `CATALOG_SERVICE_TOKEN` | getrennte Prozesse |
-| Spiel-Snapshot | `snapshot_title`/`snapshot_cover_url` in `library_entries` | user-api soll ohne catalog-api lesbar bleiben |
-| BFF-Aggregation | ~1.500 Zeilen in `apps/web/server` (Batch-Joins, Timeouts, Fallbacks auf Snapshots) | Daten aus zwei Services zusammenführen |
-| Persönliche Daten | 4 Tabellen mit 1:1 zu `library_entries` (`game_statuses`, `favorites`, `ratings`, `notes`) | — (über-normalisiert) |
-| Migrationen | Flyway (2) + golang-migrate (9) | zwei Toolchains |
-| CI/Build | Gradle/JDK + Go | zwei Toolchains |
+| Bereich            | Heute                                                                                                            | Grund dafür                                   |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| Services           | 2 Backends + Nuxt-BFF                                                                                            | historisch zwei Teams/Sprachen                |
+| DB-Zugriff         | 2 Rollen (`user_api`, `catalog`), 2 Schemas, Rollenprüfung beim Connect, Credentials getrennt von `DATABASE_URL` | Isolation zwischen Services                   |
+| Service-zu-Service | user-api → catalog-api per HTTP + `CATALOG_SERVICE_TOKEN`                                                        | getrennte Prozesse                            |
+| Spiel-Snapshot     | `snapshot_title`/`snapshot_cover_url` in `library_entries`                                                       | user-api soll ohne catalog-api lesbar bleiben |
+| BFF-Aggregation    | ~1.500 Zeilen in `apps/web/server` (Batch-Joins, Timeouts, Fallbacks auf Snapshots)                              | Daten aus zwei Services zusammenführen        |
+| Persönliche Daten  | 4 Tabellen mit 1:1 zu `library_entries` (`game_statuses`, `favorites`, `ratings`, `notes`)                       | — (über-normalisiert)                         |
+| Migrationen        | Flyway (2) + golang-migrate (9)                                                                                  | zwei Toolchains                               |
+| CI/Build           | Gradle/JDK + Go                                                                                                  | zwei Toolchains                               |
 
 Fast die ganze Komplexität im BFF, in der Konfiguration und im Datenmodell kommt nur daher, dass es zwei Services gibt. Sobald es einen Prozess und eine Datenbank gibt, wird sie überflüssig.
 
@@ -39,19 +39,19 @@ Fast die ganze Komplexität im BFF, in der Konfiguration und im Datenmodell komm
 
 ### Abhängigkeiten (Soll)
 
-| Zweck | Wahl | Ersetzt |
-|---|---|---|
-| HTTP | `net/http` (stdlib) | Ktor, Netty |
-| Postgres | `github.com/jackc/pgx/v5` + `pgxpool` | `database/sql`-Wrapper, JDBC, Hikari |
-| Abfragen | `sqlc` (Dev-Tool, `sql_package: pgx/v5`); erzeugter Code wird committet | manuelles Scannen, JDBC-`PreparedStatement`s |
-| Migrationen | `github.com/pressly/goose/v3` mit `embed.FS`, als Subcommand `api migrate` | Flyway, golang-migrate, separates `migrate`-Binary |
-| Clerk-JWT | `github.com/clerk/clerk-sdk-go/v2` (`jwt.Verify` mit JWKS-Cache, `azp`-Prüfung) | auth0 java-jwt + eigener RSA-Key-Provider |
-| IGDB-Token | `golang.org/x/oauth2/clientcredentials` (Token-Cache und -Erneuerung) | eigener `accessToken`/`invalidate`-Code |
-| IGDB-Rate-Limit | `golang.org/x/time/rate` (4 req/s) + Semaphore für gleichzeitige Requests | eigener `limiter` |
-| Dedup gleicher Suchen | `golang.org/x/sync/singleflight` (`DoChan`) | eigene `refreshCall`-Verwaltung |
-| Logging | `log/slog` JSON (wie heute) | logback |
-| Telemetrie | OpenTelemetry Go SDK + `otelhttp`, `github.com/exaring/otelpgx`, `otelslog`-Bridge (siehe Abschnitt Observability) | — (heute keine Traces) |
-| Tests | `testing` + testcontainers-go (wie heute) | JUnit, Kotest |
+| Zweck                 | Wahl                                                                                                               | Ersetzt                                            |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------- |
+| HTTP                  | `net/http` (stdlib)                                                                                                | Ktor, Netty                                        |
+| Postgres              | `github.com/jackc/pgx/v5` + `pgxpool`                                                                              | `database/sql`-Wrapper, JDBC, Hikari               |
+| Abfragen              | `sqlc` (Dev-Tool, `sql_package: pgx/v5`); erzeugter Code wird committet                                            | manuelles Scannen, JDBC-`PreparedStatement`s       |
+| Migrationen           | `github.com/pressly/goose/v3` mit `embed.FS`, als Subcommand `api migrate`                                         | Flyway, golang-migrate, separates `migrate`-Binary |
+| Clerk-JWT             | `github.com/clerk/clerk-sdk-go/v2` (`jwt.Verify` mit JWKS-Cache, `azp`-Prüfung)                                    | auth0 java-jwt + eigener RSA-Key-Provider          |
+| IGDB-Token            | `golang.org/x/oauth2/clientcredentials` (Token-Cache und -Erneuerung)                                              | eigener `accessToken`/`invalidate`-Code            |
+| IGDB-Rate-Limit       | `golang.org/x/time/rate` (4 req/s) + Semaphore für gleichzeitige Requests                                          | eigener `limiter`                                  |
+| Dedup gleicher Suchen | `golang.org/x/sync/singleflight` (`DoChan`)                                                                        | eigene `refreshCall`-Verwaltung                    |
+| Logging               | `log/slog` JSON (wie heute)                                                                                        | logback                                            |
+| Telemetrie            | OpenTelemetry Go SDK + `otelhttp`, `github.com/exaring/otelpgx`, `otelslog`-Bridge (siehe Abschnitt Observability) | — (heute keine Traces)                             |
+| Tests                 | `testing` + testcontainers-go (wie heute)                                                                          | JUnit, Kotest                                      |
 
 Absichtlich **nicht** dabei: GORM/Ent/Bun, oapi-codegen, Viper/envconfig, Chi/Echo/Gin, River. Für etwa 20 Endpunkte und 10 Tabellen kosten sie mehr, als sie bringen. Die Abfragen nutzen viele Postgres-Eigenheiten (Trigram-Index, `SKIP LOCKED`, `ON CONFLICT … RETURNING`, `DISTINCT ON`, Keyset-Cursor). Ein ORM würde dort ohnehin rohes SQL brauchen.
 
@@ -83,6 +83,7 @@ apps/api/
 ```
 
 Regeln:
+
 - `catalog` und `library` sind Fach-Packages mit Typen, SQL und Logik. `httpapi` kennt beide, die Fach-Packages kennen `httpapi` nicht.
 - Die von sqlc erzeugten Packages (`*db`) benutzt nur ihr Fach-Package. `httpapi` sieht nur die Domänentypen, nie die erzeugten Row-Structs.
 - `library` liest Spielinformationen per SQL-Join aus `games`, nicht über `catalog`-Methoden. Beide liegen in derselben Datenbank, ein Join ist der einfachste Weg.
@@ -129,6 +130,7 @@ library_entries(
 ```
 
 Vereinfachungen gegenüber heute:
+
 - **`game_statuses`, `favorites`, `ratings`, `notes` werden zu Spalten.** Setzen und Entfernen ist jeweils ein `UPDATE`. Die Hilfsfunktionen `writePersonal`/`removePersonal` und die Locking-Sonderfälle in `LibraryStore` entfallen.
 - **Snapshot-Spalten entfallen**, ersetzt durch den Fremdschlüssel auf `games`.
 - **`platform_id` bekommt einen Fremdschlüssel auf `platforms`.** Plattformnamen kommen per Join, die BFF-Schleife über `/games/batch` entfällt.
@@ -163,20 +165,20 @@ Danach legt `api migrate` alle Tabellen als `app` an. `app` ist damit Besitzer d
 
 Alle Routen außer `/health/*` verlangen ein Clerk-Session-JWT. Den Service-Token gibt es nicht mehr.
 
-| Methode | Pfad | Hinweis |
-|---|---|---|
-| GET | `/health/live`, `/health/ready` | ready prüft nur die DB |
-| GET | `/me` | |
-| GET | `/games?query&kind&platformId&limit&cursor` | Treffer enthalten `libraryEntry` (oder `null`), dadurch entfällt der Lookup im BFF |
-| GET | `/games/suggestions?query` | |
-| GET | `/games/{gameId}` | inkl. `libraryEntry` |
-| GET | `/library?status&ownership&platformId&favorite&limit&cursor` | Einträge enthalten das aktuelle `game` per Join |
-| POST | `/library` | `{gameId, ownership, platformId?}` |
-| GET / DELETE | `/library/{gameId}` | |
-| PATCH | `/library/{gameId}` | `{status?, favorite?, rating?, note?}`. `null` entfernt einen Wert. Legt bei Bedarf einen Eintrag an (heutiges Verhalten von Favorit/Rating/Notiz). |
-| GET | `/library/overview` | |
-| GET | `/library/platforms` | inkl. Plattformnamen |
-| GET | `/library/next-game?platformId&excludeGameId` | `ORDER BY random() LIMIT 1` statt Zählen und Offset in einer `REPEATABLE READ`-Transaktion |
+| Methode      | Pfad                                                         | Hinweis                                                                                                                                             |
+| ------------ | ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET          | `/health/live`, `/health/ready`                              | ready prüft nur die DB                                                                                                                              |
+| GET          | `/me`                                                        |                                                                                                                                                     |
+| GET          | `/games?query&kind&platformId&limit&cursor`                  | Treffer enthalten `libraryEntry` (oder `null`), dadurch entfällt der Lookup im BFF                                                                  |
+| GET          | `/games/suggestions?query`                                   |                                                                                                                                                     |
+| GET          | `/games/{gameId}`                                            | inkl. `libraryEntry`                                                                                                                                |
+| GET          | `/library?status&ownership&platformId&favorite&limit&cursor` | Einträge enthalten das aktuelle `game` per Join                                                                                                     |
+| POST         | `/library`                                                   | `{gameId, ownership, platformId?}`                                                                                                                  |
+| GET / DELETE | `/library/{gameId}`                                          |                                                                                                                                                     |
+| PATCH        | `/library/{gameId}`                                          | `{status?, favorite?, rating?, note?}`. `null` entfernt einen Wert. Legt bei Bedarf einen Eintrag an (heutiges Verhalten von Favorit/Rating/Notiz). |
+| GET          | `/library/overview`                                          |                                                                                                                                                     |
+| GET          | `/library/platforms`                                         | inkl. Plattformnamen                                                                                                                                |
+| GET          | `/library/next-game?platformId&excludeGameId`                | `ORDER BY random() LIMIT 1` statt Zählen und Offset in einer `REPEATABLE READ`-Transaktion                                                          |
 
 Entfallen: `POST /games/batch` und `POST /library/lookup` (nur für die BFF-Joins da) sowie `PUT/DELETE /favorites|ratings|notes/{gameId}` und `PUT /library/{gameId}/status`, die im `PATCH` aufgehen.
 
@@ -194,6 +196,7 @@ Fehler-Envelope wie heute: `{"error": {"code", "message", "requestId"}}`.
 Ziel: Für jeden Request ist ein Trace sichtbar, der den Weg Nuxt-Proxy → Go-API → SQL-Abfragen und IGDB-Aufrufe zeigt, und die Logs gehören erkennbar dazu. Konfiguriert wird nur über die Standard-Umgebungsvariablen `OTEL_*`, ohne eigene Config-Schalter.
 
 ### Go-API
+
 - **Setup:** `internal/telemetry/telemetry.go` mit einer Funktion `Setup(ctx) (shutdown func(context.Context) error, err error)`. Sie richtet einen Tracer-, Meter- und Logger-Provider mit OTLP-Exporter ein, die Ressource kommt aus `OTEL_SERVICE_NAME`/`OTEL_RESOURCE_ATTRIBUTES`. `shutdown` läuft im bestehenden Graceful Shutdown mit.
 - **HTTP-Server:** den Router in `otelhttp.NewHandler(mux, "api")` einpacken. Span-Namen per Route-Pattern (`r.Pattern`, z. B. `GET /games/{gameId}`), damit IDs nicht als Namen in den Traces landen.
 - **HTTP-Client (IGDB):** `otelhttp.NewTransport` im `http.Client` des IGDB-Clients und im oauth2-Client.
@@ -205,21 +208,23 @@ Ziel: Für jeden Request ist ein Trace sichtbar, der den Weg Nuxt-Proxy → Go-A
 - **Health-Routen** nicht tracen (Filter in `otelhttp`), sonst füllen Railway-Probes die Traces.
 
 ### Nuxt
+
 - Der Proxy gibt den Trace-Kontext per `traceparent` an die API weiter. Ohne eigenes SDK in Nuxt reicht das, um die Kette ab der API zu sehen.
 - Optional später: OpenTelemetry Node SDK für den Nitro-Server, damit der Proxy-Span mit im Trace erscheint. Erst einbauen, wenn die API-Seite steht. Welche Integration mit Nitro und Vite+ sauber funktioniert, beim Umsetzen prüfen.
 
 ### Lokal: Aspire Dashboard
+
 Das eigenständige Aspire Dashboard kommt als Service in `compose.yaml`. Es ist ein schlanker Container, hält die Daten nur im Speicher und zeigt Traces, Logs und Metriken verknüpft. Das LGTM-Image (`grafana/otel-lgtm`) ist bewusst nicht gewählt: Es ist schwerer, und seine Stärken (Grafana-Dashboards, Abfragen, Alerts) brauchen wir lokal nicht. Weil beide OTLP sprechen, ist ein späterer Wechsel nur eine Änderung in `compose.yaml`.
 
 ```yaml
-  otel:
-    image: mcr.microsoft.com/dotnet/aspire-dashboard:<version>  # pinnen, Renovate pflegt
-    environment:
-      DASHBOARD__FRONTEND__AUTHMODE: Unsecured  # nur lokal; Ports binden auf 127.0.0.1
-    ports:
-      - "127.0.0.1:18888:18888"  # UI
-      - "127.0.0.1:4317:18889"   # OTLP gRPC
-      - "127.0.0.1:4318:18890"   # OTLP HTTP
+otel:
+  image: mcr.microsoft.com/dotnet/aspire-dashboard:<version> # pinnen, Renovate pflegt
+  environment:
+    DASHBOARD__FRONTEND__AUTHMODE: Unsecured # nur lokal; Ports binden auf 127.0.0.1
+  ports:
+    - "127.0.0.1:18888:18888" # UI
+    - "127.0.0.1:4317:18889" # OTLP gRPC
+    - "127.0.0.1:4318:18890" # OTLP HTTP
 ```
 
 - `api` in compose: `OTEL_EXPORTER_OTLP_ENDPOINT=http://otel:18889`, `OTEL_EXPORTER_OTLP_PROTOCOL=grpc`, `OTEL_SERVICE_NAME=api`.
@@ -227,6 +232,7 @@ Das eigenständige Aspire Dashboard kommt als Service in `compose.yaml`. Es ist 
 - Ohne gesetzten Endpoint bleibt die App lauffähig. Für Tests `OTEL_SDK_DISABLED=true` setzen, damit keine Exporter-Fehler im Log landen.
 
 ### Produktion
+
 Bis Entscheidung 6 getroffen ist, steht in Railway `OTEL_SDK_DISABLED=true`. Die stdout-Logs mit `traceId` funktionieren trotzdem.
 
 ## Umsetzung in Schritten
@@ -236,6 +242,7 @@ Die alten Services und ihre Daten werden nicht weiterbetrieben. `apps/api` **ers
 Gearbeitet wird auf **einem Branch** mit einem Commit pro Schritt und **einem PR** am Ende. Bis zum Merge laufen die alten Services in Railway unverändert weiter.
 
 ### Schritt 1 – Grundgerüst + Katalog
+
 - `git mv apps/catalog-api apps/api`, damit die History erhalten bleibt, und den Code dort umbauen.
 - `cmd/api` mit Subcommand `migrate`, `internal/config`, `internal/db` (pgxpool, goose), Init-Migration für alle Tabellen. Die alten golang-migrate-Dateien und das `migrate`-Binary fallen weg.
 - sqlc einrichten: `sqlc.yaml`, `tool`-Direktive, Skript `generate` in `apps/api/package.json`.
@@ -247,6 +254,7 @@ Gearbeitet wird auf **einem Branch** mit einem Commit pro Schritt und **einem PR
 - Tests: bestehende Katalog-Tests mitnehmen (Unit + Testcontainers), lokal mit `go test -p 1` (Kiri).
 
 ### Schritt 2 – Auth + Library
+
 - `auth`: Clerk-Session-JWTs werden mit `golang-jwt/jwt/v5` und `keyfunc/v3` gegen die JWKS des Issuers geprüft (RS256, `iss`, `azp`, `exp`/`nbf`/`iat`, `sub` = `user_…`, `sid` = `sess_…`, `sts` fehlt oder `active`). Das Clerk SDK bräuchte für die JWKS den Secret Key und prüft `sts` nicht; der direkte Weg ist kürzer und ohne Clerk-Backend-Zugang testbar. User-Lookup per sqlc, Insert mit `ON CONFLICT` nur beim ersten Request.
 - `library`: alle Endpunkte aus der Tabelle oben mit sqlc. Cursor wie heute (Base64-JSON, an Filter gebunden). `PATCH` sperrt den Eintrag (`FOR UPDATE`) und legt ihn bei Bedarf als Wishlist-Eintrag an; ein Patch, der nur Werte entfernt, legt nichts an (404).
 - `libraryEntry` in Such-, Vorschlags- und Detail-Antworten über eine zweite Abfrage (`game_id = ANY(...)`) statt eines Joins in der Katalogsuche, damit `catalog` keine Nutzer kennt.
@@ -254,6 +262,7 @@ Gearbeitet wird auf **einem Branch** mit einem Commit pro Schritt und **einem PR
 - Die Kotlin-Testfälle sind als Go-Tests nachgebaut; `apps/user-api` ist gelöscht.
 
 ### Schritt 3 – Vertrag + BFF (umgesetzt)
+
 - `contracts/api.openapi.json` ersetzt `catalog-api`, `user-api` und `common.json`. `contracts:generate` schreibt die Typen nach `apps/web/shared/generated/api.d.ts`. Die Ansichtstypen in `shared/catalog.ts` und `shared/library.ts` sind daraus abgeleitet, Server und Browser nutzen also denselben Vertrag.
 - Der BFF ist ein Proxy (`server/proxy.ts`, Route `server/api/[...path].ts`):
   - Eine Routentabelle lässt nur die Vertragsrouten mit ihren Methoden durch. Alles andere bekommt 404 oder 405.
@@ -267,8 +276,9 @@ Gearbeitet wird auf **einem Branch** mit einem Commit pro Schritt und **einem PR
 - Offen für Schritt 4: `NUXT_API_URL` in Infisical `/Web` und auf Railway setzen und die alten `NUXT_*_API_URL`/`NUXT_CATALOG_SERVICE_TOKEN` entfernen.
 
 ### Schritt 4 – Infrastruktur, CI, Doku (im Repo umgesetzt)
+
 - `compose.yaml`, CI (ein Job `api`), Root-`package.json` und `.env.example` waren schon mit Schritt 1 bis 3 umgestellt.
-- `.railway/railway.ts`: Service `api` mit `preDeploy: "/api migrate"`, Healthcheck `/health/ready` und `sleepApplication`. `DATABASE_URL` wird aus der Rolle `app`, der Service-Variable `APP_DB_PASSWORD` und der privaten Postgres-Domain gebaut. Das Passwort steht unkodiert in der URL und muss deshalb URL-sicher sein (`openssl rand -hex 32`). `web` bekommt nur noch `NUXT_API_URL`; `watchPatterns` zeigen auf `apps/api/package.json`. `user-api` und `catalog-api` sind entfernt.
+- `.railway/railway.ts`: Service `api` mit `preDeploy: "/api migrate"`, Healthcheck `/health/ready` und `sleepApplication`. `DATABASE_URL` wird aus der Rolle `app`, der Service-Variable `APP_DB_PASSWORD` und der privaten Postgres-Domain gebaut. Railway erzeugt `APP_DB_PASSWORD` beim ersten `apply` selbst (`${{secret(64, "abcdef0123456789")}}`) und behält den Wert danach; Hex bleibt in der URL ohne Kodierung gültig. `web` bekommt nur noch `NUXT_API_URL`; `watchPatterns` zeigen auf `apps/api/package.json`. `user-api` und `catalog-api` sind entfernt.
 - Die Health-Routen sind schon seit Schritt 1 aus den otelhttp-Traces gefiltert (`httpapi/handler.go`).
 - `railway config plan` gegen Produktion zeigt: `api` anlegen, `web.NUXT_API_URL` setzen, die drei alten `web`-Variablen löschen, `watchPatterns` ändern, `user-api` und `catalog-api` löschen.
 - Offen: die Linear-Doku (Technische Architektur, Operations) erst nach dem Neuaufbau anpassen, damit sie nicht vorher einen Stand beschreibt, den Produktion noch nicht hat.
@@ -278,17 +288,17 @@ Gearbeitet wird auf **einem Branch** mit einem Commit pro Schritt und **einem PR
 Erst nach dem Merge, wenn die CI grün ist. Zwischen Merge und Schritt 5 ist die App nicht nutzbar: `web` deployt den neuen Code, bevor `api` läuft. Für ein Hobbyprojekt ist das in Ordnung.
 
 1. **Optional: letztes Backup.** Den Backup-Cron-Job einmal von Hand auslösen. Das kostet nichts und hält die alten Bibliotheksdaten für den Notfall fest.
-2. **Passwort erzeugen:** `openssl rand -hex 32` und als `APP_DB_PASSWORD` in Infisical `prod` unter `/API` ablegen. `/API` bekommt dazu `CLERK_ISSUER`, `IGDB_CLIENT_ID` und `IGDB_CLIENT_SECRET` (die Werte aus `/User_API` und `/Catalog_API`).
-3. **Alte Inhalte löschen und Bootstrap** (als Superuser, über den öffentlichen TCP-Proxy von Postgres). Der Postgres-Service selbst bleibt, damit Volume, Variablen und der Backup-Job unverändert bleiben:
+2. **Secrets bereitlegen:** `CLERK_ISSUER`, `IGDB_CLIENT_ID` und `IGDB_CLIENT_SECRET` in Infisical `prod` unter `/API` ablegen (die Werte aus `/User_API` und `/Catalog_API`). `APP_DB_PASSWORD` erzeugt Railway selbst.
+3. **Railway-Konfiguration anwenden:** `railway config plan` prüfen (erwartet wie oben), dann `railway config apply`. Dabei entsteht `api` mit generiertem `APP_DB_PASSWORD`. Der erste Deploy von `api` scheitert, weil es die Rolle `app` und die `preserve()`-Variablen noch nicht gibt.
+4. **Alte Inhalte löschen und Bootstrap** (als Superuser, über den öffentlichen TCP-Proxy von Postgres). Der Postgres-Service selbst bleibt, damit Volume, Variablen und der Backup-Job unverändert bleiben:
    ```sql
    DROP SCHEMA user_data CASCADE;
    DROP SCHEMA catalog CASCADE;   -- entfernt auch pg_trgm, das dort lag
    DROP ROLE user_api;
    DROP ROLE catalog;
    ```
-   Danach `infra/postgres/init.sh` mit `APP_DB_PASSWORD` ausführen. Das Skript nutzt `psql` mit `POSTGRES_USER` und `POSTGRES_DB`; Host, Port und Passwort kommen aus `PGHOST`, `PGPORT` und `PGPASSWORD` (Werte des TCP-Proxys).
-4. **Railway-Konfiguration anwenden:** `railway config plan` prüfen (erwartet wie oben), dann `railway config apply`. Der erste Deploy von `api` scheitert, weil die `preserve()`-Variablen noch fehlen.
-5. **Variablen setzen und neu deployen:** auf `api` `APP_DB_PASSWORD`, `CLERK_ISSUER`, `IGDB_CLIENT_ID` und `IGDB_CLIENT_SECRET` setzen und `api` neu deployen. `/api migrate` legt dabei die Tabellen an. Danach `web` neu deployen, damit es `NUXT_API_URL` hat.
+   Danach `infra/postgres/init.sh` ausführen, mit `APP_DB_PASSWORD` aus den Variablen von `api` (`railway variables --service api`). Das Skript nutzt `psql` mit `POSTGRES_USER` und `POSTGRES_DB`; Host, Port und Passwort kommen aus `PGHOST`, `PGPORT` und `PGPASSWORD` (Werte des TCP-Proxys).
+5. **Variablen setzen und neu deployen:** auf `api` `CLERK_ISSUER`, `IGDB_CLIENT_ID` und `IGDB_CLIENT_SECRET` setzen und `api` neu deployen. `/api migrate` legt dabei die Tabellen an. Danach `web` neu deployen, damit es `NUXT_API_URL` hat.
 6. **Smoke-Test:** Login, Suche (füllt den Katalog aus IGDB), Detailseite, Eintrag hinzufügen, ändern und entfernen, Next-Game.
 7. **Aufräumen:** in Infisical (`dev` und `prod`) `/User_API` und `/Catalog_API` löschen, in `/Web` `NUXT_USER_API_URL`, `NUXT_CATALOG_API_URL` und `NUXT_CATALOG_SERVICE_TOKEN` entfernen und `NUXT_API_URL` setzen. Die Linear-Doku (Technische Architektur, Operations) auf den neuen Stand bringen.
 
@@ -310,12 +320,12 @@ Noch offen:
 
 ## Aufwand (grob)
 
-| Schritt | Aufwand |
-|---|---|
+| Schritt                                                | Aufwand    |
+| ------------------------------------------------------ | ---------- |
 | 1 Grundgerüst + Katalog (inkl. OpenTelemetry und sqlc) | 2,5–3 Tage |
-| 2 Auth + Library | 1,5 Tage |
-| 3 Vertrag + BFF | 1–1,5 Tage |
-| 4 Infra, CI, Doku + Neuaufbau in Produktion | 0,5 Tag |
+| 2 Auth + Library                                       | 1,5 Tage   |
+| 3 Vertrag + BFF                                        | 1–1,5 Tage |
+| 4 Infra, CI, Doku + Neuaufbau in Produktion            | 0,5 Tag    |
 
 ## Ergebnis in Zahlen (Erwartung)
 

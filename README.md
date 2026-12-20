@@ -11,7 +11,7 @@ Die Projektdokumentation wird zentral in Linear gepflegt:
 - [Reference](https://linear.app/justmax/document/unplayd-reference-694738ede4dd)
 - [Operations](https://linear.app/justmax/document/unplayd-operations-f5e082af98c2)
 
-Alle Anwendungen liegen unter `apps/`: `web` und `api`. Die Umstellung von zwei Backends auf eine API beschreibt [docs/migration-single-go-api.md](./docs/migration-single-go-api.md).
+Alle Anwendungen liegen unter `apps/`: `web` und `api`.
 
 ## Tests
 

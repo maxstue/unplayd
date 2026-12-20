@@ -86,16 +86,37 @@ func TestLibraryRoutesThroughPostgreSQL(t *testing.T) {
 	}
 	pc := witcher.Game.Platforms[0].ID
 	game := witcher.Game.ID
-	send := func(token, method, target, body string) *httptest.ResponseRecorder {
-		return serveAs(f.handler, token, method, target, body)
+	add := `{"gameId":"` + game + `","ownership":"owned","platformId":"` + pc + `"}`
+
+	f.testMe(t)
+	f.testLibraryWrites(t, game, add)
+	f.testEntryVisibility(t, game)
+	f.testLibraryReads(t, game, pc)
+	f.testLibraryValidation(t, game, add)
+	for range 2 {
+		if response := f.send(f.token, http.MethodDelete, "/library/"+game, ""); response.Code != http.StatusNoContent {
+			t.Fatalf("delete = %d", response.Code)
+		}
 	}
+	assertError(t, f.get("/library/"+game), http.StatusNotFound, "not_found")
+	assertError(t, f.send(f.clerk.Token(t, authtest.Claims("org_1")), http.MethodGet, "/library", ""), http.StatusUnauthorized, "unauthorized")
+}
+
+func (f *routeFixture) send(token, method, target, body string) *httptest.ResponseRecorder {
+	return serveAs(f.handler, token, method, target, body)
+}
+
+func (f *routeFixture) testMe(t *testing.T) {
 	me := decode[map[string]string](t, f.get("/me"))
 	if me["clerkId"] != "user_first" || decode[map[string]string](t, f.get("/me"))["id"] != me["id"] {
 		t.Fatalf("me = %v", me)
 	}
+}
 
-	add := `{"gameId":"` + game + `","ownership":"owned","platformId":"` + pc + `"}`
-	created := send(f.token, http.MethodPost, "/library", add)
+// testLibraryWrites adds the game, repeats and conflicts the add, and patches
+// and clears the personal fields.
+func (f *routeFixture) testLibraryWrites(t *testing.T, game, add string) {
+	created := f.send(f.token, http.MethodPost, "/library", add)
 	if created.Code != http.StatusCreated {
 		t.Fatalf("add = %d: %s", created.Code, created.Body)
 	}
@@ -107,21 +128,23 @@ func TestLibraryRoutesThroughPostgreSQL(t *testing.T) {
 		entry.Status != "backlog" || entry.GameID != game {
 		t.Fatalf("entry = %s", created.Body)
 	}
-	if repeat := send(f.token, http.MethodPost, "/library", add); repeat.Code != http.StatusOK {
+	if repeat := f.send(f.token, http.MethodPost, "/library", add); repeat.Code != http.StatusOK {
 		t.Fatalf("repeat = %d", repeat.Code)
 	}
-	assertError(t, send(f.token, http.MethodPost, "/library", `{"gameId":"`+game+`","ownership":"wishlist"}`), http.StatusConflict, "conflict")
+	assertError(t, f.send(f.token, http.MethodPost, "/library", `{"gameId":"`+game+`","ownership":"wishlist"}`), http.StatusConflict, "conflict")
 
-	patched := decode[libraryEntryDTO](t, send(f.token, http.MethodPatch, "/library/"+game, `{"status":"playing","favorite":true,"rating":9,"note":"Gwent!"}`))
+	patched := decode[libraryEntryDTO](t, f.send(f.token, http.MethodPatch, "/library/"+game, `{"status":"playing","favorite":true,"rating":9,"note":"Gwent!"}`))
 	if patched.Status != "playing" || !patched.Favorite || *patched.Rating != 9 || *patched.Note != "Gwent!" {
 		t.Fatalf("patched = %+v", patched)
 	}
-	removed := decode[libraryEntryDTO](t, send(f.token, http.MethodPatch, "/library/"+game, `{"rating":null,"note":null}`))
+	removed := decode[libraryEntryDTO](t, f.send(f.token, http.MethodPatch, "/library/"+game, `{"rating":null,"note":null}`))
 	if removed.Rating != nil || removed.Note != nil || removed.Status != "playing" || !removed.Favorite {
 		t.Fatalf("removed = %+v", removed)
 	}
+}
 
-	// Search and detail carry the caller's entry, and only theirs.
+// testEntryVisibility checks that search and detail carry the caller's entry, and only theirs.
+func (f *routeFixture) testEntryVisibility(t *testing.T, game string) {
 	tracked := decode[gamePageDTO](t, f.get("/games?query=witcher+3")).Items[0]
 	if tracked.LibraryEntry == nil || tracked.LibraryEntry.Status != "playing" || tracked.LibraryEntry.Game != nil {
 		t.Fatalf("search entry = %+v", tracked.LibraryEntry)
@@ -130,15 +153,17 @@ func TestLibraryRoutesThroughPostgreSQL(t *testing.T) {
 		t.Fatalf("detail entry = %+v", detail.LibraryEntry)
 	}
 	second := f.clerk.SessionToken(t, "user_second")
-	if other := decode[gamePageDTO](t, send(second, http.MethodGet, "/games?query=witcher+3", "")).Items[0]; other.LibraryEntry != nil {
+	if other := decode[gamePageDTO](t, f.send(second, http.MethodGet, "/games?query=witcher+3", "")).Items[0]; other.LibraryEntry != nil {
 		t.Fatal("another user sees the entry in search")
 	}
-	assertError(t, send(second, http.MethodGet, "/library/"+game, ""), http.StatusNotFound, "not_found")
-	if send(second, http.MethodDelete, "/library/"+game, "").Code != http.StatusNoContent {
+	assertError(t, f.send(second, http.MethodGet, "/library/"+game, ""), http.StatusNotFound, "not_found")
+	if f.send(second, http.MethodDelete, "/library/"+game, "").Code != http.StatusNoContent {
 		t.Fatal("foreign delete failed")
 	}
 	decode[libraryEntryDTO](t, f.get("/library/"+game))
+}
 
+func (f *routeFixture) testLibraryReads(t *testing.T, game, pc string) {
 	page := decode[libraryPageDTO](t, f.get("/library?favorite=true&status=playing&ownership=owned&platformId="+pc+"&limit=1"))
 	if len(page.Items) != 1 || page.NextCursor != nil {
 		t.Fatalf("page = %+v", page)
@@ -154,11 +179,13 @@ func TestLibraryRoutesThroughPostgreSQL(t *testing.T) {
 	if next := f.get("/library/next-game"); next.Body.String() != "{\"entry\":null}\n" {
 		t.Fatalf("next game = %s", next.Body)
 	}
-	send(f.token, http.MethodPatch, "/library/"+game, `{"status":"backlog"}`)
+	f.send(f.token, http.MethodPatch, "/library/"+game, `{"status":"backlog"}`)
 	if next := decode[map[string]*libraryEntryDTO](t, f.get("/library/next-game?excludeGameId="+game)); next["entry"] == nil || next["entry"].GameID != game {
 		t.Fatalf("next game = %v", next)
 	}
+}
 
+func (f *routeFixture) testLibraryValidation(t *testing.T, game, add string) {
 	for _, request := range [][3]string{
 		{http.MethodPost, "/library", `{"gameId":"` + game + `","ownership":"owned","status":"completed"}`},
 		{http.MethodPost, "/library", `{`},
@@ -181,7 +208,7 @@ func TestLibraryRoutesThroughPostgreSQL(t *testing.T) {
 		{http.MethodGet, "/library/next-game?platformId=", ``},
 		{http.MethodGet, "/library/next-game?excludeGameId=x", ``},
 	} {
-		assertError(t, send(f.token, request[0], request[1], request[2]), http.StatusBadRequest, "invalid_request")
+		assertError(t, f.send(f.token, request[0], request[1], request[2]), http.StatusBadRequest, "invalid_request")
 	}
 	req := httptest.NewRequest(http.MethodPost, "/library", strings.NewReader(add))
 	req.Header.Set("Authorization", "Bearer "+f.token)
@@ -189,12 +216,4 @@ func TestLibraryRoutesThroughPostgreSQL(t *testing.T) {
 	response := httptest.NewRecorder()
 	f.handler.ServeHTTP(response, req)
 	assertError(t, response, http.StatusBadRequest, "invalid_request")
-
-	for range 2 {
-		if response := send(f.token, http.MethodDelete, "/library/"+game, ""); response.Code != http.StatusNoContent {
-			t.Fatalf("delete = %d", response.Code)
-		}
-	}
-	assertError(t, f.get("/library/"+game), http.StatusNotFound, "not_found")
-	assertError(t, send(f.clerk.Token(t, authtest.Claims("org_1")), http.MethodGet, "/library", ""), http.StatusUnauthorized, "unauthorized")
 }

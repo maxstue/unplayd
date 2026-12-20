@@ -417,12 +417,18 @@ func (c *Client) send(ctx context.Context, endpoint, query, token string, call *
 	return status, body, parseRetryAfter(header.Get("Retry-After")), nil
 }
 
+// newTokenSource returns a caching source for the app token. It deliberately
+// has no request context: the source and its token outlive single requests.
+func (c *Client) newTokenSource() oauth2.TokenSource {
+	return c.credentials.TokenSource(context.WithValue(context.Background(), oauth2.HTTPClient, c.tokenClient))
+}
+
 // accessToken returns the cached app token or obtains one via the client
 // credentials grant.
 func (c *Client) accessToken(ctx context.Context) (string, error) {
 	c.mu.Lock()
 	if c.tokens == nil {
-		c.tokens = c.credentials.TokenSource(context.WithValue(context.Background(), oauth2.HTTPClient, c.tokenClient))
+		c.tokens = c.newTokenSource()
 	}
 	tokens := c.tokens
 	c.mu.Unlock()

@@ -220,73 +220,28 @@ export async function proxyApi(event: H3Event, input: ApiConfig, fetcher = globa
   const path = route(event, requestId);
   const client = clientSignal(event);
   const signal = AbortSignal.any([client.signal, AbortSignal.timeout(config.apiTimeoutMs)]);
+  const call: UpstreamCall = { requestId, signal, clientSignal: client.signal, startedAt: 0 };
   try {
     const payload = await abortable(body(event, requestId), signal);
-    let token: string | null;
-    try {
-      token = await abortable<string | null>(auth.getToken(), signal);
-    } catch {
-      throw publicError(503, requestId);
-    }
-    if (!token) {
-      throw publicError(401, requestId);
-    }
-    const traceparent = getHeader(event, "traceparent");
-    const headers: Record<string, string> = {
-      Accept: "application/json",
-      Authorization: `Bearer ${token}`,
-      "X-Request-ID": requestId,
-      ...(payload ? { "Content-Type": "application/json" } : {}),
-      ...(traceparent && traceparentPattern.test(traceparent) ? { traceparent } : {}),
-    };
-    const startedAt = performance.now();
-    let response: Response;
-    try {
-      response = await fetcher(config.apiUrl + path, {
-        method: event.method,
-        headers,
-        body: payload,
-        redirect: "error",
-        signal,
-      });
-    } catch (cause) {
-      if (!client.signal.aborted) {
-        const timeout = cause instanceof Error && cause.name === "TimeoutError";
-        report(requestId, startedAt, timeout ? "timeout" : "transport", null);
-      }
-      throw publicError(503, requestId);
-    }
+    const token = await sessionToken(auth, call);
+    call.startedAt = performance.now();
+    const response = await send(fetcher, config.apiUrl + path, call, {
+      method: event.method,
+      headers: upstreamHeaders(event, token, requestId, payload),
+      body: payload,
+      redirect: "error",
+      signal,
+    });
     if (response.status === 204) {
-      report(requestId, startedAt, "ok", 204);
+      report(requestId, call.startedAt, "ok", 204);
       setResponseStatus(event, 204);
       return null;
     }
     if (!response.ok) {
-      report(requestId, startedAt, "http", response.status);
-      const error = passedStatuses.has(response.status) ? await errorBody(response) : undefined;
-      if (!error) {
-        throw publicError(response.status === 401 ? 401 : 503, requestId);
-      }
-      const retryAfter = retryAfterSeconds(response.headers);
-      if (response.status === 503 && retryAfter !== undefined) {
-        setResponseHeader(event, "Retry-After", retryAfter);
-      }
-      throw createError({
-        statusCode: response.status,
-        statusMessage: error.error.message,
-        data: error,
-      });
+      throw await forwardedError(event, response, call);
     }
-    let data: unknown;
-    try {
-      data = await response.json();
-    } catch {
-      if (!client.signal.aborted) {
-        report(requestId, startedAt, "parsing", response.status);
-      }
-      throw publicError(503, requestId);
-    }
-    report(requestId, startedAt, "ok", response.status);
+    const data = await readJson(response, call);
+    report(requestId, call.startedAt, "ok", response.status);
     setResponseStatus(event, response.status);
     return data;
   } catch (error) {
@@ -296,5 +251,95 @@ export async function proxyApi(event: H3Event, input: ApiConfig, fetcher = globa
     throw error;
   } finally {
     client.dispose();
+  }
+}
+
+/** One proxied call: its request ID, abort signals and the upstream start time for logging. */
+interface UpstreamCall {
+  requestId: string;
+  signal: AbortSignal;
+  clientSignal: AbortSignal;
+  startedAt: number;
+}
+
+/** Returns the session's Clerk token: 401 without one, 503 when Clerk fails or times out. */
+async function sessionToken(auth: ReturnType<typeof requireSession>, call: UpstreamCall) {
+  let token: string | null;
+  try {
+    token = await abortable<string | null>(auth.getToken(), call.signal);
+  } catch {
+    throw publicError(503, call.requestId);
+  }
+  if (!token) {
+    throw publicError(401, call.requestId);
+  }
+  return token;
+}
+
+/** Builds the upstream headers; an incoming `traceparent` passes only when it is valid. */
+function upstreamHeaders(
+  event: H3Event,
+  token: string,
+  requestId: string,
+  payload: string | undefined,
+) {
+  const traceparent = getHeader(event, "traceparent");
+  return {
+    Accept: "application/json",
+    Authorization: `Bearer ${token}`,
+    "X-Request-ID": requestId,
+    ...(payload ? { "Content-Type": "application/json" } : {}),
+    ...(traceparent && traceparentPattern.test(traceparent) ? { traceparent } : {}),
+  } satisfies Record<string, string>;
+}
+
+/** Calls the API; transport failures and timeouts become a 503 and are logged unless the client left. */
+async function send(
+  fetcher: typeof globalThis.fetch,
+  url: string,
+  call: UpstreamCall,
+  init: RequestInit,
+) {
+  try {
+    return await fetcher(url, init);
+  } catch (cause) {
+    if (!call.clientSignal.aborted) {
+      const timeout = cause instanceof Error && cause.name === "TimeoutError";
+      report(call.requestId, call.startedAt, timeout ? "timeout" : "transport", null);
+    }
+    throw publicError(503, call.requestId);
+  }
+}
+
+/**
+ * Turns an API error response into the error to throw: contract errors with a passed status keep
+ * their body (and `Retry-After` on 503), anything else becomes a 401 or 503 without details.
+ */
+async function forwardedError(event: H3Event, response: Response, call: UpstreamCall) {
+  report(call.requestId, call.startedAt, "http", response.status);
+  const error = passedStatuses.has(response.status) ? await errorBody(response) : undefined;
+  if (!error) {
+    return publicError(response.status === 401 ? 401 : 503, call.requestId);
+  }
+  const retryAfter = retryAfterSeconds(response.headers);
+  if (response.status === 503 && retryAfter !== undefined) {
+    setResponseHeader(event, "Retry-After", retryAfter);
+  }
+  return createError({
+    statusCode: response.status,
+    statusMessage: error.error.message,
+    data: error,
+  });
+}
+
+/** Reads the API's JSON body; an unreadable body becomes a 503 and is logged as `parsing`. */
+async function readJson(response: Response, call: UpstreamCall): Promise<unknown> {
+  try {
+    return await response.json();
+  } catch {
+    if (!call.clientSignal.aborted) {
+      report(call.requestId, call.startedAt, "parsing", response.status);
+    }
+    throw publicError(503, call.requestId);
   }
 }

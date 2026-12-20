@@ -318,6 +318,22 @@ func TestDeleteIsIdempotentAndScopedToTheUser(t *testing.T) {
 	assertIs(t, f.store.Delete(t.Context(), f.user, "bad"), library.ErrInvalid)
 }
 
+// listAllGameIDs follows the cursors of filter and returns every listed game ID.
+func listAllGameIDs(t *testing.T, f *fixture, filter library.Filter) []string {
+	t.Helper()
+	var ids []string
+	for {
+		page := must[library.Page](t)(f.store.List(t.Context(), f.user, filter))
+		for _, entry := range page.Entries {
+			ids = append(ids, entry.Game.ID)
+		}
+		if page.NextCursor == "" {
+			return ids
+		}
+		filter.Cursor = page.NextCursor
+	}
+}
+
 func TestListPagesStablyThroughFilteredEntries(t *testing.T) {
 	f := newFixture(t)
 	pc := f.platform(t, "PC")
@@ -325,10 +341,7 @@ func TestListPagesStablyThroughFilteredEntries(t *testing.T) {
 	for index := range 5 {
 		game := f.game(t, "Game", true, pc)
 		games = append(games, game)
-		ownership := "owned"
-		if index%2 == 1 {
-			ownership = "subscription"
-		}
+		ownership := []string{"owned", "subscription"}[index%2]
 		if _, _, err := f.store.Add(t.Context(), f.user, library.AddRequest{GameID: game, Ownership: ownership, PlatformID: ptr(pc)}); err != nil {
 			t.Fatal(err)
 		}
@@ -340,18 +353,7 @@ func TestListPagesStablyThroughFilteredEntries(t *testing.T) {
 	// Equal timestamps exercise the ID tie-breaker.
 	f.exec(t, `UPDATE library_entries SET created_at = '2026-01-01T00:00:00Z'`)
 
-	var seen []string
-	filter := library.Filter{Limit: 2}
-	for {
-		page := must[library.Page](t)(f.store.List(t.Context(), f.user, filter))
-		for _, entry := range page.Entries {
-			seen = append(seen, entry.Game.ID)
-		}
-		if page.NextCursor == "" {
-			break
-		}
-		filter.Cursor = page.NextCursor
-	}
+	seen := listAllGameIDs(t, f, library.Filter{Limit: 2})
 	slices.Sort(seen)
 	if want := slices.Sorted(slices.Values(games)); !slices.Equal(seen, want) {
 		t.Fatalf("seen = %v, want %v", seen, want)
@@ -474,7 +476,7 @@ func TestNextGameDrawsFromTheOwnBacklog(t *testing.T) {
 	}
 	_, err := f.store.NextGame(t.Context(), f.user, "bad", "")
 	assertIs(t, err, library.ErrInvalid)
-	if after := f.scalar(t, `SELECT string_agg(row(e.*)::text, ',' ORDER BY id) FROM library_entries e`); after != before {
+	if f.scalar(t, `SELECT string_agg(row(e.*)::text, ',' ORDER BY id) FROM library_entries e`) != before {
 		t.Fatal("drawing changed library entries")
 	}
 }

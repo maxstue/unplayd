@@ -42,6 +42,8 @@ const (
 	MaxNoteLength = 10000
 	// maxCursorLength rejects oversized cursors before decoding them.
 	maxCursorLength = 512
+	// msgUnknownGame rejects entries for games that are missing or no longer active.
+	msgUnknownGame = "game is unknown or inactive"
 )
 
 var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
@@ -178,7 +180,7 @@ func (s *Store) Add(ctx context.Context, userID string, request AddRequest) (ent
 	available, err := s.q.GameAvailability(ctx, librarydb.GameAvailabilityParams{GameID: request.GameID, PlatformID: request.PlatformID})
 	switch {
 	case errors.Is(err, pgx.ErrNoRows) || err == nil && !available.IsActive:
-		return Entry{}, false, invalid("game is unknown or inactive")
+		return Entry{}, false, invalid(msgUnknownGame)
 	case err != nil:
 		return Entry{}, false, err
 	case !available.PlatformAvailable:
@@ -192,7 +194,7 @@ func (s *Store) Add(ctx context.Context, userID string, request AddRequest) (ent
 	}
 	if entry, err = get(ctx, s.q, userID, request.GameID); err != nil {
 		if errors.Is(err, ErrNotFound) {
-			return Entry{}, false, invalid("game is unknown or inactive")
+			return Entry{}, false, invalid(msgUnknownGame)
 		}
 		return Entry{}, false, err
 	}
@@ -241,7 +243,7 @@ func (s *Store) Update(ctx context.Context, userID, gameID string, patch Patch) 
 			// Also finds an entry a concurrent request inserted meanwhile.
 			current, err = q.LockEntry(ctx, key)
 			if errors.Is(err, pgx.ErrNoRows) {
-				return invalid("game is unknown or inactive")
+				return invalid(msgUnknownGame)
 			}
 		}
 		if err != nil {

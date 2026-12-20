@@ -55,9 +55,6 @@ type Service struct {
 	refreshes singleflight.Group
 	// slots bounds distinct running refreshes.
 	slots chan struct{}
-	// base is cancelled by Stop and cancels every running refresh.
-	base   context.Context
-	cancel context.CancelFunc
 	// running tracks requests' refreshes until they finish, including after
 	// the requests returned.
 	running sync.WaitGroup
@@ -65,6 +62,9 @@ type Service struct {
 	mu           sync.Mutex
 	stopped      bool
 	coolingUntil time.Time
+	// cancels holds the cancel functions of running refreshes; Stop calls them.
+	cancels map[int]context.CancelFunc
+	nextID  int
 }
 
 // NewService returns a catalog service. A nil importer answers every search
@@ -73,10 +73,9 @@ func NewService(store *Store, importer *Importer, policy SearchPolicy, logger *s
 	if policy.MaxConcurrentRefreshes <= 0 {
 		policy.MaxConcurrentRefreshes = DefaultSearchPolicy().MaxConcurrentRefreshes
 	}
-	base, cancel := context.WithCancel(context.Background())
 	return &Service{
 		store: store, importer: importer, policy: policy, logger: logger, now: time.Now,
-		slots: make(chan struct{}, policy.MaxConcurrentRefreshes), base: base, cancel: cancel,
+		slots: make(chan struct{}, policy.MaxConcurrentRefreshes), cancels: map[int]context.CancelFunc{},
 	}
 }
 
@@ -151,7 +150,9 @@ func (s *Service) Stop() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.stopped = true
-	s.cancel()
+	for _, cancel := range s.cancels {
+		cancel()
+	}
 }
 
 // Wait blocks until running refreshes have finished.
@@ -215,17 +216,30 @@ func (s *Service) run(ctx context.Context, query localQuery) error {
 		s.mu.Unlock()
 		return errRefreshCapacity
 	}
-	s.mu.Unlock()
-	defer func() { <-s.slots }()
-
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), s.policy.RefreshTimeout)
-	defer cancel()
-	defer context.AfterFunc(s.base, cancel)()
-	err := s.fetch(ctx, query)
-	if err != nil && s.base.Err() == nil {
+	id := s.nextID
+	s.nextID++
+	s.cancels[id] = cancel
+	s.mu.Unlock()
+	defer func() {
 		s.mu.Lock()
-		s.coolingUntil = s.now().Add(s.policy.Cooldown)
+		delete(s.cancels, id)
 		s.mu.Unlock()
+		cancel()
+		<-s.slots
+	}()
+
+	err := s.fetch(ctx, query)
+	if err == nil {
+		return nil
+	}
+	s.mu.Lock()
+	stopped := s.stopped
+	if !stopped {
+		s.coolingUntil = s.now().Add(s.policy.Cooldown)
+	}
+	s.mu.Unlock()
+	if !stopped {
 		s.logger.WarnContext(ctx, "provider search refresh failed", "error", err.Error(), "cooldown", s.policy.Cooldown.String())
 	}
 	return err

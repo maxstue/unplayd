@@ -11,8 +11,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Process liveness */
-        get: operations["getCatalogLiveness"];
+        /** Liveness */
+        get: operations["live"];
         put?: never;
         post?: never;
         delete?: never;
@@ -28,11 +28,28 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** Readiness */
+        get: operations["ready"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
         /**
-         * Readiness: process and own database
-         * @description Answers 200 when the database answers within one second and 503 otherwise. Needs no authentication.
+         * The caller's account
+         * @description Creates the local account on the first request of a Clerk user.
          */
-        get: operations["getCatalogReadiness"];
+        get: operations["getCurrentUser"];
         put?: never;
         post?: never;
         delete?: never;
@@ -61,6 +78,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/games/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Suggest up to five games using cached IGDB search
+         * @description Autocomplete searches games already stored in the catalog. Returns up to five ranked active parent games, including parents of matching child games. A query with no stored matches returns an empty list. No pagination is exposed; nextCursor is always null. Only query is accepted.
+         */
+        get: operations["suggestGames"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/games/{gameId}": {
         parameters: {
             query?: never;
@@ -81,44 +118,95 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/games/batch": {
+    "/library": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** List the caller's library, newest first */
+        get: operations["listLibrary"];
         put?: never;
         /**
-         * Resolve a bounded batch without N+1 requests
-         * @description Each requested ID appears exactly once in items, missingGameIds or inactiveGameIds. Result order is not guaranteed; associate by id. IDs match case-insensitively and are returned in lowercase; IDs that repeat in any case are rejected with 400. Children reference their parent so callers can group them; a batch may reference any stable game UUID, including children. Answered from stored games only, so it stays available while IGDB is down.
+         * Add a game to the library
+         * @description New entries start in the backlog. Unknown or inactive games and platforms the game is not on answer 400; another ownership or platform for a tracked game answers 409.
          */
-        post: operations["getGamesBatch"];
+        post: operations["addToLibrary"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/games/suggestions": {
+    "/library/overview": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /**
-         * Suggest up to five games using cached IGDB search
-         * @description Autocomplete searches games already stored in the catalog. Returns up to five ranked active parent games, including parents of matching child games. A query with no stored matches returns an empty list. No pagination is exposed; nextCursor is always null. Only query is accepted.
-         */
-        get: operations["suggestGames"];
+        /** Count entries per status */
+        get: operations["libraryOverview"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/library/platforms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Platforms in the library */
+        get: operations["libraryPlatforms"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/library/next-game": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Draw a random backlog game */
+        get: operations["nextGame"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/library/{gameId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's entry for a game */
+        get: operations["getLibraryEntry"];
+        put?: never;
+        post?: never;
+        /** Remove a game from the library */
+        delete: operations["removeFromLibrary"];
+        options?: never;
+        head?: never;
+        /** Change status, favorite, rating or note */
+        patch: operations["updateLibraryEntry"];
         trace?: never;
     };
 }
@@ -174,6 +262,8 @@ export interface components {
             game: components["schemas"]["Game"];
             /** @description Active children grouped by kind in GameKind order; empty for children. */
             children: components["schemas"]["ChildGroup"][];
+            /** @description The caller's entry, or null when the game is not in their library. */
+            libraryEntry: components["schemas"]["EmbeddedLibraryEntry"] | null;
         };
         GameSearchHit: {
             game: components["schemas"]["Game"];
@@ -181,6 +271,8 @@ export interface components {
             childCounts: components["schemas"]["KindCount"][];
             /** @description Children of this parent that matched the query. Only filled without a kind filter. */
             matchedChildren: components["schemas"]["Game"][];
+            /** @description The caller's entry, or null when the game is not in their library. */
+            libraryEntry: components["schemas"]["EmbeddedLibraryEntry"] | null;
         };
         /**
          * @example {
@@ -194,22 +286,8 @@ export interface components {
             /** @description True when these stored results are provisional while a provider refresh is still running. Retry the first page after one second to obtain updated results. Omitted or false when the response is final. */
             refreshPending?: boolean;
         };
-        GameBatchRequest: {
-            gameIds: string[];
-        };
-        GameBatchResponse: {
-            items: components["schemas"]["Game"][];
-            missingGameIds: string[];
-            inactiveGameIds: string[];
-        };
         /** @example trace_123-ABC */
         RequestId: string;
-        Health: {
-            /** @enum {string} */
-            status: "ok";
-            /** @enum {string} */
-            service: "web" | "user-api" | "catalog-api";
-        };
         /**
          * @example {
          *       "error": {
@@ -228,20 +306,129 @@ export interface components {
                 requestId: components["schemas"]["RequestId"];
             };
         };
-        /** @description Readiness of the service. Only the service's own database is checked; catalog and IGDB outages never make a service unready. */
+        /**
+         * @description Independent of play status. An implicit library entry starts as wishlist.
+         * @enum {string}
+         */
+        Ownership: "owned" | "wishlist" | "subscription";
+        /** @enum {string} */
+        PlayStatus: "backlog" | "playing" | "paused" | "completed" | "dropped";
+        Health: {
+            /** @enum {string} */
+            status: "ok";
+            /** @enum {string} */
+            service: "api";
+        };
+        /** @description Only the database is checked; IGDB outages never make the API unready. */
         Readiness: {
             /** @enum {string} */
             status: "ok" | "unavailable";
             /** @enum {string} */
-            service: "user-api" | "catalog-api";
+            service: "api";
             checks: {
                 /** @enum {string} */
                 database: "ok" | "unavailable";
             };
         };
+        Me: {
+            /** Format: uuid */
+            id: string;
+            clerkId: string;
+        };
+        /** @description Current catalog state of the entry's game. */
+        LibraryGame: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            kind: components["schemas"]["GameKind"];
+            /** Format: uri */
+            coverUrl: string | null;
+            /** @description False when the provider no longer lists the game; the entry stays readable. */
+            isActive: boolean;
+        };
+        /** @description The caller's library entry for a game in a catalog response. */
+        EmbeddedLibraryEntry: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            gameId: string;
+            platform: components["schemas"]["Platform"] | null;
+            ownership: components["schemas"]["Ownership"];
+            status: components["schemas"]["PlayStatus"];
+            favorite: boolean;
+            rating: number | null;
+            /** @description Plain text; length counts Unicode code points. */
+            note: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description Changes only when a value changes.
+             */
+            updatedAt: string;
+        };
+        LibraryEntry: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            gameId: string;
+            platform: components["schemas"]["Platform"] | null;
+            ownership: components["schemas"]["Ownership"];
+            status: components["schemas"]["PlayStatus"];
+            favorite: boolean;
+            rating: number | null;
+            /** @description Plain text; length counts Unicode code points. */
+            note: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description Changes only when a value changes.
+             */
+            updatedAt: string;
+            game: components["schemas"]["LibraryGame"];
+        };
+        LibraryPage: {
+            items: components["schemas"]["LibraryEntry"][];
+            nextCursor: string | null;
+        };
+        AddLibraryEntry: {
+            /** Format: uuid */
+            gameId: string;
+            ownership: components["schemas"]["Ownership"];
+            /**
+             * Format: uuid
+             * @description Must be one of the game's platforms.
+             */
+            platformId?: string | null;
+        };
+        /** @description Absent fields stay unchanged; null removes rating or note. Setting a value on an untracked active game first adds it to the wishlist; a patch that only removes values answers 404 there. */
+        LibraryEntryPatch: {
+            status?: components["schemas"]["PlayStatus"];
+            favorite?: boolean;
+            rating?: number | null;
+            note?: string | null;
+        };
+        LibraryOverview: {
+            total: number;
+            statuses: {
+                backlog: number;
+                playing: number;
+                paused: number;
+                completed: number;
+                dropped: number;
+            };
+        };
+        LibraryPlatforms: {
+            /** @description Platforms of the caller's entries, by name. */
+            items: components["schemas"]["Platform"][];
+        };
+        NextGame: {
+            entry: components["schemas"]["LibraryEntry"] | null;
+        };
     };
     responses: {
-        /** @description BadRequest */
+        /** @description Invalid request. */
         BadRequest: {
             headers: {
                 "X-Request-ID": components["headers"]["RequestId"];
@@ -252,7 +439,7 @@ export interface components {
                  * @example {
                  *       "error": {
                  *         "code": "invalid_request",
-                 *         "message": "BadRequest",
+                 *         "message": "Invalid request.",
                  *         "requestId": "trace_123-ABC"
                  *       }
                  *     }
@@ -279,26 +466,7 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description Forbidden */
-        Forbidden: {
-            headers: {
-                "X-Request-ID": components["headers"]["RequestId"];
-                [name: string]: unknown;
-            };
-            content: {
-                /**
-                 * @example {
-                 *       "error": {
-                 *         "code": "forbidden",
-                 *         "message": "Forbidden",
-                 *         "requestId": "trace_123-ABC"
-                 *       }
-                 *     }
-                 */
-                "application/json": components["schemas"]["Error"];
-            };
-        };
-        /** @description NotFound */
+        /** @description Not found. */
         NotFound: {
             headers: {
                 "X-Request-ID": components["headers"]["RequestId"];
@@ -309,7 +477,7 @@ export interface components {
                  * @example {
                  *       "error": {
                  *         "code": "not_found",
-                 *         "message": "NotFound",
+                 *         "message": "Not found.",
                  *         "requestId": "trace_123-ABC"
                  *       }
                  *     }
@@ -317,7 +485,7 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description Conflict */
+        /** @description Conflict. */
         Conflict: {
             headers: {
                 "X-Request-ID": components["headers"]["RequestId"];
@@ -328,7 +496,7 @@ export interface components {
                  * @example {
                  *       "error": {
                  *         "code": "conflict",
-                 *         "message": "Conflict",
+                 *         "message": "Conflict.",
                  *         "requestId": "trace_123-ABC"
                  *       }
                  *     }
@@ -336,7 +504,7 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description Unavailable */
+        /** @description Service unavailable */
         Unavailable: {
             headers: {
                 "X-Request-ID": components["headers"]["RequestId"];
@@ -347,7 +515,7 @@ export interface components {
                  * @example {
                  *       "error": {
                  *         "code": "unavailable",
-                 *         "message": "Unavailable",
+                 *         "message": "Service unavailable",
                  *         "requestId": "trace_123-ABC"
                  *       }
                  *     }
@@ -358,6 +526,7 @@ export interface components {
     };
     parameters: {
         RequestId: string;
+        GameId: string;
     };
     requestBodies: never;
     headers: {
@@ -368,7 +537,7 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    getCatalogLiveness: {
+    live: {
         parameters: {
             query?: never;
             header?: {
@@ -389,15 +558,9 @@ export interface operations {
                     "application/json": components["schemas"]["Health"];
                 };
             };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
-            503: components["responses"]["Unavailable"];
         };
     };
-    getCatalogReadiness: {
+    ready: {
         parameters: {
             query?: never;
             header?: {
@@ -408,7 +571,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Ready */
+            /** @description Success */
             200: {
                 headers: {
                     "X-Request-ID": components["headers"]["RequestId"];
@@ -418,7 +581,7 @@ export interface operations {
                     "application/json": components["schemas"]["Readiness"];
                 };
             };
-            /** @description Database unavailable */
+            /** @description The database is unavailable. */
             503: {
                 headers: {
                     "X-Request-ID": components["headers"]["RequestId"];
@@ -428,6 +591,31 @@ export interface operations {
                     "application/json": components["schemas"]["Readiness"];
                 };
             };
+        };
+    };
+    getCurrentUser: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Request-ID"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            503: components["responses"]["Unavailable"];
         };
     };
     searchGames: {
@@ -460,9 +648,6 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
             /** @description The search refresh is still running or the catalog is unavailable. */
             503: {
                 headers: {
@@ -477,6 +662,34 @@ export interface operations {
             };
         };
     };
+    suggestGames: {
+        parameters: {
+            query: {
+                query: string;
+            };
+            header?: {
+                "X-Request-ID"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GamePage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
     getGame: {
         parameters: {
             query?: never;
@@ -484,7 +697,7 @@ export interface operations {
                 "X-Request-ID"?: components["parameters"]["RequestId"];
             };
             path: {
-                gameId: string;
+                gameId: components["parameters"]["GameId"];
             };
             cookie?: never;
         };
@@ -502,13 +715,46 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
             503: components["responses"]["Unavailable"];
         };
     };
-    getGamesBatch: {
+    listLibrary: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["PlayStatus"];
+                ownership?: components["schemas"]["Ownership"];
+                platformId?: string;
+                /** @description Only favorites. */
+                favorite?: "true";
+                limit?: number;
+                /** @description Opaque nextCursor, only valid with the same filters. */
+                cursor?: string;
+            };
+            header?: {
+                "X-Request-ID"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    addToLibrary: {
         parameters: {
             query?: never;
             header?: {
@@ -519,7 +765,185 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["GameBatchRequest"];
+                "application/json": components["schemas"]["AddLibraryEntry"];
+            };
+        };
+        responses: {
+            /** @description Already tracked with the same values */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryEntry"];
+                };
+            };
+            /** @description Created */
+            201: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryEntry"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    libraryOverview: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Request-ID"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryOverview"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    libraryPlatforms: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Request-ID"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryPlatforms"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    nextGame: {
+        parameters: {
+            query?: {
+                platformId?: string;
+                /** @description Usually the previous draw; drawn again only when it is the sole candidate. */
+                excludeGameId?: string;
+            };
+            header?: {
+                "X-Request-ID"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NextGame"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getLibraryEntry: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Request-ID"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                gameId: components["parameters"]["GameId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryEntry"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    removeFromLibrary: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Request-ID"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                gameId: components["parameters"]["GameId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed or not tracked */
+            204: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    updateLibraryEntry: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Request-ID"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                gameId: components["parameters"]["GameId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryEntryPatch"];
             };
         };
         responses: {
@@ -530,45 +954,12 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["GameBatchResponse"];
+                    "application/json": components["schemas"]["LibraryEntry"];
                 };
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
-            503: components["responses"]["Unavailable"];
-        };
-    };
-    suggestGames: {
-        parameters: {
-            query: {
-                query: string;
-            };
-            header?: {
-                "X-Request-ID"?: components["parameters"]["RequestId"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Up to five ranked matches; nextCursor is null. */
-            200: {
-                headers: {
-                    "X-Request-ID": components["headers"]["RequestId"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GamePage"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
             503: components["responses"]["Unavailable"];
         };
     };

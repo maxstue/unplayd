@@ -46,10 +46,7 @@ export default defineConfig({
         {
           patterns: [
             {
-              group: [
-                "@unplayd/api",
-                "**/apps/api/**",
-              ],
+              group: ["@unplayd/api", "**/apps/api/**"],
               message: "Apps communicate through HTTP contracts, not source imports.",
             },
           ],

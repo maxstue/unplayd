@@ -21,9 +21,9 @@ function section(status: "playing" | "backlog", limit: number) {
       list: (query, signal) =>
         requestFetch<LibraryPageView>("/api/library", { query: { ...query, limit }, signal }),
       status: (id, value) =>
-        $fetch(`/api/library/${id}/status`, { method: "PUT", body: { status: value } }),
+        $fetch(`/api/library/${id}`, { method: "PATCH", body: { status: value } }),
       favorite: (id, favorite) =>
-        $fetch(`/api/favorites/${id}`, { method: favorite ? "PUT" : "DELETE" }),
+        $fetch(`/api/library/${id}`, { method: "PATCH", body: { favorite } }),
       remove: (id) => $fetch<null>(`/api/library/${id}`, { method: "DELETE" }),
     },
     enabled,

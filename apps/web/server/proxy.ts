@@ -1,0 +1,300 @@
+import {
+  createError,
+  getHeader,
+  getRequestURL,
+  readRawBody,
+  setResponseHeader,
+  setResponseStatus,
+  type H3Event,
+} from "h3";
+import { retryAfterSeconds } from "#shared/http";
+import { requireSession } from "./auth/session";
+import { log, safeRequestId } from "./log";
+
+export interface ApiConfig {
+  appOrigin: string;
+  apiUrl: string;
+  apiTimeoutMs: number | string;
+}
+
+const uuid = "[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}";
+/** The API routes the browser may call, with their methods. Everything else answers 404 or 405. */
+const routes: [RegExp, readonly string[]][] = [
+  [/^me$/, ["GET"]],
+  [/^games$/, ["GET"]],
+  [/^games\/suggestions$/, ["GET"]],
+  [new RegExp(`^games/${uuid}$`), ["GET"]],
+  [/^library$/, ["GET", "POST"]],
+  [/^library\/(?:overview|platforms|next-game)$/, ["GET"]],
+  [new RegExp(`^library/${uuid}$`), ["GET", "PATCH", "DELETE"]],
+];
+const maxBodyBytes = 64 * 1024;
+const maxQueryLength = 2048;
+// Statuses whose API error body is passed on; the API writes only safe public messages.
+const passedStatuses = new Set([400, 401, 404, 409, 503]);
+const traceparentPattern = /^00-(?!0{32})[\da-f]{32}-(?!0{16})[\da-f]{16}-[\da-f]{2}$/;
+
+/**
+ * Creates an h3 error with the contract's error body (`{ error: { code, message, requestId } }`).
+ * Unknown status codes fall back to 503.
+ *
+ * @param status - HTTP status, one of 400, 401, 403, 404, 405, 409, 413 or 503.
+ * @param requestId - Correlation ID echoed to the client.
+ * @returns An error to `throw` from a handler.
+ */
+export function publicError(status: number, requestId: string) {
+  const errors: Record<number, [string, string]> = {
+    400: ["invalid_request", "Invalid request"],
+    401: ["unauthorized", "Unauthorized"],
+    403: ["forbidden", "Forbidden"],
+    404: ["not_found", "Not found"],
+    405: ["method_not_allowed", "Method not allowed"],
+    409: ["conflict", "Conflict"],
+    413: ["payload_too_large", "Payload too large"],
+    503: ["unavailable", "Service unavailable"],
+  };
+  const [code, message] = errors[status] ?? errors[503]!;
+  return createError({
+    statusCode: status in errors ? status : 503,
+    statusMessage: message,
+    data: { error: { code, message, requestId } },
+  });
+}
+
+/**
+ * Validates the API settings. Errors name the setting, never its value.
+ *
+ * @param config - Raw runtime {@link ApiConfig}.
+ * @returns The config with a numeric `apiTimeoutMs` and `apiUrl` without trailing slash.
+ * @throws If the URL is not a bare HTTP(S) origin or the timeout is out of range.
+ */
+export function validateApiConfig(config: ApiConfig) {
+  let url: URL;
+  try {
+    url = new URL(config.apiUrl);
+  } catch {
+    throw new Error("NUXT_API_URL must be an HTTP(S) origin.");
+  }
+  if (
+    !["http:", "https:"].includes(url.protocol) ||
+    url.username ||
+    url.password ||
+    url.pathname !== "/" ||
+    url.search ||
+    url.hash
+  ) {
+    throw new Error("NUXT_API_URL must be an HTTP(S) origin without credentials, path or query.");
+  }
+  const timeoutMs = Number(config.apiTimeoutMs);
+  if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 30_000) {
+    throw new Error("NUXT_API_TIMEOUT_MS must be an integer between 1 and 30000.");
+  }
+  return { ...config, apiUrl: url.origin, apiTimeoutMs: timeoutMs };
+}
+
+/**
+ * Bounds work that does not accept an {@link AbortSignal} itself, e.g. SDK calls.
+ * The task keeps running after an abort; only the returned promise settles early.
+ *
+ * @param task - The pending work to race against the signal.
+ * @param signal - Signal whose abort rejects the returned promise with its reason.
+ * @returns The task's result, unless the signal aborts first.
+ */
+export async function abortable<T>(task: Promise<T>, signal: AbortSignal): Promise<T> {
+  signal.throwIfAborted();
+  let abort: () => void = () => {};
+  const aborted = new Promise<never>((_resolve, reject) => {
+    abort = () => reject(signal.reason);
+    signal.addEventListener("abort", abort, { once: true });
+  });
+  try {
+    return await Promise.race([task, aborted]);
+  } finally {
+    signal.removeEventListener("abort", abort);
+  }
+}
+
+type Outcome = "ok" | "timeout" | "transport" | "parsing" | "http";
+
+function report(requestId: string, startedAt: number, outcome: Outcome, status: number | null) {
+  log(outcome === "ok" ? "INFO" : "WARN", "upstream call", {
+    requestId: safeRequestId(requestId),
+    service: "api",
+    outcome,
+    status,
+    durationMs: Math.round(performance.now() - startedAt),
+  });
+}
+
+/** Aborts when the client disconnects; the response finishing normally does not count. */
+function clientSignal(event: H3Event) {
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  const close = () => {
+    if (!event.node.res.writableEnded) {
+      abort();
+    }
+  };
+  event.node.req.once("aborted", abort);
+  event.node.res.once("close", close);
+  const signal = AbortSignal.any([
+    controller.signal,
+    ...(event.web?.request?.signal ? [event.web.request.signal] : []),
+  ]);
+  return {
+    signal,
+    dispose: () => {
+      event.node.req.off("aborted", abort);
+      event.node.res.off("close", close);
+    },
+  };
+}
+
+function route(event: H3Event, requestId: string) {
+  const url = getRequestURL(event);
+  const path = url.pathname.replace(/^\/api\//, "");
+  const match = routes.find(([pattern]) => pattern.test(path));
+  if (!match) {
+    throw publicError(404, requestId);
+  }
+  if (!match[1].includes(event.method)) {
+    setResponseHeader(event, "Allow", match[1].join(", "));
+    throw publicError(405, requestId);
+  }
+  if (url.search.length > maxQueryLength) {
+    throw publicError(400, requestId);
+  }
+  return `/${path}${url.search}`;
+}
+
+async function body(event: H3Event, requestId: string) {
+  if (!["POST", "PATCH"].includes(event.method)) {
+    return undefined;
+  }
+  const type = getHeader(event, "content-type")?.split(";")[0]?.trim().toLowerCase();
+  if (type !== "application/json") {
+    throw publicError(400, requestId);
+  }
+  if (Number(getHeader(event, "content-length") ?? 0) > maxBodyBytes) {
+    throw publicError(413, requestId);
+  }
+  const raw = await readRawBody(event, "utf8");
+  if (!raw) {
+    throw publicError(400, requestId);
+  }
+  if (Buffer.byteLength(raw) > maxBodyBytes) {
+    throw publicError(413, requestId);
+  }
+  return raw;
+}
+
+async function errorBody(response: Response) {
+  try {
+    const data = await response.json();
+    return typeof data?.error?.code === "string" && typeof data.error.message === "string"
+      ? data
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Forwards an `/api/*` request to the Unplayd API on behalf of the signed-in user.
+ *
+ * Only routes in {@link routes} pass. The proxy requires a Clerk session (and the app origin for
+ * mutations), sends its token, the request ID and a valid `traceparent`, limits JSON bodies to
+ * 64 KiB and bounds the whole call by `apiTimeoutMs`. API errors in the contract's shape pass
+ * through; everything else becomes a 503 without upstream details. Each call is logged once as
+ * `upstream call`, never with bodies, tokens or query strings.
+ *
+ * @param event - The incoming {@link H3Event}.
+ * @param input - Runtime {@link ApiConfig}.
+ * @param fetcher - Optional `fetch` override, used in tests.
+ * @returns The API's JSON body, or `null` for 204.
+ */
+export async function proxyApi(event: H3Event, input: ApiConfig, fetcher = globalThis.fetch) {
+  const requestId: string = event.context.requestId;
+  const config = validateApiConfig(input);
+  const auth = requireSession(event, config.appOrigin);
+  const path = route(event, requestId);
+  const client = clientSignal(event);
+  const signal = AbortSignal.any([client.signal, AbortSignal.timeout(config.apiTimeoutMs)]);
+  try {
+    const payload = await abortable(body(event, requestId), signal);
+    let token: string | null;
+    try {
+      token = await abortable<string | null>(auth.getToken(), signal);
+    } catch {
+      throw publicError(503, requestId);
+    }
+    if (!token) {
+      throw publicError(401, requestId);
+    }
+    const traceparent = getHeader(event, "traceparent");
+    const headers: Record<string, string> = {
+      Accept: "application/json",
+      Authorization: `Bearer ${token}`,
+      "X-Request-ID": requestId,
+      ...(payload ? { "Content-Type": "application/json" } : {}),
+      ...(traceparent && traceparentPattern.test(traceparent) ? { traceparent } : {}),
+    };
+    const startedAt = performance.now();
+    let response: Response;
+    try {
+      response = await fetcher(config.apiUrl + path, {
+        method: event.method,
+        headers,
+        body: payload,
+        redirect: "error",
+        signal,
+      });
+    } catch (cause) {
+      if (!client.signal.aborted) {
+        const timeout = cause instanceof Error && cause.name === "TimeoutError";
+        report(requestId, startedAt, timeout ? "timeout" : "transport", null);
+      }
+      throw publicError(503, requestId);
+    }
+    if (response.status === 204) {
+      report(requestId, startedAt, "ok", 204);
+      setResponseStatus(event, 204);
+      return null;
+    }
+    if (!response.ok) {
+      report(requestId, startedAt, "http", response.status);
+      const error = passedStatuses.has(response.status) ? await errorBody(response) : undefined;
+      if (!error) {
+        throw publicError(response.status === 401 ? 401 : 503, requestId);
+      }
+      const retryAfter = retryAfterSeconds(response.headers);
+      if (response.status === 503 && retryAfter !== undefined) {
+        setResponseHeader(event, "Retry-After", retryAfter);
+      }
+      throw createError({
+        statusCode: response.status,
+        statusMessage: error.error.message,
+        data: error,
+      });
+    }
+    let data: unknown;
+    try {
+      data = await response.json();
+    } catch {
+      if (!client.signal.aborted) {
+        report(requestId, startedAt, "parsing", response.status);
+      }
+      throw publicError(503, requestId);
+    }
+    report(requestId, startedAt, "ok", response.status);
+    setResponseStatus(event, response.status);
+    return data;
+  } catch (error) {
+    if (signal.aborted && !(error instanceof Error && "statusCode" in error)) {
+      throw publicError(503, requestId);
+    }
+    throw error;
+  } finally {
+    client.dispose();
+  }
+}

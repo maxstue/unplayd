@@ -253,12 +253,18 @@ Gearbeitet wird auf **einem Branch** mit einem Commit pro Schritt und **einem PR
 - `GET /library/platforms` liefert `{items: [{id, name}]}`.
 - Die Kotlin-Testfälle sind als Go-Tests nachgebaut; `apps/user-api` ist gelöscht.
 
-### Schritt 3 – Vertrag + BFF
-- `contracts/api.openapi.json` ersetzt beide Verträge, danach `contracts:generate`.
-- Nuxt: `server/clients/{user,catalog}.ts` → ein `api.ts`. `server/bff/*` und die meisten `server/api/*`-Handler werden zu einem Proxy (`server/api/[...path].ts`), der die Session prüft (`requireSession`, Origin-Check bleibt), das Clerk-Token mitschickt und Request-ID und Timeout setzt.
-- Seiten und Composables auf die neuen Antwortformen umstellen (`game` statt `display`/`catalogStatus`, `PATCH` statt Einzelrouten).
-- E2E-Fixtures: aus zwei gemockten Services wird einer (`test/e2e/services.ts`).
-- Der Proxy gibt `traceparent` an die API weiter.
+### Schritt 3 – Vertrag + BFF (umgesetzt)
+- `contracts/api.openapi.json` ersetzt `catalog-api`, `user-api` und `common.json`. `contracts:generate` schreibt die Typen nach `apps/web/shared/generated/api.d.ts`. Die Ansichtstypen in `shared/catalog.ts` und `shared/library.ts` sind daraus abgeleitet, Server und Browser nutzen also denselben Vertrag.
+- Der BFF ist ein Proxy (`server/proxy.ts`, Route `server/api/[...path].ts`):
+  - Eine Routentabelle lässt nur die Vertragsrouten mit ihren Methoden durch. Alles andere bekommt 404 oder 405.
+  - Der Proxy prüft die Session (`requireSession` inklusive Origin-Check) und schickt das Clerk-Token, die Request-ID und ein gültiges `traceparent` mit.
+  - JSON-Bodies sind auf 64 KiB begrenzt.
+  - Ein Zeitbudget, `NUXT_API_TIMEOUT_MS` (Standard 5000), gilt für Token und API-Aufruf zusammen.
+  - Fehler der API im Vertragsformat (400/401/404/409/503 samt `Retry-After`) gehen unverändert durch. Alles andere wird zu 503 ohne Details.
+- Entfallen sind `bff/*`, `clients/*`, die Katalog-Anreicherung und das Service-Token. Eine einzige Einstellung bleibt: `NUXT_API_URL`.
+- Seiten nutzen `game`/`platform` aus dem Eintrag. Aus `catalogStatus` wird `game.isActive`. Favorit, Bewertung, Notiz und Status laufen über `PATCH /api/library/{gameId}`. Suchtreffer und Detailseite tragen `libraryEntry`.
+- Der E2E-Mock (`test/e2e/services.ts`) bildet nur noch die eine API nach.
+- Offen für Schritt 4: `NUXT_API_URL` in Infisical `/Web` und auf Railway setzen und die alten `NUXT_*_API_URL`/`NUXT_CATALOG_SERVICE_TOKEN` entfernen.
 
 ### Schritt 4 – Infrastruktur, CI, Doku
 - `compose.yaml`: Service `api` (Port 8445) statt `user-api`/`catalog-api`, `postgres` mit dem gekürzten `init.sh`.

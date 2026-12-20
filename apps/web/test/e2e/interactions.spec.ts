@@ -375,20 +375,18 @@ test("drawing the next game never changes state until the game is explicitly sta
   await expect(page.getByRole("heading", { name: "Hollow Knight", exact: true })).toBeVisible();
 });
 
-test("a catalog outage still draws from stored data without motion when reduced", async ({
+test("a game the catalog no longer lists can still be drawn without motion when reduced", async ({
   page,
   request,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await request.post(`${fixture}/config`, { data: { failCatalog: true } });
+  await request.post(`${fixture}/config`, { data: { inactive: true } });
   await page.goto("/next-game");
   await page.getByRole("button", { name: "Spiel ziehen" }).click();
   const card = page.getByRole("article", { name: "Hollow Knight" });
   await expect(card).toBeVisible();
   await expect(card).toHaveCSS("animation-name", "none");
-  await expect(
-    page.getByText("Katalog nicht erreichbar. Gespeicherte Spieldaten werden angezeigt."),
-  ).toBeVisible();
+  await expect(page.getByText("Im Katalog nicht mehr verfügbar.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Jetzt spielen" })).toBeEnabled();
 });
 
@@ -399,7 +397,7 @@ test("a failed draw keeps keyboard focus and does not announce the previous game
   await page.getByRole("button", { name: "Spiel ziehen" }).click();
   const status = page.getByRole("status");
   await expect(status).toHaveText("„Hollow Knight“ gezogen.");
-  const nextGameApi = (url: URL) => url.pathname === "/api/next-game";
+  const nextGameApi = (url: URL) => url.pathname === "/api/library/next-game";
   await page.route(nextGameApi, (route) => route.fulfill({ status: 503 }));
   await page.getByRole("button", { name: "Neu ziehen" }).click();
   await expect(page.getByRole("alert")).toContainText(
@@ -531,7 +529,10 @@ test("the detail page changes, completes and removes a library game", async ({ p
 test("the detail page blocks removal while a personal-data write is pending", async ({ page }) => {
   // A late rating write would recreate the entry after the DELETE.
   let release: (() => void) | undefined;
-  await page.route("**/api/ratings/**", async (route) => {
+  await page.route(`**/api/library/${knight}`, async (route) => {
+    if (route.request().method() !== "PATCH") {
+      return route.continue();
+    }
     await new Promise<void>((resolve) => {
       release = resolve;
     });

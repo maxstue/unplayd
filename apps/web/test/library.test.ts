@@ -13,23 +13,24 @@ import {
 const scopes: ReturnType<typeof effectScope>[] = [];
 afterEach(() => scopes.splice(0).forEach((scope) => scope.stop()));
 function fixture(): LibraryPageView {
+  const gameId = randomUUID();
   return {
     items: [
       {
-        gameId: randomUUID(),
-        platformId: null,
+        id: randomUUID(),
+        gameId,
+        game: { id: gameId, title: "Hades", kind: "game", coverUrl: null, isActive: true },
+        platform: null,
         status: "backlog",
         favorite: false,
         rating: null,
         note: null,
         ownership: "owned",
-        game: null,
-        display: { title: "Hades", coverUrl: null },
-        catalogStatus: "unavailable",
+        createdAt: "2026-01-01T00:00:00Z",
+        updatedAt: "2026-01-01T00:00:00Z",
       },
     ],
     nextCursor: "next",
-    catalogUnavailable: true,
   };
 }
 function deferred<T>() {
@@ -253,7 +254,7 @@ it("distinguishes load errors and empty results, and aborts on unmount", async (
   transport.list.mockRejectedValueOnce(new Error("offline"));
   await flow.refresh();
   expect(flow.failed.value).toBe(true);
-  transport.list.mockResolvedValueOnce({ items: [], nextCursor: null, catalogUnavailable: false });
+  transport.list.mockResolvedValueOnce({ items: [], nextCursor: null });
   await flow.refresh();
   expect(flow.failed.value).toBe(false);
   expect(flow.page.value?.items).toEqual([]);

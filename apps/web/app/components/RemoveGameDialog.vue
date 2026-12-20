@@ -52,11 +52,11 @@ function cancel() {
         </svg>
       </button>
       <div class="remove-dialog-main">
-        <GameCover :src="entry.display.coverUrl" :title="entry.display.title" />
+        <GameCover :src="entry.game.coverUrl" :title="entry.game.title" />
         <div>
           <h2 id="remove-game-title">Spiel entfernen?</h2>
           <p id="remove-game-description">
-            „{{ entry.display.title }}“ wird aus deiner Bibliothek entfernt. Persönliche Daten zu
+            „{{ entry.game.title }}“ wird aus deiner Bibliothek entfernt. Persönliche Daten zu
             diesem Spiel werden ebenfalls gelöscht.
           </p>
         </div>

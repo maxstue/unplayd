@@ -1,33 +1,14 @@
-// Browser view models. Service credentials and clients stay in server/.
-import type { LibraryState } from "./library";
+// Browser view models, derived from the API contract. Credentials stay in server/.
+import type { components } from "./generated/api";
 
-export type GameKind = keyof typeof kindLabels;
-
-export interface GameCardModel {
-  id: string;
-  title: string;
-  coverUrl: string | null;
-  platforms: { id: string; name: string }[];
-}
-
-export interface SearchHit {
-  game: GameCardModel;
-  childCounts: { kind: GameKind; count: number }[];
-  matchedChildren: GameCardModel[];
-  /** The user's state for this game; `null` when it could not be loaded. */
-  library: LibraryState | null;
-}
-
-export interface GameDetailView {
-  game: GameCardModel & { isActive: boolean; parent: { id: string; title: string } | null };
-  children: { kind: GameKind; games: GameCardModel[] }[];
-}
-
-export interface CatalogPage {
-  items: SearchHit[];
-  nextCursor: string | null;
-  refreshPending?: boolean;
-}
+type Schemas = components["schemas"];
+export type GameKind = Schemas["GameKind"];
+/** The part of a catalog game that cards and lists show. */
+export type GameCardModel = Pick<Schemas["Game"], "id" | "title" | "coverUrl" | "platforms">;
+/** A search hit; `libraryEntry` is the user's entry, `null` when the game is not in the library. */
+export type SearchHit = Schemas["GameSearchHit"];
+export type GameDetailView = Schemas["GameDetail"];
+export type CatalogPage = Schemas["GamePage"];
 
 export const kindLabels = {
   game: { singular: "Hauptspiel", plural: "Hauptspiel" },
@@ -49,4 +30,4 @@ export const kindLabels = {
   fork: { singular: "Abwandlung", plural: "Abwandlungen" },
   episode: { singular: "Episode", plural: "Episoden" },
   season: { singular: "Staffel", plural: "Staffeln" },
-};
+} satisfies Record<GameKind, { singular: string; plural: string }>;

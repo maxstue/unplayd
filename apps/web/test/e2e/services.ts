@@ -1,62 +1,72 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import type { components } from "../../server/clients/generated/user-api";
-import type { GameDetailView } from "../../shared/catalog";
+import type { components } from "../../shared/generated/api";
 
-type Entry = components["schemas"]["LibraryEntry"];
+type Schemas = components["schemas"];
+type Game = Schemas["Game"];
+/** What the fixture stores per entry; responses add the game and platform like the API. */
+type Stored = Omit<Schemas["LibraryEntry"], "game" | "platform"> & { platformId: string | null };
+
 const knight = "10000000-0000-4000-8000-000000000001";
 const celeste = "10000000-0000-4000-8000-000000000002";
-const platform = "20000000-0000-4000-8000-000000000001";
-const games: GameDetailView["game"][] = [
-  {
-    id: knight,
-    title: "Hollow Knight",
-    coverUrl: null,
-    platforms: [{ id: platform, name: "PC" }],
-    isActive: true,
-    parent: null,
-  },
-  {
-    id: celeste,
-    title: "Celeste",
-    coverUrl: null,
-    platforms: [{ id: platform, name: "PC" }],
-    isActive: true,
-    parent: null,
-  },
-];
-function extra(title: string, index: number) {
+const platform = { id: "20000000-0000-4000-8000-000000000001", name: "PC" };
+function game(id: string, title: string, parent: Game["parent"] = null): Game {
   return {
-    id: `30000000-0000-4000-8000-00000000000${index}`,
+    id,
     title,
+    kind: parent ? "dlc" : "game",
+    parent,
     coverUrl: null,
-    platforms: [],
+    platforms: parent ? [] : [platform],
     isActive: true,
-    parent: { id: knight, title: "Hollow Knight" },
+    updatedAt: "2026-01-01T00:00:00Z",
   };
 }
-const edition = extra("Voidheart Edition", 0);
+const games = [game(knight, "Hollow Knight"), game(celeste, "Celeste")];
+const extra = (title: string, index: number) =>
+  game(`30000000-0000-4000-8000-00000000000${index}`, title, {
+    id: knight,
+    title: "Hollow Knight",
+  });
+const edition = { ...extra("Voidheart Edition", 0), kind: "edition" as const };
 const dlcs = ["Hidden Dreams", "The Grimm Troupe", "Lifeblood", "Godmaster"].map((title, index) =>
   extra(title, index + 1),
 );
-function entry(gameId: string): Entry {
+const catalog = [...games, edition, ...dlcs];
+
+function stored(gameId: string, ownership: Stored["ownership"] = "owned"): Stored {
   return {
     id: gameId,
     gameId,
-    platformId: platform,
-    ownership: "owned",
+    platformId: ownership === "owned" ? platform.id : null,
+    ownership,
     status: "backlog",
     favorite: false,
     rating: null,
     note: null,
-    snapshot: { title: games.find((game) => game.id === gameId)!.title, coverUrl: null },
     createdAt: "2026-01-01T00:00:00Z",
     updatedAt: "2026-01-01T00:00:00Z",
   };
 }
-let libraries: Record<string, Entry[]>;
+function view({ platformId, ...entry }: Stored): Schemas["LibraryEntry"] {
+  const { id, title, kind, coverUrl } = catalog.find((item) => item.id === entry.gameId)!;
+  return {
+    ...entry,
+    game: { id, title, kind, coverUrl, isActive: !inactive },
+    platform: platformId ? platform : null,
+  };
+}
+function embedded(entry: Stored | undefined) {
+  if (!entry) {
+    return null;
+  }
+  const { game: _game, ...rest } = view(entry);
+  return rest;
+}
+
+let libraries: Record<string, Stored[]>;
 let failLibrary = false;
 let failDelete = false;
-let failCatalog = false;
+let inactive = false;
 let pendingSearch = false;
 let pendingStoredSearch = false;
 let holdStatus = false;
@@ -65,10 +75,10 @@ let releaseStatus: (() => void) | undefined;
 function reset() {
   releaseStatus?.();
   releaseStatus = undefined;
-  libraries = { alice: [entry(knight)], bob: [entry(celeste)] };
+  libraries = { alice: [stored(knight)], bob: [stored(celeste)] };
   failLibrary = false;
   failDelete = false;
-  failCatalog = false;
+  inactive = false;
   pendingSearch = false;
   pendingStoredSearch = false;
   holdStatus = false;
@@ -87,112 +97,89 @@ function json(response: ServerResponse, data: unknown, status = 200) {
   response.writeHead(status, { "Content-Type": "application/json" });
   response.end(status === 204 ? undefined : JSON.stringify(data));
 }
-async function handle(request: IncomingMessage, response: ServerResponse) {
-  const url = new URL(request.url!, "http://127.0.0.1:9347");
-  if (url.pathname === "/health") {
-    return json(response, { ok: true });
-  }
-  // Control API belongs to this external fixture process, never to the Nuxt app.
-  if (url.pathname === "/control/reset") {
+/** Answers with the contract's error body, as the API does. */
+function fail(response: ServerResponse, status: number) {
+  const codes: Record<number, string> = {
+    401: "unauthorized",
+    404: "not_found",
+    503: "unavailable",
+  };
+  json(response, { error: { code: codes[status], message: "Fixture", requestId: "e2e" } }, status);
+}
+async function control(path: string, request: IncomingMessage, response: ServerResponse) {
+  if (path === "/control/reset") {
     reset();
-    return json(response, { ok: true });
-  }
-  if (url.pathname === "/control/config") {
+  } else if (path === "/control/config") {
     const config = await body(request);
-    if (typeof config.failLibrary === "boolean") {
-      failLibrary = config.failLibrary;
-    }
-    if (typeof config.failDelete === "boolean") {
-      failDelete = config.failDelete;
-    }
-    if (typeof config.failCatalog === "boolean") {
-      failCatalog = config.failCatalog;
-    }
-    if (typeof config.pendingSearch === "boolean") {
-      pendingSearch = config.pendingSearch;
-    }
-    if (typeof config.pendingStoredSearch === "boolean") {
-      pendingStoredSearch = config.pendingStoredSearch;
-    }
-    if (typeof config.failStatus === "boolean") {
-      failStatus = config.failStatus;
-    }
-    if (typeof config.holdStatus === "boolean") {
-      holdStatus = config.holdStatus;
-    }
-    return json(response, { ok: true });
-  }
-  if (url.pathname === "/control/state") {
+    failLibrary = typeof config.failLibrary === "boolean" ? config.failLibrary : failLibrary;
+    failDelete = typeof config.failDelete === "boolean" ? config.failDelete : failDelete;
+    inactive = typeof config.inactive === "boolean" ? config.inactive : inactive;
+    pendingSearch =
+      typeof config.pendingSearch === "boolean" ? config.pendingSearch : pendingSearch;
+    pendingStoredSearch =
+      typeof config.pendingStoredSearch === "boolean"
+        ? config.pendingStoredSearch
+        : pendingStoredSearch;
+    failStatus = typeof config.failStatus === "boolean" ? config.failStatus : failStatus;
+    holdStatus = typeof config.holdStatus === "boolean" ? config.holdStatus : holdStatus;
+  } else if (path === "/control/state") {
     return json(response, { statusPending: Boolean(releaseStatus), libraries });
-  }
-  if (url.pathname === "/control/release-status") {
+  } else if (path === "/control/release-status") {
     holdStatus = false;
     releaseStatus?.();
     releaseStatus = undefined;
-    return json(response, { ok: true });
   }
-  if (url.pathname.startsWith("/games")) {
-    if (request.headers.authorization !== "Bearer test-catalog-token-only-for-e2e-fixture") {
-      return json(response, {}, 401);
+  json(response, { ok: true });
+}
+function catalogRoute(path: string, url: URL, response: ServerResponse, entries: Stored[]) {
+  const byGame = (id: string) => embedded(entries.find((entry) => entry.gameId === id));
+  if (path === "/games" || path === "/games/suggestions") {
+    if (path === "/games" && pendingSearch) {
+      pendingSearch = false;
+      response.setHeader("Retry-After", "1");
+      return fail(response, 503);
     }
-    const path = url.pathname;
-    if (failCatalog) {
-      return json(response, {}, 503);
+    const query = url.searchParams.get("query")?.toLowerCase() ?? "";
+    const refreshPending = path === "/games" && pendingStoredSearch;
+    if (path === "/games") {
+      pendingStoredSearch = false;
     }
-    if (path === "/games/batch") {
-      const { gameIds } = await body(request);
-      return json(response, {
-        items: games.filter((game) => (gameIds as string[]).includes(game.id)),
-        missingGameIds: [],
-        inactiveGameIds: [],
-      });
-    }
-    if (path === "/games" || path === "/games/suggestions") {
-      if (path === "/games" && pendingSearch) {
-        pendingSearch = false;
-        response.setHeader("Retry-After", "1");
-        return json(response, {}, 503);
-      }
-      const query = url.searchParams.get("query")?.toLowerCase() ?? "";
-      const refreshPending = path === "/games" && pendingStoredSearch;
-      if (path === "/games") {
-        pendingStoredSearch = false;
-      }
-      return json(response, {
-        items: games
-          .filter((game) => game.title.toLowerCase().includes(query))
-          .map((game) => ({ game, childCounts: [], matchedChildren: [] })),
-        nextCursor: null,
-        ...(refreshPending ? { refreshPending: true } : {}),
-      });
-    }
-    const game = [...games, edition, ...dlcs].find((item) => path === `/games/${item.id}`);
-    return json(
-      response,
-      game
-        ? {
-            game,
-            children:
-              game.id === knight
-                ? [
-                    { kind: "edition", games: [edition] },
-                    { kind: "dlc", games: dlcs },
-                  ]
-                : [],
-          }
-        : {},
-      game ? 200 : 404,
-    );
+    return json(response, {
+      items: games
+        .filter((item) => item.title.toLowerCase().includes(query))
+        .map((item) => ({
+          game: item,
+          childCounts: [],
+          matchedChildren: [],
+          libraryEntry: byGame(item.id),
+        })),
+      nextCursor: null,
+      ...(refreshPending ? { refreshPending: true } : {}),
+    });
   }
-  const user = request.headers.authorization?.replace("Bearer ", "") ?? "";
-  const entries = libraries[user];
-  if (!entries) {
-    return json(response, {}, 401);
+  const found = catalog.find((item) => path === `/games/${item.id}`);
+  if (!found) {
+    return fail(response, 404);
   }
-  const path = url.pathname;
-  if (path === "/me") {
-    return json(response, { id: user, clerkUserId: user });
-  }
+  const children =
+    found.id === knight
+      ? [
+          { kind: "edition", games: [edition] },
+          { kind: "dlc", games: dlcs },
+        ]
+      : [];
+  return json(response, { game: found, children, libraryEntry: byGame(found.id) });
+}
+async function library(
+  path: string,
+  url: URL,
+  request: IncomingMessage,
+  response: ServerResponse,
+  user: string,
+) {
+  const entries = libraries[user]!;
+  const has = (name: string) => url.searchParams.has(name);
+  const param = (name: string) => url.searchParams.get(name);
   if (path === "/library/overview") {
     const statuses = { backlog: 0, playing: 0, paused: 0, completed: 0, dropped: 0 };
     for (const item of entries) {
@@ -201,110 +188,94 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
     return json(response, { total: entries.length, statuses });
   }
   if (path === "/library/platforms") {
-    return json(response, {
-      items: entries.length ? [{ platformId: platform, gameId: entries[0]!.gameId }] : [],
-    });
+    return json(response, { items: entries.some((item) => item.platformId) ? [platform] : [] });
   }
-  if (path === "/library" && request.method === "GET") {
-    if (failLibrary) {
-      return json(response, {}, 503);
-    }
-    return json(response, {
-      items: entries.filter(
-        (item) =>
-          (!url.searchParams.has("status") || item.status === url.searchParams.get("status")) &&
-          (!url.searchParams.has("platformId") ||
-            item.platformId === url.searchParams.get("platformId")) &&
-          (!url.searchParams.has("favorite") || item.favorite),
-      ),
-      nextCursor: null,
-    });
-  }
-  if (path === "/next-game") {
+  if (path === "/library/next-game") {
     // Deterministic: the first matching backlog entry that is not excluded, else the excluded one.
     const candidates = entries.filter(
       (item) =>
         item.status === "backlog" &&
-        (!url.searchParams.has("platformId") ||
-          item.platformId === url.searchParams.get("platformId")),
+        (!has("platformId") || item.platformId === param("platformId")),
     );
-    const excluded = url.searchParams.get("excludeGameId");
-    return json(response, {
-      entry: candidates.find((item) => item.gameId !== excluded) ?? candidates[0] ?? null,
-    });
+    const drawn =
+      candidates.find((item) => item.gameId !== param("excludeGameId")) ?? candidates[0];
+    return json(response, { entry: drawn ? view(drawn) : null });
   }
-  if (path === "/library/lookup") {
-    const { gameIds } = await body(request);
-    return json(response, {
-      items: entries.filter((item) => (gameIds as string[]).includes(item.gameId)),
-    });
-  }
-  if (path.startsWith("/favorites/")) {
-    const gameId = path.split("/")[2]!;
-    let favorite = entries.find((item) => item.gameId === gameId);
-    if (request.method === "DELETE") {
-      if (favorite) {
-        favorite.favorite = false;
-      }
-      return json(response, null, 204);
+  if (path === "/library" && request.method === "GET") {
+    if (failLibrary) {
+      return fail(response, 503);
     }
-    if (!favorite) {
-      favorite = { ...entry(gameId), ownership: "wishlist", platformId: null };
-      entries.push(favorite);
-    }
-    favorite.favorite = true;
-    return json(response, favorite);
-  }
-  const personal = /^\/(ratings|notes)\/([^/]+)$/.exec(path);
-  if (personal) {
-    const field = personal[1] === "ratings" ? "rating" : "note";
-    let target = entries.find((item) => item.gameId === personal[2]);
-    if (request.method === "DELETE") {
-      if (target) {
-        target[field] = null;
-      }
-      return json(response, null, 204);
-    }
-    const input = await body(request);
-    if (!target) {
-      target = { ...entry(personal[2]!), ownership: "wishlist", platformId: null };
-      entries.push(target);
-    }
-    Object.assign(target, { [field]: field === "rating" ? input.value : input.text });
-    return json(response, target);
+    const items = entries.filter(
+      (item) =>
+        (!has("status") || item.status === param("status")) &&
+        (!has("platformId") || item.platformId === param("platformId")) &&
+        (!has("favorite") || item.favorite),
+    );
+    return json(response, { items: items.map(view), nextCursor: null });
   }
   if (path === "/library" && request.method === "POST") {
     const input = await body(request);
-    const added = entry(String(input.gameId));
+    const added = {
+      ...stored(String(input.gameId), input.ownership as Stored["ownership"]),
+      platformId: (input.platformId as string | null) ?? null,
+    };
     entries.push(added);
-    return json(response, added, 201);
+    return json(response, view(added), 201);
   }
-  const id = path.split("/")[2];
-  const selected = entries.find((item) => item.gameId === id);
-  if (!selected) {
-    return json(response, {}, 404);
-  }
-  if (request.method === "PUT" && path.endsWith("/status")) {
+  const gameId = path.split("/")[2]!;
+  let selected = entries.find((item) => item.gameId === gameId);
+  if (request.method === "PATCH") {
     const input = await body(request);
-    if (holdStatus) {
-      await new Promise<void>((resolve) => {
-        releaseStatus = resolve;
-      });
+    if (!selected) {
+      if (!Object.values(input).some((value) => value !== null && value !== false)) {
+        return fail(response, 404);
+      }
+      selected = stored(gameId, "wishlist");
+      entries.push(selected);
     }
-    if (failStatus) {
-      return json(response, {}, 503);
+    if ("status" in input) {
+      if (holdStatus) {
+        await new Promise<void>((resolve) => {
+          releaseStatus = resolve;
+        });
+      }
+      if (failStatus) {
+        return fail(response, 503);
+      }
     }
-    selected.status = input.status as Entry["status"];
-    return json(response, selected);
+    Object.assign(selected, input);
+    return json(response, view(selected));
   }
   if (request.method === "DELETE") {
     if (failDelete) {
-      return json(response, {}, 503);
+      return fail(response, 503);
     }
     libraries[user] = entries.filter((item) => item !== selected);
     return json(response, null, 204);
   }
-  return json(response, selected);
+  return selected ? json(response, view(selected)) : fail(response, 404);
+}
+async function handle(request: IncomingMessage, response: ServerResponse) {
+  const url = new URL(request.url!, "http://127.0.0.1:9347");
+  const path = url.pathname;
+  if (path === "/health/live") {
+    return json(response, { status: "ok", service: "api" });
+  }
+  // Control API belongs to this external fixture process, never to the Nuxt app.
+  if (path.startsWith("/control/")) {
+    return control(path, request, response);
+  }
+  const user = request.headers.authorization?.replace("Bearer ", "") ?? "";
+  if (!libraries[user]) {
+    return fail(response, 401);
+  }
+  if (path === "/me") {
+    return json(response, { id: user, clerkId: `user_${user}` });
+  }
+  if (path.startsWith("/games")) {
+    return catalogRoute(path, url, response, libraries[user]);
+  }
+  return library(path, url, request, response, user);
 }
 const server = createServer((request, response) => {
   void handle(request, response).catch(() => json(response, { error: "Fixture error" }, 500));

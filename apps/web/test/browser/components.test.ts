@@ -17,16 +17,17 @@ const game = {
   platforms: [],
 };
 const entry: LibraryEntryView = {
+  id: "10000000-0000-4000-8000-0000000000aa",
   gameId: game.id,
-  platformId: null,
+  game: { ...game, kind: "game", isActive: true },
+  platform: null,
   ownership: "owned",
   status: "backlog",
   favorite: false,
   rating: null,
   note: null,
-  game,
-  display: game,
-  catalogStatus: "available",
+  createdAt: "2026-01-01T00:00:00Z",
+  updatedAt: "2026-01-01T00:00:00Z",
 };
 
 describe("native removal dialog", () => {

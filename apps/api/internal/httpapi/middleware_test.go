@@ -3,7 +3,6 @@ package httpapi
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -56,6 +55,7 @@ func TestCatalogRequestsHaveABoundedDeadline(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 	defer cancel()
 	request := httptest.NewRequest(http.MethodGet, "/games?query=halo", nil).WithContext(ctx)
+	request.Header.Set("Authorization", "Bearer "+testToken)
 	newTestHandler(games).ServeHTTP(httptest.NewRecorder(), request)
 	expected, _ := ctx.Deadline()
 	if !games.deadline.Equal(expected) {
@@ -66,10 +66,11 @@ func TestCatalogRequestsHaveABoundedDeadline(t *testing.T) {
 func TestRequestLogsCarryRequestIDWithoutCredentials(t *testing.T) {
 	var logs bytes.Buffer
 	logger := slog.New(requestid.LogHandler{Handler: slog.NewJSONHandler(&logs, nil)})
-	token := rand.Text() + rand.Text()
-	handler := NewHandler(&fakeCatalog{err: errors.New("database down")}, func(context.Context) error { return nil }, logger)
+	deps := testDependencies(&fakeCatalog{err: errors.New("database down")})
+	deps.Logger = logger
+	handler := NewHandler(deps)
 	req := httptest.NewRequest(http.MethodGet, "/games?query=zelda", nil)
-	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Authorization", "Bearer "+testToken)
 	req.Header.Set("X-Request-ID", "log_trace-42")
 	handler.ServeHTTP(httptest.NewRecorder(), req)
 	var entries []map[string]any
@@ -91,7 +92,7 @@ func TestRequestLogsCarryRequestIDWithoutCredentials(t *testing.T) {
 	if entries[0]["error"] != "database down" || entries[1]["status"] != float64(500) || entries[1]["path"] != "/games" {
 		t.Fatalf("log entries = %v", entries)
 	}
-	if strings.Contains(logs.String(), token) || strings.Contains(logs.String(), "zelda") {
+	if strings.Contains(logs.String(), testToken) || strings.Contains(logs.String(), "zelda") {
 		t.Fatal("logs contain credentials or query strings")
 	}
 }

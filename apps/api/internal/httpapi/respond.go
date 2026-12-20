@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/maxstue/unplayd/apps/api/internal/catalog"
+	"github.com/maxstue/unplayd/apps/api/internal/library"
 	"github.com/maxstue/unplayd/apps/api/internal/requestid"
 )
 
@@ -24,7 +25,7 @@ func writeError(w http.ResponseWriter, r *http.Request, status int, code, messag
 	}})
 }
 
-// fail translates catalog errors into the contract's error responses.
+// fail translates catalog and library errors into the contract's error responses.
 func (a api) fail(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, catalog.ErrRefreshPending):
@@ -34,18 +35,29 @@ func (a api) fail(w http.ResponseWriter, r *http.Request, err error) {
 		a.logger.WarnContext(r.Context(), "catalog request unavailable", "error", err.Error())
 		writeError(w, r, http.StatusServiceUnavailable, "unavailable", "The game provider is unavailable. Try again later.")
 	case errors.Is(err, catalog.ErrInvalidRequest):
-		message := strings.TrimPrefix(err.Error(), catalog.ErrInvalidRequest.Error()+": ")
-		writeError(w, r, http.StatusBadRequest, "invalid_request", strings.ToUpper(message[:1])+message[1:]+".")
+		writeError(w, r, http.StatusBadRequest, "invalid_request", publicMessage(err, catalog.ErrInvalidRequest))
+	case errors.Is(err, library.ErrInvalid):
+		writeError(w, r, http.StatusBadRequest, "invalid_request", publicMessage(err, library.ErrInvalid))
 	case errors.Is(err, catalog.ErrNotFound):
 		writeError(w, r, http.StatusNotFound, "not_found", "Game not found.")
+	case errors.Is(err, library.ErrNotFound):
+		writeError(w, r, http.StatusNotFound, "not_found", "The game is not in your library.")
+	case errors.Is(err, library.ErrConflict):
+		writeError(w, r, http.StatusConflict, "conflict", publicMessage(err, library.ErrConflict))
 	case errors.Is(err, context.DeadlineExceeded):
-		a.logger.WarnContext(r.Context(), "catalog request deadline exceeded")
+		a.logger.WarnContext(r.Context(), "request deadline exceeded")
 		writeError(w, r, http.StatusServiceUnavailable, "unavailable", "The request timed out.")
 	case errors.Is(err, context.Canceled) && r.Context().Err() != nil:
-		a.logger.InfoContext(r.Context(), "catalog request canceled by the caller")
+		a.logger.InfoContext(r.Context(), "request canceled by the caller")
 		writeError(w, r, http.StatusServiceUnavailable, "unavailable", "The request was canceled.")
 	default:
-		a.logger.ErrorContext(r.Context(), "catalog request failed", "error", err.Error())
+		a.logger.ErrorContext(r.Context(), "request failed", "error", err.Error())
 		writeError(w, r, http.StatusInternalServerError, "internal_error", "Internal error.")
 	}
+}
+
+// publicMessage turns "<sentinel>: detail" into the sentence "Detail.".
+func publicMessage(err, sentinel error) string {
+	message := strings.TrimPrefix(err.Error(), sentinel.Error()+": ")
+	return strings.ToUpper(message[:1]) + message[1:] + "."
 }

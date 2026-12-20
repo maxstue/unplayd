@@ -60,11 +60,6 @@
       "groupName": "vite-plus toolchain",
       "groupSlug": "vite-plus-toolchain"
     },
-    {
-      "matchManagers": ["gradle", "gradle-wrapper"],
-      "matchUpdateTypes": ["patch", "minor"],
-      "groupName": "kotlin packages"
-    },
     { "matchUpdateTypes": ["major"], "dependencyDashboardApproval": true }
   ]
 }

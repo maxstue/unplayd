@@ -17,8 +17,11 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/maxstue/unplayd/apps/api/internal/auth"
+	"github.com/maxstue/unplayd/apps/api/internal/auth/authtest"
 	"github.com/maxstue/unplayd/apps/api/internal/catalog"
 	"github.com/maxstue/unplayd/apps/api/internal/db/dbtest"
+	"github.com/maxstue/unplayd/apps/api/internal/library"
 )
 
 // providerStub is a provider that knows a fixed set of games and can fail.
@@ -85,6 +88,8 @@ type routeFixture struct {
 	db       *pgxpool.Pool
 	provider *providerStub
 	handler  http.Handler
+	clerk    *authtest.Clerk
+	token    string
 	witcher  searchHitDTO
 }
 
@@ -102,11 +107,16 @@ func newRouteFixture(t *testing.T) *routeFixture {
 	policy := catalog.SearchPolicy{FreshFor: time.Hour, Wait: 5 * time.Second, RefreshTimeout: 10 * time.Second, Cooldown: time.Minute}
 	service := catalog.NewService(store, catalog.NewImporter(provider, store), policy, slog.New(slog.DiscardHandler))
 	t.Cleanup(service.Wait)
-	return &routeFixture{db: db, provider: provider, handler: NewHandler(service, db.Ping, slog.New(slog.DiscardHandler))}
+	clerk := authtest.New(t)
+	handler := NewHandler(Dependencies{
+		Catalog: service, Library: library.NewStore(db), Authenticate: auth.Authenticator(clerk.Verifier(), auth.NewUsers(db)),
+		Ready: db.Ping, Logger: slog.New(slog.DiscardHandler),
+	})
+	return &routeFixture{db: db, provider: provider, handler: handler, clerk: clerk, token: clerk.SessionToken(t, "user_first")}
 }
 
 func (f *routeFixture) get(target string) *httptest.ResponseRecorder {
-	return serve(f.handler, http.MethodGet, target, "")
+	return serveAs(f.handler, f.token, http.MethodGet, target, "")
 }
 
 func (f *routeFixture) exec(t *testing.T, query string, args ...any) {

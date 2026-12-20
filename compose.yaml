@@ -17,37 +17,21 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
-  user-api:
-    profiles: [apps]
-    build: apps/user-api
-    environment:
-      PORT: "8445"
-      DATABASE_URL: jdbc:postgresql://postgres:5432/unplayd?currentSchema=user_data
-      DATABASE_USER: user_api
-      DATABASE_PASSWORD: ${USER_API_DB_PASSWORD:?Set USER_API_DB_PASSWORD via Infisical or environment}
-      CLERK_ISSUER: ${CLERK_ISSUER:?Set CLERK_ISSUER via Infisical or environment}
-      CLERK_AUTHORIZED_PARTY: ${CLERK_AUTHORIZED_PARTY:-http://localhost:8444}
-      CATALOG_API_URL: http://api:8446
-      CATALOG_SERVICE_TOKEN: ${CATALOG_SERVICE_TOKEN:?Set CATALOG_SERVICE_TOKEN via Infisical or environment}
-    ports:
-      - "127.0.0.1:8445:8445"
-    depends_on:
-      postgres: { condition: service_healthy }
-  # Until user-api is removed (step 2 of docs/migration-single-go-api.md) the
-  # API keeps the old catalog port, because user-api still listens on 8445.
   api:
     profiles: [apps]
     build: apps/api
     environment:
-      PORT: "8446"
+      PORT: "8445"
       DATABASE_URL: postgres://app:${APP_DB_PASSWORD:?Set APP_DB_PASSWORD via Infisical or environment}@postgres:5432/unplayd?sslmode=disable
       IGDB_CLIENT_ID: ${IGDB_CLIENT_ID:-}
       IGDB_CLIENT_SECRET: ${IGDB_CLIENT_SECRET:-}
+      CLERK_ISSUER: ${CLERK_ISSUER:?Set CLERK_ISSUER via Infisical or environment}
+      CLERK_AUTHORIZED_PARTY: ${CLERK_AUTHORIZED_PARTY:-http://localhost:8444}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel:18889
       OTEL_EXPORTER_OTLP_PROTOCOL: grpc
       OTEL_SERVICE_NAME: api
     ports:
-      - "127.0.0.1:8446:8446"
+      - "127.0.0.1:8445:8445"
     depends_on:
       postgres: { condition: service_healthy }
       otel: { condition: service_started }
@@ -69,12 +53,14 @@ services:
     ports:
       - "127.0.0.1:8444:8444"
     environment:
-      NUXT_USER_API_URL: http://user-api:8445
-      NUXT_CATALOG_API_URL: http://api:8446
-      NUXT_CATALOG_SERVICE_TOKEN: ${CATALOG_SERVICE_TOKEN:?Set CATALOG_SERVICE_TOKEN via Infisical or environment}
+      # The BFF moves to the single API contract in step 3 of
+      # docs/migration-single-go-api.md; until then both URLs point to the API.
+      NUXT_USER_API_URL: http://api:8445
+      NUXT_CATALOG_API_URL: http://api:8445
+      NUXT_CATALOG_SERVICE_TOKEN: ${CATALOG_SERVICE_TOKEN:-unused}
       NUXT_APP_ORIGIN: ${NUXT_APP_ORIGIN:-http://localhost:8444}
       NUXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${NUXT_PUBLIC_CLERK_PUBLISHABLE_KEY:-}
       NUXT_CLERK_SECRET_KEY: ${NUXT_CLERK_SECRET_KEY:-}
-    depends_on: [user-api, api]
+    depends_on: [api]
 volumes:
   postgres-data:

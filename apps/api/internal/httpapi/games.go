@@ -15,8 +15,9 @@ const (
 )
 
 type api struct {
-	games  Catalog
-	logger *slog.Logger
+	games   Catalog
+	library Library
+	logger  *slog.Logger
 }
 
 type platformDTO struct {
@@ -51,14 +52,16 @@ type childGroupDTO struct {
 }
 
 type gameDetailDTO struct {
-	Game     gameDTO         `json:"game"`
-	Children []childGroupDTO `json:"children"`
+	Game         gameDTO          `json:"game"`
+	Children     []childGroupDTO  `json:"children"`
+	LibraryEntry *libraryEntryDTO `json:"libraryEntry"`
 }
 
 type searchHitDTO struct {
-	Game            gameDTO        `json:"game"`
-	ChildCounts     []kindCountDTO `json:"childCounts"`
-	MatchedChildren []gameDTO      `json:"matchedChildren"`
+	Game            gameDTO          `json:"game"`
+	ChildCounts     []kindCountDTO   `json:"childCounts"`
+	MatchedChildren []gameDTO        `json:"matchedChildren"`
+	LibraryEntry    *libraryEntryDTO `json:"libraryEntry"`
 }
 
 type gamePageDTO struct {
@@ -78,7 +81,7 @@ func (a api) search(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, err)
 		return
 	}
-	writeSearchPage(w, page)
+	a.writeSearchPage(w, r, page)
 }
 
 func (a api) suggestions(w http.ResponseWriter, r *http.Request) {
@@ -92,17 +95,30 @@ func (a api) suggestions(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, err)
 		return
 	}
-	writeSearchPage(w, catalog.SearchPage{Hits: hits})
+	a.writeSearchPage(w, r, catalog.SearchPage{Hits: hits})
 }
 
-func writeSearchPage(w http.ResponseWriter, page catalog.SearchPage) {
+// writeSearchPage answers with the hits and the user's library entries for them.
+func (a api) writeSearchPage(w http.ResponseWriter, r *http.Request, page catalog.SearchPage) {
+	ids := make([]string, len(page.Hits))
+	for index, hit := range page.Hits {
+		ids[index] = hit.Game.ID
+	}
+	entries, err := a.library.ForGames(r.Context(), currentUser(r).ID, ids)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
 	body := gamePageDTO{Items: make([]searchHitDTO, len(page.Hits)), RefreshPending: page.RefreshPending}
 	for index, hit := range page.Hits {
 		counts := make([]kindCountDTO, len(hit.ChildCounts))
 		for i, count := range hit.ChildCounts {
 			counts[i] = kindCountDTO(count)
 		}
-		body.Items[index] = searchHitDTO{Game: newGameDTO(hit.Game), ChildCounts: counts, MatchedChildren: newGameDTOs(hit.MatchedChildren)}
+		body.Items[index] = searchHitDTO{
+			Game: newGameDTO(hit.Game), ChildCounts: counts, MatchedChildren: newGameDTOs(hit.MatchedChildren),
+			LibraryEntry: embeddedEntry(entries, hit.Game.ID),
+		}
 	}
 	if page.NextCursor != "" {
 		body.NextCursor = &page.NextCursor
@@ -151,7 +167,15 @@ func (a api) detail(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, err)
 		return
 	}
-	body := gameDetailDTO{Game: newGameDTO(detail.Game), Children: make([]childGroupDTO, len(detail.Children))}
+	entries, err := a.library.ForGames(r.Context(), currentUser(r).ID, []string{detail.Game.ID})
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	body := gameDetailDTO{
+		Game: newGameDTO(detail.Game), Children: make([]childGroupDTO, len(detail.Children)),
+		LibraryEntry: embeddedEntry(entries, detail.Game.ID),
+	}
 	for index, group := range detail.Children {
 		body.Children[index] = childGroupDTO{Kind: group.Kind, Games: newGameDTOs(group.Games)}
 	}

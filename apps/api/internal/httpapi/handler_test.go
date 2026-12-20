@@ -11,7 +11,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/maxstue/unplayd/apps/api/internal/auth"
 	"github.com/maxstue/unplayd/apps/api/internal/catalog"
+	"github.com/maxstue/unplayd/apps/api/internal/library"
 )
 
 func TestLivenessReturnsServiceIdentity(t *testing.T) {
@@ -42,10 +44,12 @@ func TestReadinessReflectsTheDatabaseWithoutServiceToken(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var deadline time.Time
-			handler := NewHandler(&fakeCatalog{}, func(ctx context.Context) error {
+			deps := testDependencies(&fakeCatalog{})
+			deps.Ready = func(ctx context.Context) error {
 				deadline, _ = ctx.Deadline()
 				return tc.err
-			}, slog.New(slog.DiscardHandler))
+			}
+			handler := NewHandler(deps)
 			response := httptest.NewRecorder()
 			handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/health/ready", nil))
 			if response.Code != tc.code {
@@ -102,13 +106,43 @@ func (f *fakeCatalog) Detail(_ context.Context, id string) (catalog.Detail, erro
 	return f.detail, f.err
 }
 
-func newTestHandler(games Catalog) http.Handler {
-	return NewHandler(games, func(context.Context) error { return nil }, slog.New(slog.DiscardHandler))
+// testToken is the only token the test authenticator accepts.
+const testToken = "test-token"
+
+var testUser = auth.User{ID: "11111111-1111-4111-8111-111111111111", ClerkID: "user_test"}
+
+// fakeLibrary tracks no games.
+type fakeLibrary struct{ Library }
+
+func (fakeLibrary) ForGames(context.Context, string, []string) (map[string]library.Entry, error) {
+	return map[string]library.Entry{}, nil
 }
 
+func testDependencies(games Catalog) Dependencies {
+	return Dependencies{
+		Catalog: games, Library: fakeLibrary{}, Ready: func(context.Context) error { return nil }, Logger: slog.New(slog.DiscardHandler),
+		Authenticate: func(_ context.Context, token string) (auth.User, error) {
+			if token != testToken {
+				return auth.User{}, auth.ErrUnauthorized
+			}
+			return testUser, nil
+		},
+	}
+}
+
+func newTestHandler(games Catalog) http.Handler { return NewHandler(testDependencies(games)) }
+
+// serve sends an authenticated request.
 func serve(handler http.Handler, method, target, body string) *httptest.ResponseRecorder {
+	return serveAs(handler, testToken, method, target, body)
+}
+
+func serveAs(handler http.Handler, token, method, target, body string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, target, strings.NewReader(body))
 	req.Header.Set("X-Request-ID", "games_test-1")
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
 	}

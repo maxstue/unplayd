@@ -247,11 +247,11 @@ Gearbeitet wird auf **einem Branch** mit einem Commit pro Schritt und **einem PR
 - Tests: bestehende Katalog-Tests mitnehmen (Unit + Testcontainers), lokal mit `go test -p 1` (Kiri).
 
 ### Schritt 2 – Auth + Library
-- `auth`-Middleware mit Clerk SDK: Issuer, `azp` = App-Origin, nur Session-Tokens (`sid` vorhanden). Ob `sts=active` vom SDK geprüft wird, beim Umsetzen nachsehen; sonst eine Zeile ergänzen. Danach `INSERT … ON CONFLICT (clerk_id) DO UPDATE … RETURNING id` (sqlc, `auth/queries.sql`) mit der User-ID im Context.
-- `library`-Package: alle Endpunkte aus der Tabelle oben, alle Abfragen in `library/queries.sql` mit sqlc. Cursor-Paginierung wie heute (Base64-JSON, an Filter gebunden).
-- `libraryEntry` in Such- und Detail-Antworten (`LEFT JOIN library_entries … AND user_id = $n`).
-- Die Kotlin-Testfälle (`apps/user-api/src/test`) als Go-Tabellentests nachbauen. Die Testfälle sind die fachliche Spezifikation, die Kotlin-Struktur übernehmen wir nicht.
-- Danach `apps/user-api` löschen.
+- `auth`: Clerk-Session-JWTs werden mit `golang-jwt/jwt/v5` und `keyfunc/v3` gegen die JWKS des Issuers geprüft (RS256, `iss`, `azp`, `exp`/`nbf`/`iat`, `sub` = `user_…`, `sid` = `sess_…`, `sts` fehlt oder `active`). Das Clerk SDK bräuchte für die JWKS den Secret Key und prüft `sts` nicht; der direkte Weg ist kürzer und ohne Clerk-Backend-Zugang testbar. User-Lookup per sqlc, Insert mit `ON CONFLICT` nur beim ersten Request.
+- `library`: alle Endpunkte aus der Tabelle oben mit sqlc. Cursor wie heute (Base64-JSON, an Filter gebunden). `PATCH` sperrt den Eintrag (`FOR UPDATE`) und legt ihn bei Bedarf als Wishlist-Eintrag an; ein Patch, der nur Werte entfernt, legt nichts an (404).
+- `libraryEntry` in Such-, Vorschlags- und Detail-Antworten über eine zweite Abfrage (`game_id = ANY(...)`) statt eines Joins in der Katalogsuche, damit `catalog` keine Nutzer kennt.
+- `GET /library/platforms` liefert `{items: [{id, name}]}`.
+- Die Kotlin-Testfälle sind als Go-Tests nachgebaut; `apps/user-api` ist gelöscht.
 
 ### Schritt 3 – Vertrag + BFF
 - `contracts/api.openapi.json` ersetzt beide Verträge, danach `contracts:generate`.

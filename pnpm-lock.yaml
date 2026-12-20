@@ -194,8 +194,6 @@ importers:
 
   apps/api: {}
 
-  apps/user-api: {}
-
   apps/web:
     dependencies:
       '@clerk/nuxt':

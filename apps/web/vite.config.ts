@@ -30,7 +30,6 @@ export default defineConfig({
       "pnpm-lock.yaml",
       "**/generated/**",
       "**/build/**",
-      "**/.gradle/**",
       "**/.nuxt/**",
       "**/.output/**",
       "coverage/**",
@@ -48,10 +47,8 @@ export default defineConfig({
           patterns: [
             {
               group: [
-                "@unplayd/user-api",
-                "@unplayd/catalog-api",
-                "**/user-api/**",
-                "**/catalog-api/**",
+                "@unplayd/api",
+                "**/apps/api/**",
               ],
               message: "Apps communicate through HTTP contracts, not source imports.",
             },

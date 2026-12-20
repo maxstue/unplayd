@@ -3,11 +3,14 @@ package httpapi
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"log/slog"
 	"net/http"
 	"regexp"
+	"strings"
 	"time"
 
+	"github.com/maxstue/unplayd/apps/api/internal/auth"
 	"github.com/maxstue/unplayd/apps/api/internal/requestid"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
@@ -90,4 +93,56 @@ func (r *statusRecorder) code() int {
 		return http.StatusOK
 	}
 	return r.status
+}
+
+// maxAuthorizationLength bounds the Authorization header; Clerk session
+// tokens are far shorter.
+const maxAuthorizationLength = 8192
+
+// withNoStore keeps responses, which are personal, out of shared caches.
+func withNoStore(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		next.ServeHTTP(w, r)
+	})
+}
+
+// withAuth requires exactly one "Authorization: Bearer <token>" header with
+// a valid session token on every route except the health probes, and stores
+// the user in the request context. Tokens are never logged or echoed.
+func withAuth(authenticate Authenticate, logger *slog.Logger, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if isHealth(r) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		token, ok := bearerToken(r.Header.Values("Authorization"))
+		if !ok {
+			writeError(w, r, http.StatusUnauthorized, "unauthorized", "Unauthorized")
+			return
+		}
+		user, err := authenticate(r.Context(), token)
+		switch {
+		case errors.Is(err, auth.ErrUnauthorized):
+			logger.DebugContext(r.Context(), "session token rejected", "reason", err.Error())
+			writeError(w, r, http.StatusUnauthorized, "unauthorized", "Unauthorized")
+			return
+		case err != nil:
+			logger.ErrorContext(r.Context(), "user resolution failed", "error", err.Error())
+			writeError(w, r, http.StatusServiceUnavailable, "unavailable", "Service unavailable")
+			return
+		}
+		next.ServeHTTP(w, r.WithContext(auth.WithUser(r.Context(), user)))
+	})
+}
+
+func bearerToken(values []string) (string, bool) {
+	if len(values) != 1 || len(values[0]) > maxAuthorizationLength {
+		return "", false
+	}
+	scheme, token, ok := strings.Cut(values[0], " ")
+	if !ok || !strings.EqualFold(scheme, "Bearer") || token == "" || strings.ContainsAny(token, " \t") {
+		return "", false
+	}
+	return token, true
 }

@@ -51,7 +51,7 @@ func TestSearchPassesParametersAndRendersTheContract(t *testing.T) {
 		"isActive":true,"updatedAt":"2026-10-29T12:00:00Z"},"childCounts":[{"kind":"expansion","count":2}],
 		"matchedChildren":[{"id":"6f1c1e0a-8a51-4b4e-9d43-0f6f9d2f0a03","title":"Blood and Wine","kind":"expansion",
 		"parent":{"id":"6f1c1e0a-8a51-4b4e-9d43-0f6f9d2f0a01","title":"The Witcher 3: Wild Hunt"},"coverUrl":null,
-		"platforms":[],"isActive":true,"updatedAt":"2026-10-29T12:00:00Z"}]}],"nextCursor":"next-page"}`), &expected); err != nil {
+		"platforms":[],"isActive":true,"updatedAt":"2026-10-29T12:00:00Z"}],"libraryEntry":null}],"nextCursor":"next-page"}`), &expected); err != nil {
 		t.Fatal(err)
 	}
 	if body := decode[map[string]any](t, response); !reflect.DeepEqual(body, expected) {

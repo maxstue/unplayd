@@ -8,7 +8,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maxstue/unplayd/apps/api/internal/auth"
 	"github.com/maxstue/unplayd/apps/api/internal/catalog"
+	"github.com/maxstue/unplayd/apps/api/internal/library"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	semconv "go.opentelemetry.io/otel/semconv/v1.37.0"
 	"go.opentelemetry.io/otel/trace"
@@ -19,6 +21,32 @@ type Catalog interface {
 	Search(ctx context.Context, request catalog.SearchRequest) (catalog.SearchPage, error)
 	Suggestions(ctx context.Context, text string) ([]catalog.SearchHit, error)
 	Detail(ctx context.Context, id string) (catalog.Detail, error)
+}
+
+// Library answers the library routes for the authenticated user.
+type Library interface {
+	Get(ctx context.Context, userID, gameID string) (library.Entry, error)
+	Add(ctx context.Context, userID string, request library.AddRequest) (library.Entry, bool, error)
+	Update(ctx context.Context, userID, gameID string, patch library.Patch) (library.Entry, error)
+	Delete(ctx context.Context, userID, gameID string) error
+	List(ctx context.Context, userID string, filter library.Filter) (library.Page, error)
+	ForGames(ctx context.Context, userID string, gameIDs []string) (map[string]library.Entry, error)
+	Overview(ctx context.Context, userID string) (library.Overview, error)
+	Platforms(ctx context.Context, userID string) ([]library.Platform, error)
+	NextGame(ctx context.Context, userID, platformID, excludeGameID string) (*library.Entry, error)
+}
+
+// Authenticate verifies a bearer token and returns its user. Token failures
+// wrap auth.ErrUnauthorized.
+type Authenticate func(ctx context.Context, token string) (auth.User, error)
+
+// Dependencies are the services behind the routes.
+type Dependencies struct {
+	Catalog      Catalog
+	Library      Library
+	Authenticate Authenticate
+	Ready        Readiness
+	Logger       *slog.Logger
 }
 
 // serviceName identifies this service in health responses.
@@ -33,13 +61,15 @@ const readinessTimeout = time.Second
 type Readiness func(ctx context.Context) error
 
 // NewHandler returns the routes with tracing, validated request correlation
-// IDs and one structured log entry per request.
+// IDs and one structured log entry per request. Every route except the
+// health probes requires a Clerk session token.
 //
 // GET /health/live answers as long as the process serves HTTP. GET
-// /health/ready additionally requires ready to succeed and answers 503
+// /health/ready additionally requires Ready to succeed and answers 503
 // otherwise.
-func NewHandler(games Catalog, ready Readiness, logger *slog.Logger) http.Handler {
-	api := api{games: games, logger: logger}
+func NewHandler(deps Dependencies) http.Handler {
+	logger := deps.Logger
+	api := api{games: deps.Catalog, library: deps.Library, logger: logger}
 	mux := http.NewServeMux()
 	handle := func(pattern string, handler http.HandlerFunc) { mux.Handle(pattern, named(handler)) }
 	handle("GET /health/live", func(w http.ResponseWriter, _ *http.Request) {
@@ -48,7 +78,7 @@ func NewHandler(games Catalog, ready Readiness, logger *slog.Logger) http.Handle
 	handle("GET /health/ready", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), readinessTimeout)
 		defer cancel()
-		if err := ready(ctx); err != nil {
+		if err := deps.Ready(ctx); err != nil {
 			logger.WarnContext(r.Context(), "readiness check failed", "check", "database")
 			writeJSON(w, http.StatusServiceUnavailable, map[string]any{
 				"status": "unavailable", "service": serviceName, "checks": map[string]string{"database": "unavailable"}})
@@ -57,13 +87,22 @@ func NewHandler(games Catalog, ready Readiness, logger *slog.Logger) http.Handle
 		writeJSON(w, http.StatusOK, map[string]any{
 			"status": "ok", "service": serviceName, "checks": map[string]string{"database": "ok"}})
 	})
+	handle("GET /me", api.me)
 	handle("GET /games", api.search)
 	handle("GET /games/suggestions", api.suggestions)
 	handle("GET /games/{gameId}", api.detail)
+	handle("GET /library", api.listLibrary)
+	handle("POST /library", api.addToLibrary)
+	handle("GET /library/overview", api.libraryOverview)
+	handle("GET /library/platforms", api.libraryPlatforms)
+	handle("GET /library/next-game", api.nextGame)
+	handle("GET /library/{gameId}", api.libraryEntry)
+	handle("PATCH /library/{gameId}", api.updateLibraryEntry)
+	handle("DELETE /library/{gameId}", api.removeFromLibrary)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, http.StatusNotFound, "not_found", "Not found")
 	})
-	traced := withTimeout(withRequestID(withLogging(logger, mux)))
+	traced := withTimeout(withRequestID(withLogging(logger, withNoStore(withAuth(deps.Authenticate, logger, mux)))))
 	return otelhttp.NewHandler(traced, "http.server", otelhttp.WithFilter(func(r *http.Request) bool { return !isHealth(r) }))
 }
 

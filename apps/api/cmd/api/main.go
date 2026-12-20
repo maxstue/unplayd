@@ -13,11 +13,13 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/maxstue/unplayd/apps/api/internal/auth"
 	"github.com/maxstue/unplayd/apps/api/internal/catalog"
 	"github.com/maxstue/unplayd/apps/api/internal/config"
 	"github.com/maxstue/unplayd/apps/api/internal/db"
 	"github.com/maxstue/unplayd/apps/api/internal/httpapi"
 	"github.com/maxstue/unplayd/apps/api/internal/igdb"
+	"github.com/maxstue/unplayd/apps/api/internal/library"
 	"github.com/maxstue/unplayd/apps/api/internal/telemetry"
 )
 
@@ -63,6 +65,10 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	}
 	defer pool.Close()
 
+	verifier, err := auth.NewVerifier(ctx, cfg.ClerkIssuer, cfg.ClerkAuthorizedParty)
+	if err != nil {
+		return err
+	}
 	store := catalog.NewStore(pool)
 	var importer *catalog.Importer
 	if cfg.IGDBEnabled() {
@@ -81,8 +87,11 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	}()
 
 	server := &http.Server{
-		Addr:              ":" + cfg.Port,
-		Handler:           httpapi.NewHandler(games, pool.Ping, logger),
+		Addr: ":" + cfg.Port,
+		Handler: httpapi.NewHandler(httpapi.Dependencies{
+			Catalog: games, Library: library.NewStore(pool), Authenticate: auth.Authenticator(verifier, auth.NewUsers(pool)),
+			Ready: pool.Ping, Logger: logger,
+		}),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second,
 		WriteTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second,
 	}

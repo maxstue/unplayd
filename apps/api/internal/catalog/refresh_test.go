@@ -441,7 +441,8 @@ func TestIdleWaitFollowsNextDueJob(t *testing.T) {
 	if _, err := db.Exec(t.Context(), `UPDATE game_refresh_jobs SET next_run_at=now()+interval '10 minutes'`); err != nil {
 		t.Fatal(err)
 	}
-	if got := store.idleWait(t.Context(), p); got < 9*time.Minute || got > 10*time.Minute {
+	// The database clock may run slightly ahead of the test process.
+	if got := store.idleWait(t.Context(), p); got < 9*time.Minute || got > 10*time.Minute+time.Second {
 		t.Fatalf("waits %s, want about 10m", got)
 	}
 	if _, err := db.Exec(t.Context(), `UPDATE game_refresh_jobs SET next_run_at=now()+interval '30 days'`); err != nil {

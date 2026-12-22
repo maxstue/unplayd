@@ -13,7 +13,7 @@ export type Track = <Name extends keyof AnalyticsEvents>(
   properties: AnalyticsEvents[Name],
 ) => void;
 
-const withoutQuery = (url: string) => url.replace(/[?#].*$/, "");
+const withoutQuery = (url: string) => url.split(/[?#]/, 1)[0] ?? url;
 
 /** Cuts query strings, which can contain search terms, from every URL property of an event. */
 export function removeQueries(event: CaptureResult | null) {

@@ -135,6 +135,7 @@ export function useGameSearch(
     }
     controller = new AbortController();
     const signal = controller.signal;
+    const cursor = append ? nextCursor.value : null;
     if (append) {
       loadingMore.value = true;
     } else {
@@ -154,7 +155,7 @@ export function useGameSearch(
                 nextCursor.value = null;
               }
             })
-          : await fetchPage(term, append ? nextCursor.value : null, signal);
+          : await fetchPage(term, cursor, signal);
       // Some transports resolve after abort; they must never replace newer results.
       if (current !== generation) {
         return;

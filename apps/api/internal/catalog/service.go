@@ -43,7 +43,8 @@ var (
 // Service answers catalog reads from stored games. Searches that the provider
 // has not answered within the freshness period are refreshed first; details
 // never contact the provider, so stored games stay readable during provider
-// outages. They queue a background check of the read games instead.
+// outages. They queue a background check of the read games instead, as do library
+// reads through QueueChecks.
 type Service struct {
 	store    *Store
 	importer *Importer
@@ -128,16 +129,16 @@ func (s *Service) Detail(ctx context.Context, id string) (Detail, error) {
 	}
 	detail, err := s.store.Detail(ctx, id)
 	if err == nil {
-		s.queueChecks(ctx, []string{detail.Game.ID})
+		s.QueueChecks(ctx, detail.Game.ID)
 	}
 	return detail, err
 }
 
-// queueChecks asks the refresh worker to check games that were just read. The
+// QueueChecks asks the refresh worker to check games that were just read. The
 // read itself never waits for the provider and never fails because of this.
 // A refreshed child also refreshes its parent and siblings.
-func (s *Service) queueChecks(ctx context.Context, ids []string) {
-	if s.importer == nil {
+func (s *Service) QueueChecks(ctx context.Context, ids ...string) {
+	if s.importer == nil || len(ids) == 0 {
 		return
 	}
 	if err := s.store.queueChecks(ctx, ids); err != nil {

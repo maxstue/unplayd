@@ -102,6 +102,29 @@ func TestLibraryRoutesThroughPostgreSQL(t *testing.T) {
 	assertError(t, f.send(f.clerk.Token(t, authtest.Claims("org_1")), http.MethodGet, "/library", ""), http.StatusUnauthorized, "unauthorized")
 }
 
+func TestLibraryReadsQueueRefreshChecks(t *testing.T) {
+	f := newRouteFixture(t)
+	game := decode[gamePageDTO](t, f.get("/games?query=witcher+3")).Items[0].Game.ID
+	if response := f.send(f.token, http.MethodPost, "/library", `{"gameId":"`+game+`","ownership":"owned"}`); response.Code != http.StatusCreated {
+		t.Fatalf("add = %d", response.Code)
+	}
+	for _, target := range []string{"/library", "/library/" + game, "/library/next-game"} {
+		t.Run(target, func(t *testing.T) {
+			f.exec(t, "UPDATE game_refresh_jobs SET next_run_at = 'infinity', last_success_at = NULL")
+			if response := f.get(target); response.Code != http.StatusOK {
+				t.Fatalf("read = %d", response.Code)
+			}
+			var queued []string
+			if err := f.db.QueryRow(t.Context(), "SELECT coalesce(array_agg(game_id::text), '{}') FROM game_refresh_jobs WHERE isfinite(next_run_at)").Scan(&queued); err != nil {
+				t.Fatal(err)
+			}
+			if len(queued) != 1 || queued[0] != game {
+				t.Fatalf("queued = %v, want only %s", queued, game)
+			}
+		})
+	}
+}
+
 func (f *routeFixture) send(token, method, target, body string) *httptest.ResponseRecorder {
 	return serveAs(f.handler, token, method, target, body)
 }

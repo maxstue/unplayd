@@ -106,6 +106,8 @@ func (f *fakeCatalog) Detail(_ context.Context, id string) (catalog.Detail, erro
 	return f.detail, f.err
 }
 
+func (*fakeCatalog) QueueChecks(context.Context, ...string) {}
+
 // testToken is the only token the test authenticator accepts.
 const testToken = "test-token"
 

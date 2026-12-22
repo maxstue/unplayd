@@ -21,6 +21,8 @@ type Catalog interface {
 	Search(ctx context.Context, request catalog.SearchRequest) (catalog.SearchPage, error)
 	Suggestions(ctx context.Context, text string) ([]catalog.SearchHit, error)
 	Detail(ctx context.Context, id string) (catalog.Detail, error)
+	// QueueChecks schedules a background refresh of games read outside the catalog.
+	QueueChecks(ctx context.Context, ids ...string)
 }
 
 // Library answers the library routes for the authenticated user.

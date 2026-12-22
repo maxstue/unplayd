@@ -96,9 +96,12 @@ func (a api) listLibrary(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body := libraryPageDTO{Items: make([]libraryEntryDTO, len(page.Entries))}
+	gameIDs := make([]string, len(page.Entries))
 	for index, entry := range page.Entries {
 		body.Items[index] = newLibraryEntryDTO(entry, true)
+		gameIDs[index] = entry.Game.ID
 	}
+	a.games.QueueChecks(r.Context(), gameIDs...)
 	if page.NextCursor != "" {
 		body.NextCursor = &page.NextCursor
 	}
@@ -159,6 +162,7 @@ func (a api) libraryEntry(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, err)
 		return
 	}
+	a.games.QueueChecks(r.Context(), entry.Game.ID)
 	writeJSON(w, http.StatusOK, newLibraryEntryDTO(entry, true))
 }
 
@@ -227,6 +231,7 @@ func (a api) nextGame(w http.ResponseWriter, r *http.Request) {
 	}
 	var body *libraryEntryDTO
 	if entry != nil {
+		a.games.QueueChecks(r.Context(), entry.Game.ID)
 		dto := newLibraryEntryDTO(*entry, true)
 		body = &dto
 	}

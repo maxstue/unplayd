@@ -526,6 +526,27 @@ test("the detail page changes, completes and removes a library game", async ({ p
   expect(await knightEntry(request)).toBeUndefined();
 });
 
+test("the detail page takes the library entry from the game response", async ({ page }) => {
+  const reads: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "GET" && request.url().includes("/api/library/")) {
+      reads.push(request.url());
+    }
+  });
+  await page.goto("/library");
+  await page
+    .getByRole("link", { name: /Hollow Knight/ })
+    .first()
+    .click();
+  await expect(page.getByLabel("Spielstatus", { exact: true })).toHaveValue("backlog");
+  await page.getByRole("button", { name: "Aus Bibliothek entfernen" }).click();
+  await page.getByRole("button", { name: "Spiel entfernen", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Zu deiner Bibliothek hinzufügen" }),
+  ).toBeVisible();
+  expect(reads.filter((url) => url.endsWith(knight))).toEqual([]);
+});
+
 test("the detail page blocks removal while a personal-data write is pending", async ({ page }) => {
   // A late rating write would recreate the entry after the DELETE.
   let release: (() => void) | undefined;

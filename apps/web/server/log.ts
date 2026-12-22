@@ -2,7 +2,7 @@ type Level = "INFO" | "WARN" | "ERROR";
 type Field = string | number | boolean | null;
 
 /**
- * Writes one flat JSON line in the shape of the Go and Kotlin services: `time`, `level`, `msg`,
+ * Writes one flat JSON line in the shape of the Go API: `time`, `level`, `msg`,
  * then `fields`. Callers pass only safe values: never tokens, headers, query strings or bodies.
  *
  * @param level - INFO goes to stdout, WARN and ERROR to stderr.

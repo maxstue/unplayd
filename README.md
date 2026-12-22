@@ -1,6 +1,6 @@
 # Unplayd
 
-Persönlicher Game Tracker mit Nuxt-BFF, Kotlin/Ktor und Go.
+Persönlicher Game Tracker mit Nuxt-BFF und einer Go-API.
 
 Die Projektdokumentation wird zentral in Linear gepflegt:
 
@@ -11,7 +11,7 @@ Die Projektdokumentation wird zentral in Linear gepflegt:
 - [Reference](https://linear.app/justmax/document/unplayd-reference-694738ede4dd)
 - [Operations](https://linear.app/justmax/document/unplayd-operations-f5e082af98c2)
 
-Alle Anwendungen liegen unter `apps/`: `web`, `user-api` und `catalog-api`.
+Alle Anwendungen liegen unter `apps/`: `web` und `api`.
 
 ## Tests
 
@@ -20,10 +20,23 @@ Alle Anwendungen liegen unter `apps/`: `web`, `user-api` und `catalog-api`.
 - Browserinteraktionen (Playwright): `vp run @unplayd/web#test:e2e`
 - Browser installieren: `pnpm --filter @unplayd/web exec playwright install chromium`
 
-Die E2E-Tests starten die echten Nuxt-Seiten und den BFF über eine separate Test-Layer. Clerk sowie User- und Catalog-HTTP-Services werden durch deterministische Test-Fixtures ersetzt. Die Kotlin- und Go-Integrationssuiten prüfen die echten Serviceimplementierungen und Produktionsmigrationen gegen PostgreSQL-Testcontainer. Test-Fixtures aktivieren keinen Auth-Bypass in der Produktionsapp.
+Die E2E-Tests starten die echten Nuxt-Seiten und den BFF über eine separate Test-Layer. Clerk sowie User- und Catalog-HTTP-Services werden durch deterministische Test-Fixtures ersetzt. Die Go-Integrationssuiten prüfen die echten Serviceimplementierungen und Produktionsmigrationen gegen PostgreSQL-Testcontainer. Test-Fixtures aktivieren keinen Auth-Bypass in der Produktionsapp.
 
-Die User API verwendet einen gemeinsamen JDBC-Pool. Optionale Pool- und Timeout-Einstellungen stehen in [.env.example](./.env.example). Bei der Auslieferung zuerst `vp run db:migrate` ausführen: Katalogmigration 8 reaktiviert früher dauerhaft fehlgeschlagene transiente Refresh-Jobs; neue transiente Fehler werden nach begrenzten Versuchsrunden automatisch erneut eingeplant.
+Bei der Auslieferung zuerst `vp run db:migrate` ausführen.
 
-Das BFF begrenzt einzelne Service-Aufrufe standardmäßig auf drei Sekunden und die gesamte Aggregation auf fünf Sekunden (`NUXT_SERVICE_TIMEOUT_MS` / `NUXT_REQUEST_TIMEOUT_MS`). Bereits geladene Bibliothekseinträge bleiben beim Ablauf des Katalogbudgets über Snapshots verfügbar. JSON-Schreibrequests sind vor dem Parsing auf 16 KiB begrenzt, auch bei Chunked Transfer. Notizen erlauben 64 KiB, weil 10.000 Zeichen (gezählt als Unicode-Codepoints) in UTF-8 bis zu 40 KB belegen.
+Der Nuxt-Proxy leitet `/api/*` an die API weiter (`NUXT_API_URL`). Token und API-Aufruf teilen sich standardmäßig fünf Sekunden (`NUXT_API_TIMEOUT_MS`). JSON-Bodies sind auf 64 KiB begrenzt, weil Notizen mit 10.000 Zeichen (gezählt als Unicode-Codepoints) in UTF-8 bis zu 40 KB belegen.
 
 Der Katalog verwendet standardmäßig drei Sekunden Verbindungsaufbau, zwei Sekunden Statement- und eine Sekunde Lock-Timeout. Explizite PostgreSQL-URL-Parameter können diese Werte überschreiben. Migrationen verwenden ein getrenntes Budget für DDL (kein Statement-Timeout, zehn Sekunden Lock-Timeout). Ungültige Providerantworten bleiben wiederholbare Fehler. Such-Cursor speichern den Sortiertitel; bei außergewöhnlich langen Titeln bleibt der Cursor auf 512 Zeichen begrenzt und wird bei Änderungen des Grenztreffers mit 400 ungültig. Dann die Suche ab der ersten Seite neu starten.
+
+## Telemetrie
+
+Ohne die folgenden Variablen verlässt nichts die Anwendung. Lokal gehen Traces, Logs und Metriken mit `vp run local:up` an das Aspire Dashboard (<http://localhost:18888>).
+
+| Variable                      | App      | Wirkung                                                                                        |
+| ----------------------------- | -------- | ---------------------------------------------------------------------------------------------- |
+| `POSTHOG_API_KEY`             | API      | Fehler-Logs und Panics gehen an PostHog Error Tracking. `POSTHOG_HOST` ersetzt die EU-Region.  |
+| `NUXT_PUBLIC_POSTHOG_KEY`     | Web      | Seitenaufrufe, Produktereignisse und Fehler aus Browser und Nuxt-Server gehen an PostHog (EU). |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | API, Web | Schaltet den OTLP-Export ein. Für PostHog: `https://eu.i.posthog.com/i`.                       |
+| `OTEL_EXPORTER_OTLP_HEADERS`  | API, Web | Für PostHog: `Authorization=Bearer%20<Projekt-Token>`.                                         |
+
+Der Browser sendet Ereignisse nur an die eigene Domain (`/ingest/e/`); der Nuxt-Server leitet sie ohne Cookies weiter. Es gibt keine Analytics-Cookies, keinen Browser-Speicher und keine Personenprofile. Suchbegriffe, Notizen und Seitentitel werden nicht übertragen. Im PostHog-Projekt muss „Cookieless server hash mode“ eingeschaltet sein, sonst verwirft PostHog die Browser-Ereignisse.

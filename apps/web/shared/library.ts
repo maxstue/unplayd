@@ -1,53 +1,30 @@
-import type { GameCardModel } from "./catalog";
+import type { components } from "./generated/api";
 
+type Schemas = components["schemas"];
+export type PlayStatus = Schemas["PlayStatus"];
 export const statusLabels = {
   backlog: "Backlog",
   playing: "Spiele ich gerade",
   paused: "Pausiert",
   completed: "Abgeschlossen",
   dropped: "Abgebrochen",
-};
-export type PlayStatus = keyof typeof statusLabels;
-/** A game's state in the user's library; `status` is `null` when the game is not in the library. */
-export interface LibraryState {
-  status: PlayStatus | null;
-  favorite: boolean;
-}
-/** Maximum note length in Unicode code points, matching the user service. */
+} satisfies Record<PlayStatus, string>;
+/** Maximum note length in Unicode code points, matching the API. */
 export const noteMaxLength = 10_000;
 export const ownershipLabels = {
   owned: "In Besitz",
   wishlist: "Wunschliste",
   subscription: "Abonnement",
-};
-export interface LibraryEntryView {
-  gameId: string;
-  platformId: string | null;
-  ownership: keyof typeof ownershipLabels;
-  status: PlayStatus;
-  favorite: boolean;
-  rating: number | null;
-  note: string | null;
-  game: GameCardModel | null;
-  display: { title: string; coverUrl: string | null };
-  catalogStatus: "available" | "unavailable" | "inactive" | "missing";
-}
-export interface LibraryPageView {
-  items: LibraryEntryView[];
-  nextCursor: string | null;
-  catalogUnavailable: boolean;
-}
-/**
- * A random backlog draw; `entry` is `null` when no backlog entry matches the filter. A catalog
- * outage shows as `entry.catalogStatus === "unavailable"`.
- */
-export interface NextGameView {
-  entry: LibraryEntryView | null;
-}
-export interface LibraryOverview {
-  total: number;
-  statuses: Record<PlayStatus, number>;
-}
+} satisfies Record<Schemas["Ownership"], string>;
+/** A library entry with the current catalog state of its game. */
+export type LibraryEntryView = Schemas["LibraryEntry"];
+export type LibraryPageView = Schemas["LibraryPage"];
+/** A random backlog draw; `entry` is `null` when no backlog entry matches the filter. */
+export type NextGameView = Schemas["NextGame"];
+export type LibraryOverview = Schemas["LibraryOverview"];
+export type LibraryPlatforms = Schemas["LibraryPlatforms"];
+/** Fields a PATCH changes; `null` removes a rating or note. */
+export type LibraryPatch = Schemas["LibraryEntryPatch"];
 export interface LibraryFilters {
   status?: PlayStatus;
   platformId?: string;
@@ -90,14 +67,8 @@ export function libraryReturnPath(value: unknown) {
  * Returns the display name of an entry's platform.
  *
  * @param entry - The {@link LibraryEntryView}.
- * @returns The platform name, or a German placeholder if none is set or it cannot be resolved.
+ * @returns The platform name, or a German placeholder if none is set.
  */
-export function platformLabel(entry: LibraryEntryView) {
-  if (!entry.platformId) {
-    return "Ohne Plattform";
-  }
-  return (
-    entry.game?.platforms.find((platform) => platform.id === entry.platformId)?.name ??
-    "Plattform nicht verfügbar"
-  );
+export function platformLabel(entry: Pick<LibraryEntryView, "platform">) {
+  return entry.platform?.name ?? "Ohne Plattform";
 }

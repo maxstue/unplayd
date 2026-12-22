@@ -6,8 +6,7 @@ services:
       POSTGRES_DB: unplayd
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD via Infisical or environment}
-      USER_API_DB_PASSWORD: ${USER_API_DB_PASSWORD:?Set USER_API_DB_PASSWORD via Infisical or environment}
-      CATALOG_DB_PASSWORD: ${CATALOG_DB_PASSWORD:?Set CATALOG_DB_PASSWORD via Infisical or environment}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Set APP_DB_PASSWORD via Infisical or environment}
     ports:
       - "127.0.0.1:8447:5432"
     volumes:
@@ -18,37 +17,34 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
-  user-api:
+  api:
     profiles: [apps]
-    build: apps/user-api
+    build: apps/api
     environment:
       PORT: "8445"
-      DATABASE_URL: jdbc:postgresql://postgres:5432/unplayd?currentSchema=user_data
-      DATABASE_USER: user_api
-      DATABASE_PASSWORD: ${USER_API_DB_PASSWORD:?Set USER_API_DB_PASSWORD via Infisical or environment}
+      DATABASE_URL: postgres://app:${APP_DB_PASSWORD:?Set APP_DB_PASSWORD via Infisical or environment}@postgres:5432/unplayd?sslmode=disable
+      IGDB_CLIENT_ID: ${IGDB_CLIENT_ID:-}
+      IGDB_CLIENT_SECRET: ${IGDB_CLIENT_SECRET:-}
       CLERK_ISSUER: ${CLERK_ISSUER:?Set CLERK_ISSUER via Infisical or environment}
       CLERK_AUTHORIZED_PARTY: ${CLERK_AUTHORIZED_PARTY:-http://localhost:8444}
-      CATALOG_API_URL: http://catalog-api:8446
-      CATALOG_SERVICE_TOKEN: ${CATALOG_SERVICE_TOKEN:?Set CATALOG_SERVICE_TOKEN via Infisical or environment}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel:18889
+      OTEL_EXPORTER_OTLP_PROTOCOL: grpc
+      OTEL_SERVICE_NAME: api
     ports:
       - "127.0.0.1:8445:8445"
     depends_on:
       postgres: { condition: service_healthy }
-  catalog-api:
+      otel: { condition: service_started }
+  # Aspire Dashboard: traces, logs and metrics of the local stack on http://localhost:18888.
+  otel:
     profiles: [apps]
-    build: apps/catalog-api
+    image: mcr.microsoft.com/aspire/dashboard:17.0
     environment:
-      PORT: "8446"
-      DATABASE_URL: postgresql://postgres:5432/unplayd?search_path=catalog&sslmode=disable
-      DATABASE_USER: catalog
-      DATABASE_PASSWORD: ${CATALOG_DB_PASSWORD:?Set CATALOG_DB_PASSWORD via Infisical or environment}
-      CATALOG_SERVICE_TOKEN: ${CATALOG_SERVICE_TOKEN:?Set CATALOG_SERVICE_TOKEN via Infisical or environment}
-      IGDB_CLIENT_ID: ${IGDB_CLIENT_ID:-}
-      IGDB_CLIENT_SECRET: ${IGDB_CLIENT_SECRET:-}
+      DASHBOARD__FRONTEND__AUTHMODE: Unsecured
     ports:
-      - "127.0.0.1:8446:8446"
-    depends_on:
-      postgres: { condition: service_healthy }
+      - "127.0.0.1:18888:18888"
+      - "127.0.0.1:4317:18889"
+      - "127.0.0.1:4318:18890"
   web:
     profiles: [apps]
     build:
@@ -57,12 +53,12 @@ services:
     ports:
       - "127.0.0.1:8444:8444"
     environment:
-      NUXT_USER_API_URL: http://user-api:8445
-      NUXT_CATALOG_API_URL: http://catalog-api:8446
-      NUXT_CATALOG_SERVICE_TOKEN: ${CATALOG_SERVICE_TOKEN:?Set CATALOG_SERVICE_TOKEN via Infisical or environment}
+      NUXT_API_URL: http://api:8445
       NUXT_APP_ORIGIN: ${NUXT_APP_ORIGIN:-http://localhost:8444}
       NUXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${NUXT_PUBLIC_CLERK_PUBLISHABLE_KEY:-}
       NUXT_CLERK_SECRET_KEY: ${NUXT_CLERK_SECRET_KEY:-}
-    depends_on: [user-api, catalog-api]
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel:18890
+      OTEL_SERVICE_NAME: web
+    depends_on: [api, otel]
 volumes:
   postgres-data:

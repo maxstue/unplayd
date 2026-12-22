@@ -1,0 +1,1520 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Unplayd API",
+    "version": "1.0.0",
+    "description": "The single Unplayd API behind the Nuxt BFF: catalog search and details, and each user's library. Every route except /health/* requires a Clerk session token."
+  },
+  "security": [
+    {
+      "clerkSession": []
+    }
+  ],
+  "paths": {
+    "/health/live": {
+      "get": {
+        "operationId": "live",
+        "summary": "Liveness",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "operationId": "ready",
+        "summary": "Readiness",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Readiness"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is unavailable.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Readiness"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/me": {
+      "get": {
+        "operationId": "getCurrentUser",
+        "summary": "The caller's account",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "description": "Creates the local account on the first request of a Clerk user."
+      }
+    },
+    "/games": {
+      "get": {
+        "operationId": "searchGames",
+        "summary": "Search the catalog",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "name": "query",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "platformId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "style": "form",
+            "explode": true,
+            "description": "Repeatable category filter. Without it every parent appears once, carrying its matched children. With child categories the result is a flat list of matching games with their parent; game selects parents only. Several values combine as a union.",
+            "schema": {
+              "type": "array",
+              "uniqueItems": true,
+              "maxItems": 8,
+              "items": {
+                "$ref": "#/components/schemas/KindFilter"
+              }
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "description": "Opaque cursor from nextCursor; clients must not construct or interpret it. It is only valid for the same query, kind filter and platformId; others are rejected with 400."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GamePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "description": "The search refresh is still running or the catalog is unavailable.",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              },
+              "Retry-After": {
+                "description": "Delay in seconds before retrying the same search. Present when the refresh is still running and the catalog has no stored matches.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Searches every kind of game. Editions, DLCs, expansions, remakes and other children are bundled under their parent unless a kind filter is given. Results come from stored games whose title contains every query word, plus games IGDB returned for the same query and kind filter; inactive games are excluded. Hits are ordered by best match (exact title, title prefix, every word, IGDB-only match), then title. The first page asks IGDB once the same query and kind filter were not answered by IGDB within 24 hours, waiting at most 2 seconds; follow-up pages never contact IGDB. After the wait expires, the refresh continues in the background. Stored matches are returned when the refresh is pending or fails. Without stored matches, the response is 503, with Retry-After only while a refresh is pending. A failed refresh pauses new provider searches for 30 seconds."
+      }
+    },
+    "/games/suggestions": {
+      "get": {
+        "operationId": "suggestGames",
+        "summary": "Suggest up to five games using cached IGDB search",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "name": "query",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GamePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "description": "Autocomplete searches games already stored in the catalog. Returns up to five ranked active parent games, including parents of matching child games. A query with no stored matches returns an empty list. No pagination is exposed; nextCursor is always null. Only query is accepted."
+      }
+    },
+    "/games/{gameId}": {
+      "get": {
+        "operationId": "getGame",
+        "summary": "Get a game by stable internal UUID",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/GameId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GameDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "description": "A parent lists its active children grouped by kind; a child references its parent and has no children. Answered from stored games only, so it stays available while IGDB is down. Inactive games remain readable with isActive false. A gameId that is not a UUID is rejected with 400."
+      }
+    },
+    "/library": {
+      "get": {
+        "operationId": "listLibrary",
+        "summary": "List the caller's library, newest first",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/PlayStatus"
+            }
+          },
+          {
+            "name": "ownership",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Ownership"
+            }
+          },
+          {
+            "name": "platformId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "favorite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["true"]
+            },
+            "description": "Only favorites."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 20
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            "description": "Opaque nextCursor, only valid with the same filters."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      },
+      "post": {
+        "operationId": "addToLibrary",
+        "summary": "Add a game to the library",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryEntry"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Already tracked with the same values",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryEntry"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "description": "New entries start in the backlog. Unknown or inactive games and platforms the game is not on answer 400; another ownership or platform for a tracked game answers 409.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddLibraryEntry"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/library/overview": {
+      "get": {
+        "operationId": "libraryOverview",
+        "summary": "Count entries per status",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryOverview"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/library/platforms": {
+      "get": {
+        "operationId": "libraryPlatforms",
+        "summary": "Platforms in the library",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryPlatforms"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/library/next-game": {
+      "get": {
+        "operationId": "nextGame",
+        "summary": "Draw a random backlog game",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "name": "platformId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "excludeGameId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Usually the previous draw; drawn again only when it is the sole candidate."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NextGame"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/library/{gameId}": {
+      "get": {
+        "operationId": "getLibraryEntry",
+        "summary": "The caller's entry for a game",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/GameId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryEntry"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateLibraryEntry",
+        "summary": "Change status, favorite, rating or note",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/GameId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryEntry"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LibraryEntryPatch"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeFromLibrary",
+        "summary": "Remove a game from the library",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/GameId"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed or not tracked",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "clerkSession": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Clerk session token of the signed-in user."
+      }
+    },
+    "schemas": {
+      "Platform": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": ["id", "name"]
+      },
+      "GameKind": {
+        "type": "string",
+        "enum": [
+          "game",
+          "edition",
+          "dlc",
+          "expansion",
+          "standalone_expansion",
+          "pack",
+          "update",
+          "bundle",
+          "remake",
+          "remaster",
+          "expanded_game",
+          "port",
+          "mod",
+          "fork",
+          "episode",
+          "season"
+        ],
+        "description": "Kind of a catalog game. For children it is also the child type."
+      },
+      "KindFilter": {
+        "type": "string",
+        "enum": ["game", "dlc", "expansion", "edition", "remake", "port", "mod", "episode"],
+        "description": "Search category. game: parents. dlc: dlc, pack, update. expansion: expansion, standalone_expansion. edition: edition, bundle, expanded_game. remake: remake, remaster. port: port. mod: mod, fork. episode: episode, season."
+      },
+      "Game": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "$ref": "#/components/schemas/GameKind"
+          },
+          "parent": {
+            "type": "object",
+            "nullable": true,
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": ["id", "title"],
+            "description": "Parent of a child game; null for parents. The hierarchy has a single level."
+          },
+          "coverUrl": {
+            "type": "string",
+            "format": "uri",
+            "nullable": true
+          },
+          "platforms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Platform"
+            }
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "UTC ISO-8601 timestamp with Z suffix."
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "kind",
+          "parent",
+          "coverUrl",
+          "platforms",
+          "isActive",
+          "updatedAt"
+        ]
+      },
+      "KindCount": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/GameKind"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": ["kind", "count"]
+      },
+      "ChildGroup": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/GameKind"
+          },
+          "games": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/Game"
+            },
+            "description": "Sorted by title."
+          }
+        },
+        "required": ["kind", "games"]
+      },
+      "GameDetail": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "game": {
+            "$ref": "#/components/schemas/Game"
+          },
+          "children": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChildGroup"
+            },
+            "description": "Active children grouped by kind in GameKind order; empty for children."
+          },
+          "libraryEntry": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EmbeddedLibraryEntry"
+              }
+            ],
+            "nullable": true,
+            "description": "The caller's entry, or null when the game is not in their library.",
+            "type": "object"
+          }
+        },
+        "required": ["game", "children", "libraryEntry"]
+      },
+      "GameSearchHit": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "game": {
+            "$ref": "#/components/schemas/Game"
+          },
+          "childCounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KindCount"
+            },
+            "description": "Active children per kind in GameKind order; empty for children."
+          },
+          "matchedChildren": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Game"
+            },
+            "description": "Children of this parent that matched the query. Only filled without a kind filter."
+          },
+          "libraryEntry": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EmbeddedLibraryEntry"
+              }
+            ],
+            "nullable": true,
+            "description": "The caller's entry, or null when the game is not in their library.",
+            "type": "object"
+          }
+        },
+        "required": ["game", "childCounts", "matchedChildren", "libraryEntry"]
+      },
+      "GamePage": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GameSearchHit"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          },
+          "refreshPending": {
+            "type": "boolean",
+            "description": "True when these stored results are provisional while a provider refresh is still running. Retry the first page after one second to obtain updated results. Omitted or false when the response is final."
+          }
+        },
+        "required": ["items", "nextCursor"],
+        "example": {
+          "items": [],
+          "nextCursor": null
+        }
+      },
+      "RequestId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "pattern": "^[a-zA-Z0-9_-]+$",
+        "example": "trace_123-ABC"
+      },
+      "Error": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "invalid_request",
+                  "unauthorized",
+                  "forbidden",
+                  "not_found",
+                  "conflict",
+                  "unavailable",
+                  "internal_error"
+                ]
+              },
+              "message": {
+                "type": "string",
+                "description": "Safe public message; never credentials or internal URLs."
+              },
+              "requestId": {
+                "$ref": "#/components/schemas/RequestId"
+              }
+            },
+            "required": ["code", "message", "requestId"]
+          }
+        },
+        "required": ["error"],
+        "example": {
+          "error": {
+            "code": "invalid_request",
+            "message": "Invalid input.",
+            "requestId": "trace_123-ABC"
+          }
+        }
+      },
+      "Ownership": {
+        "type": "string",
+        "enum": ["owned", "wishlist", "subscription"],
+        "description": "Independent of play status. An implicit library entry starts as wishlist."
+      },
+      "PlayStatus": {
+        "type": "string",
+        "enum": ["backlog", "playing", "paused", "completed", "dropped"]
+      },
+      "Health": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": ["ok"]
+          },
+          "service": {
+            "type": "string",
+            "enum": ["api"]
+          }
+        },
+        "required": ["status", "service"]
+      },
+      "Readiness": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Only the database is checked; IGDB outages never make the API unready.",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": ["ok", "unavailable"]
+          },
+          "service": {
+            "type": "string",
+            "enum": ["api"]
+          },
+          "checks": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "database": {
+                "type": "string",
+                "enum": ["ok", "unavailable"]
+              }
+            },
+            "required": ["database"]
+          }
+        },
+        "required": ["status", "service", "checks"]
+      },
+      "Me": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "clerkId": {
+            "type": "string",
+            "pattern": "^user_[a-zA-Z0-9]+$"
+          }
+        },
+        "required": ["id", "clerkId"]
+      },
+      "LibraryGame": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Current catalog state of the entry's game.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "$ref": "#/components/schemas/GameKind"
+          },
+          "coverUrl": {
+            "type": "string",
+            "format": "uri",
+            "nullable": true
+          },
+          "isActive": {
+            "type": "boolean",
+            "description": "False when the provider no longer lists the game; the entry stays readable."
+          }
+        },
+        "required": ["id", "title", "kind", "coverUrl", "isActive"]
+      },
+      "EmbeddedLibraryEntry": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "The caller's library entry for a game in a catalog response.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "gameId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "platform": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Platform"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "ownership": {
+            "$ref": "#/components/schemas/Ownership"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PlayStatus"
+          },
+          "favorite": {
+            "type": "boolean"
+          },
+          "rating": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10,
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 10000,
+            "description": "Plain text; length counts Unicode code points.",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Changes only when a value changes."
+          }
+        },
+        "required": [
+          "id",
+          "gameId",
+          "platform",
+          "ownership",
+          "status",
+          "favorite",
+          "rating",
+          "note",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "LibraryEntry": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "gameId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "platform": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Platform"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "ownership": {
+            "$ref": "#/components/schemas/Ownership"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PlayStatus"
+          },
+          "favorite": {
+            "type": "boolean"
+          },
+          "rating": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10,
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 10000,
+            "description": "Plain text; length counts Unicode code points.",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Changes only when a value changes."
+          },
+          "game": {
+            "$ref": "#/components/schemas/LibraryGame"
+          }
+        },
+        "required": [
+          "id",
+          "gameId",
+          "platform",
+          "ownership",
+          "status",
+          "favorite",
+          "rating",
+          "note",
+          "createdAt",
+          "updatedAt",
+          "game"
+        ]
+      },
+      "LibraryPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryEntry"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": ["items", "nextCursor"]
+      },
+      "AddLibraryEntry": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "gameId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ownership": {
+            "$ref": "#/components/schemas/Ownership"
+          },
+          "platformId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Must be one of the game's platforms.",
+            "nullable": true
+          }
+        },
+        "required": ["gameId", "ownership"]
+      },
+      "LibraryEntryPatch": {
+        "type": "object",
+        "additionalProperties": false,
+        "minProperties": 1,
+        "description": "Absent fields stay unchanged; null removes rating or note. Setting a value on an untracked active game first adds it to the wishlist; a patch that only removes values answers 404 there.",
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/PlayStatus"
+          },
+          "favorite": {
+            "type": "boolean"
+          },
+          "rating": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10,
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 10000,
+            "nullable": true
+          }
+        }
+      },
+      "LibraryOverview": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "statuses": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "backlog": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "playing": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "paused": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "completed": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "dropped": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": ["backlog", "playing", "paused", "completed", "dropped"]
+          }
+        },
+        "required": ["total", "statuses"]
+      },
+      "LibraryPlatforms": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Platform"
+            },
+            "description": "Platforms of the caller's entries, by name."
+          }
+        },
+        "required": ["items"]
+      },
+      "NextGame": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "entry": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LibraryEntry"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          }
+        },
+        "required": ["entry"]
+      }
+    },
+    "headers": {
+      "RequestId": {
+        "description": "Validated incoming ID, or a newly generated ID when absent or invalid.",
+        "schema": {
+          "$ref": "#/components/schemas/RequestId"
+        }
+      }
+    },
+    "parameters": {
+      "RequestId": {
+        "name": "X-Request-ID",
+        "in": "header",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "description": "Valid IDs are preserved. Missing or invalid values are replaced before any downstream call."
+        }
+      },
+      "GameId": {
+        "name": "gameId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "Invalid request.",
+        "headers": {
+          "X-Request-ID": {
+            "$ref": "#/components/headers/RequestId"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "code": "invalid_request",
+                "message": "Invalid request.",
+                "requestId": "trace_123-ABC"
+              }
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "Unauthorized",
+        "headers": {
+          "X-Request-ID": {
+            "$ref": "#/components/headers/RequestId"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "code": "unauthorized",
+                "message": "Unauthorized",
+                "requestId": "trace_123-ABC"
+              }
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "Not found.",
+        "headers": {
+          "X-Request-ID": {
+            "$ref": "#/components/headers/RequestId"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "code": "not_found",
+                "message": "Not found.",
+                "requestId": "trace_123-ABC"
+              }
+            }
+          }
+        }
+      },
+      "Conflict": {
+        "description": "Conflict.",
+        "headers": {
+          "X-Request-ID": {
+            "$ref": "#/components/headers/RequestId"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "code": "conflict",
+                "message": "Conflict.",
+                "requestId": "trace_123-ABC"
+              }
+            }
+          }
+        }
+      },
+      "Unavailable": {
+        "description": "Service unavailable",
+        "headers": {
+          "X-Request-ID": {
+            "$ref": "#/components/headers/RequestId"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "code": "unavailable",
+                "message": "Service unavailable",
+                "requestId": "trace_123-ABC"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

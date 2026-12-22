@@ -1,13 +1,19 @@
 <script setup lang="ts">
 import type { ComponentPublicInstance } from "vue";
-import { libraryFilters, ownershipLabels, platformLabel, type NextGameView } from "#shared/library";
+import {
+  libraryFilters,
+  ownershipLabels,
+  platformLabel,
+  type LibraryPlatforms,
+  type NextGameView,
+} from "#shared/library";
 definePageMeta({ middleware: "auth" });
 useHead({ title: "Nächstes Spiel · Unplayd" });
 const route = useRoute();
 const router = useRouter();
 const platformId = computed(() => libraryFilters(route.query).platformId);
-const setStatus = (id: string, status: "playing" | "completed") =>
-  $fetch(`/api/library/${id}/status`, { method: "PUT", body: { status } });
+const { track } = useAnalytics();
+const saveStatus = useSaveStatus();
 const {
   entry,
   drawing,
@@ -22,15 +28,19 @@ const {
   start,
   complete,
 } = useNextGame(platformId, {
-  draw: (query, signal) => $fetch<NextGameView>("/api/next-game", { query, signal }),
-  start: (id) => setStatus(id, "playing"),
-  complete: (id) => setStatus(id, "completed"),
+  draw: async (query, signal) => {
+    const drawn = await $fetch<NextGameView>("/api/library/next-game", { query, signal });
+    track("next_game_used", { found: !!drawn.entry });
+    return drawn;
+  },
+  start: (id) => saveStatus(id, "playing"),
+  complete: (id) => saveStatus(id, "completed"),
 });
 const {
   data: platforms,
   error: platformsError,
   refresh: refreshPlatforms,
-} = useLazyFetch("/api/library/platforms");
+} = useLazyFetch<LibraryPlatforms>("/api/library/platforms");
 const emptyState = computed(() =>
   platformId.value
     ? {
@@ -56,7 +66,7 @@ const announcement = computed(() => {
   if (!entry.value) {
     return `${emptyState.value.title}.`;
   }
-  const title = `„${entry.value.display.title}“`;
+  const title = `„${entry.value.game.title}“`;
   if (completed.value) {
     return `${title}: ${completedText}`;
   }
@@ -118,12 +128,12 @@ async function startGame() {
         >
           <option value="">Alle Plattformen</option>
           <option
-            v-if="platformId && !platforms?.some((p) => p.id === platformId)"
+            v-if="platformId && !platforms?.items.some((p) => p.id === platformId)"
             :value="platformId"
           >
             Ausgewählte Plattform
           </option>
-          <option v-for="platform in platforms" :key="platform.id" :value="platform.id">
+          <option v-for="platform in platforms?.items" :key="platform.id" :value="platform.id">
             {{ platform.name }}
           </option>
         </select>
@@ -192,19 +202,14 @@ async function startGame() {
         :aria-busy="drawing || starting || completing"
         aria-labelledby="next-game-title"
       >
-        <GameCover :src="entry.display.coverUrl" :title="entry.display.title" />
+        <GameCover :src="entry.game.coverUrl" :title="entry.game.title" />
         <div class="next-game-info">
           <p class="next-game-eyebrow">
             {{ completed ? "Abgeschlossen" : started ? "Jetzt aktiv" : "Dein nächstes Spiel" }}
           </p>
-          <h2 id="next-game-title">{{ entry.display.title }}</h2>
+          <h2 id="next-game-title">{{ entry.game.title }}</h2>
           <p class="muted">{{ ownershipLabels[entry.ownership] }} · {{ platformLabel(entry) }}</p>
-          <p v-if="entry.catalogStatus === 'unavailable'" class="catalog-note">
-            Katalog nicht erreichbar. Gespeicherte Spieldaten werden angezeigt.
-          </p>
-          <p v-else-if="entry.catalogStatus !== 'available'" class="catalog-note">
-            Im Katalog nicht mehr verfügbar. Gespeicherte Spieldaten werden angezeigt.
-          </p>
+          <p v-if="!entry.game.isActive" class="catalog-note">Im Katalog nicht mehr verfügbar.</p>
           <p v-if="onlyCandidate" class="notice">{{ onlyCandidateText }}</p>
           <p v-if="completed" class="next-game-success">{{ completedText }}</p>
           <p v-else-if="started" class="next-game-success">{{ startedText }}</p>
@@ -223,7 +228,7 @@ async function startGame() {
               <NuxtLink ref="dashboardLink" to="/dashboard" class="button">Zum Dashboard</NuxtLink>
               <CompleteButton
                 v-if="started"
-                :title="entry.display.title"
+                :title="entry.game.title"
                 label="Abschließen"
                 class="secondary"
                 :disabled="completing || drawing"

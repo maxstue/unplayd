@@ -7,10 +7,19 @@ function page(id: string, nextCursor: string | null = null): CatalogPage {
   return {
     items: [
       {
-        game: { id, title: id, coverUrl: null, platforms: [] },
+        game: {
+          id,
+          title: id,
+          kind: "game",
+          parent: null,
+          coverUrl: null,
+          platforms: [],
+          isActive: true,
+          updatedAt: "2026-01-01T00:00:00Z",
+        },
         childCounts: [],
         matchedChildren: [],
-        library: null,
+        libraryEntry: null,
       },
     ],
     nextCursor,

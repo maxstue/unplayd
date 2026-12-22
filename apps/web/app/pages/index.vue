@@ -27,6 +27,12 @@ const { items, previewItems, status, nextCursor, loadingMore, moreError, retry, 
         $fetch("/api/games/suggestions", { query: { query: term }, signal, retry: 0 }),
     },
   );
+const { track } = useAnalytics();
+watch(status, (value) => {
+  if (value === "success") {
+    track("search_performed", { results: items.value.length });
+  }
+});
 const visibleItems = computed(() => (items.value.length ? items.value : previewItems.value));
 async function submitSearch(term: string) {
   if (term === query.value) {
@@ -47,13 +53,10 @@ watch(query, () => {
   favorites.value = {};
 });
 function isFavorite(hit: SearchHit) {
-  return favorites.value[hit.game.id] ?? hit.library?.favorite;
+  return favorites.value[hit.game.id] ?? hit.libraryEntry?.favorite ?? false;
 }
 function inLibrary(hit: SearchHit) {
-  return (
-    knownEntries.value[hit.game.id] ??
-    (favorites.value[hit.game.id] || (!!hit.library && hit.library.status !== null))
-  );
+  return knownEntries.value[hit.game.id] ?? (favorites.value[hit.game.id] || !!hit.libraryEntry);
 }
 async function toggleFavorite(hit: SearchHit) {
   if (favoritePending.value) {
@@ -61,12 +64,16 @@ async function toggleFavorite(hit: SearchHit) {
   }
   const id = hit.game.id;
   const favorite = !isFavorite(hit);
+  const added = favorite && !inLibrary(hit);
   favoritePending.value = id;
   favorites.value[id] = favorite;
   try {
-    await $fetch(`/api/favorites/${id}`, { method: favorite ? "PUT" : "DELETE" });
+    await $fetch(`/api/library/${id}`, { method: "PATCH", body: { favorite } });
     if (favorite) {
       knownEntries.value[id] = true;
+    }
+    if (added) {
+      track("game_added", { source: "favorite" });
     }
     notify.success(
       favorite

@@ -4,12 +4,14 @@ import {
   statusLabels,
   type LibraryPageView,
   type LibraryEntryView,
+  type LibraryPlatforms,
 } from "#shared/library";
 definePageMeta({ middleware: "auth" });
 useHead({ title: "Meine Bibliothek · Unplayd" });
 const route = useRoute();
 const router = useRouter();
 const requestFetch = useRequestFetch();
+const saveStatus = useSaveStatus();
 const filters = computed(() => libraryFilters(route.query));
 // Start interactive list state after hydration; SSR and the first client render share the loading state.
 const enabled = ref(false);
@@ -21,10 +23,9 @@ const { page, loading, refreshing, failed, pending, refresh, mutate } = useLibra
   {
     list: (query, signal) =>
       requestFetch<LibraryPageView>("/api/library", { query: { ...query, limit: 24 }, signal }),
-    status: (id, status) =>
-      $fetch(`/api/library/${id}/status`, { method: "PUT", body: { status } }),
+    status: saveStatus,
     favorite: (id, favorite) =>
-      $fetch(`/api/favorites/${id}`, { method: favorite ? "PUT" : "DELETE" }),
+      $fetch(`/api/library/${id}`, { method: "PATCH", body: { favorite } }),
     remove: (id) => $fetch<null>(`/api/library/${id}`, { method: "DELETE" }),
   },
   enabled,
@@ -34,7 +35,7 @@ const {
   data: platforms,
   error: platformsError,
   refresh: refreshPlatforms,
-} = await useLazyFetch("/api/library/platforms");
+} = await useLazyFetch<LibraryPlatforms>("/api/library/platforms");
 const knownEntries = useKnownEntries();
 const removeTarget = ref<LibraryEntryView | null>(null);
 const heading = ref<HTMLHeadingElement | null>(null);
@@ -107,12 +108,12 @@ function filter(key: "status" | "platformId" | "favorite", value: string) {
         >
           <option value="">Alle Plattformen</option>
           <option
-            v-if="filters.platformId && !platforms?.some((p) => p.id === filters.platformId)"
+            v-if="filters.platformId && !platforms?.items.some((p) => p.id === filters.platformId)"
             :value="filters.platformId"
           >
             Ausgewählte Plattform
           </option>
-          <option v-for="platform in platforms" :key="platform.id" :value="platform.id">
+          <option v-for="platform in platforms?.items" :key="platform.id" :value="platform.id">
             {{ platform.name }}
           </option>
         </select>
@@ -139,10 +140,6 @@ function filter(key: "status" | "platformId" | "favorite", value: string) {
       <button type="button" @click="refresh()">Erneut versuchen</button>
     </div>
     <template v-if="page">
-      <p v-if="page.catalogUnavailable" class="notice">
-        Der Katalog ist gerade nicht erreichbar. Deine gespeicherten Spieldaten und Status bleiben
-        verfügbar.
-      </p>
       <div v-if="!page.items.length && !pending" class="state-message">
         <h2>
           {{

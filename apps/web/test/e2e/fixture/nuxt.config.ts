@@ -19,10 +19,8 @@ export default defineNuxtConfig({
   imports: { imports: [{ name: "useAuth", from: fixture("./clerk.ts") }] },
   runtimeConfig: {
     appOrigin: "http://127.0.0.1:9346",
-    userApiUrl: "http://127.0.0.1:9347",
-    catalogApiUrl: "http://127.0.0.1:9347",
-    catalogServiceToken: "test-catalog-token-only-for-e2e-fixture",
-    serviceTimeoutMs: 10_000,
+    apiUrl: "http://127.0.0.1:9347",
+    apiTimeoutMs: 10_000,
     clerk: { secretKey: "sk_test_e2efixture" },
     public: { clerk: { publishableKey: "pk_test_Y2xlcmsuZXhhbXBsZSQ=" } },
   },

@@ -7,17 +7,19 @@ import type { LibraryEntryView, NextGameView } from "../shared/library";
 const scopes: ReturnType<typeof effectScope>[] = [];
 afterEach(() => scopes.splice(0).forEach((scope) => scope.stop()));
 function entry(title = "Hades"): LibraryEntryView {
+  const gameId = randomUUID();
   return {
-    gameId: randomUUID(),
-    platformId: null,
+    id: randomUUID(),
+    gameId,
+    game: { id: gameId, title: title, kind: "game", coverUrl: null, isActive: true },
+    platform: null,
     status: "backlog",
     favorite: false,
     rating: null,
     note: null,
     ownership: "owned",
-    game: null,
-    display: { title, coverUrl: null },
-    catalogStatus: "available",
+    createdAt: "2026-01-01T00:00:00Z",
+    updatedAt: "2026-01-01T00:00:00Z",
   };
 }
 function drawn(value: LibraryEntryView | null): NextGameView {

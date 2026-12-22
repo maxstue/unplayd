@@ -55,9 +55,6 @@ async function complete(entry: LibraryEntryView) {
       <button type="button" class="secondary" @click="emit('retry')">Erneut versuchen</button>
     </div>
     <template v-else-if="page">
-      <p v-if="page.catalogUnavailable" class="catalog-note">
-        Katalog nicht erreichbar. Gespeicherte Spieldaten werden angezeigt.
-      </p>
       <div v-if="!page.items.length" class="panel-state">
         <h3>{{ compact ? "Bereit für die nächste Runde?" : "Platz für neue Entdeckungen" }}</h3>
         <p>
@@ -83,9 +80,9 @@ async function complete(entry: LibraryEntryView) {
           <NuxtLink
             :to="{ path: `/games/${entry.gameId}`, query: { returnTo: '/dashboard' } }"
             :class="compact ? 'playing-row' : 'game-link'"
-            ><GameCover :src="entry.display.coverUrl" :title="entry.display.title" />
+            ><GameCover :src="entry.game.coverUrl" :title="entry.game.title" />
             <div class="playing-info">
-              <h3>{{ entry.display.title }}</h3>
+              <h3>{{ entry.game.title }}</h3>
               <p>{{ platformLabel(entry) }}</p>
             </div>
             <template v-if="compact"
@@ -103,7 +100,7 @@ async function complete(entry: LibraryEntryView) {
           ></NuxtLink>
           <CompleteButton
             v-if="entry.status !== 'completed'"
-            :title="entry.display.title"
+            :title="entry.game.title"
             :disabled="busy"
             @complete="complete(entry)"
           />

@@ -1,0 +1,5 @@
+/api
+coverage.out
+build
+.env*
+*.log

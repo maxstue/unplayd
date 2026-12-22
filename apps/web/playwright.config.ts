@@ -25,7 +25,7 @@ export default defineConfig({
   webServer: [
     {
       command: "node test/e2e/services.ts",
-      url: "http://127.0.0.1:9347/health",
+      url: "http://127.0.0.1:9347/health/live",
       reuseExistingServer: false,
     },
     {

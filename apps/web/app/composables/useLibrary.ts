@@ -18,7 +18,7 @@ export interface LibraryTransport {
 export type LibraryChange = { status: PlayStatus } | { favorite: boolean };
 
 function confirmation(entry: LibraryEntryView, change?: LibraryChange) {
-  const title = `„${entry.display.title}“`;
+  const title = `„${entry.game.title}“`;
   if (!change) {
     return `${title} wurde entfernt.`;
   }
@@ -135,7 +135,7 @@ export function useLibrary(
         page.value = before;
       }
       notify?.error(
-        `„${entry.display.title}“: Die Änderung konnte nicht gespeichert werden. Bitte versuche es erneut.`,
+        `„${entry.game.title}“: Die Änderung konnte nicht gespeichert werden. Bitte versuche es erneut.`,
         key,
       );
       return false;

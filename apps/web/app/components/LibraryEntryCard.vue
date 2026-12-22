@@ -41,14 +41,14 @@ watch(
   <article class="game-card library-card" :aria-busy="!!saving">
     <FavoriteButton
       :active="entry.favorite"
-      :title="entry.display.title"
+      :title="entry.game.title"
       :disabled="disabled"
       @toggle="emit('favorite')"
     />
     <button
       type="button"
       class="card-remove"
-      :aria-label="`${entry.display.title} entfernen`"
+      :aria-label="`${entry.game.title} entfernen`"
       :disabled="disabled"
       @click="emit('remove')"
     >
@@ -65,28 +65,22 @@ watch(
       </svg>
     </button>
     <NuxtLink :to="{ path: `/games/${entry.gameId}`, query: { returnTo } }" class="game-link"
-      ><GameCover :src="entry.display.coverUrl" :title="entry.display.title">
+      ><GameCover :src="entry.game.coverUrl" :title="entry.game.title">
         <output v-if="saving" class="card-updating">Wird aktualisiert …</output>
       </GameCover>
-      <h3>{{ entry.display.title }}</h3></NuxtLink
+      <h3>{{ entry.game.title }}</h3></NuxtLink
     >
     <CompleteButton
       v-if="entry.status !== 'completed'"
-      :title="entry.display.title"
+      :title="entry.game.title"
       label="Abschließen"
       :disabled="disabled"
       @complete="complete()"
     />
     <p class="muted">{{ ownershipLabels[entry.ownership] }} · {{ platformLabel(entry) }}</p>
-    <p v-if="entry.catalogStatus !== 'available'" class="muted">
-      {{
-        entry.catalogStatus === "unavailable"
-          ? "Gespeicherte Spieldaten"
-          : "Im Katalog nicht mehr verfügbar"
-      }}
-    </p>
+    <p v-if="!entry.game.isActive" class="muted">Im Katalog nicht mehr verfügbar</p>
     <label class="visually-hidden" :for="`status-${entry.gameId}`"
-      >Spielstatus <span class="visually-hidden">für {{ entry.display.title }}</span></label
+      >Spielstatus <span class="visually-hidden">für {{ entry.game.title }}</span></label
     >
     <div class="library-status-control">
       <select

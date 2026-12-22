@@ -5,6 +5,7 @@ import {
   ownershipLabels,
   statusLabels,
   type LibraryEntryView,
+  type LibraryPatch,
   type PlayStatus,
 } from "#shared/library";
 definePageMeta({ middleware: "auth", key: (route) => route.params.gameId as string });
@@ -21,32 +22,33 @@ const backLabel = computed(() => {
 });
 const id = route.params.gameId as string;
 const { data: detail, status, error, refresh } = useLazyFetch<GameDetailView>(`/api/games/${id}`);
-const {
-  data: entry,
-  status: entryStatus,
-  error: entryError,
-  refresh: refreshEntry,
-} = useLazyFetch<LibraryEntryView>(`/api/library/${id}`);
+// The user's entry comes with the game. Writes on this page replace it, `null` after a removal.
+const writtenEntry = ref<LibraryEntryView | null>();
+const entry = computed<LibraryEntryView | null>({
+  get() {
+    if (writtenEntry.value !== undefined) {
+      return writtenEntry.value;
+    }
+    const { game, libraryEntry } = detail.value ?? {};
+    return game && libraryEntry ? { ...libraryEntry, game } : null;
+  },
+  set(value) {
+    writtenEntry.value = value;
+  },
+});
 const knownEntries = useKnownEntries();
 const ownership = ref<keyof typeof ownershipLabels>("owned");
 const platformId = ref("");
 const saving = ref(false);
 const saveError = ref("");
-const added = ref(false);
-const missingEntry = computed(() => entryError.value?.statusCode === 404);
 const personalSaving = ref(false);
 const reviewError = ref("");
 const notify = useNotify();
+const { track } = useAnalytics();
+const saveStatus = useSaveStatus();
 const toastKey = `library:${id}`;
 const quotedTitle = () => `„${detail.value?.game.title ?? "Spiel"}“`;
-const canWritePersonal = computed(
-  () => !!entry.value || (missingEntry.value && !!detail.value?.game.isActive),
-);
-// Hide personal controls only during the first load; reloading the entry after a write must keep
-// them mounted, or unsaved input such as a note draft is lost.
-const showPersonal = computed(() =>
-  entryStatus.value === "pending" ? !!entry.value || added.value : canWritePersonal.value,
-);
+const canWritePersonal = computed(() => !!entry.value || !!detail.value?.game.isActive);
 watch(
   entry,
   (value) => {
@@ -58,30 +60,26 @@ watch(
 );
 useHead({ title: () => `${detail.value?.game.title ?? "Spieldetails"} · Unplayd` });
 
-type PersonalChange = Partial<Pick<LibraryEntryView, "favorite" | "rating" | "note">>;
 /**
- * Writes personal data that the user service keeps separate from the library state. Without an
- * entry, the first write creates it as wishlist/backlog, so the entry is loaded afterwards.
+ * Writes favorite, rating or note. Without an entry, the first write adds the game to the wishlist
+ * in the backlog; the API answers with the saved entry either way.
  */
-async function writePersonal(
-  path: string,
-  method: "PUT" | "DELETE",
-  body: Record<string, unknown> | undefined,
-  change: PersonalChange,
-) {
+async function writePersonal(change: Omit<LibraryPatch, "status">) {
   if (personalSaving.value || !canWritePersonal.value) {
     return false;
   }
   personalSaving.value = true;
   try {
-    await $fetch(path, { method, body });
+    const saved = await $fetch<LibraryEntryView>(`/api/library/${id}`, {
+      method: "PATCH",
+      body: change,
+    });
     knownEntries.value[id] = true;
-    if (entry.value) {
-      entry.value = { ...entry.value, ...change };
-    } else {
-      added.value = true;
-      await refreshEntry();
+    if (!entry.value) {
+      track("game_added", { source: change.favorite === undefined ? "review" : "favorite" });
     }
+    // Keep a status shown optimistically by a status write that is still running.
+    entry.value = entry.value ? { ...saved, status: entry.value.status } : saved;
     return true;
   } catch {
     return false;
@@ -92,11 +90,7 @@ async function writePersonal(
 
 async function toggleFavorite() {
   const favorite = !entry.value?.favorite;
-  if (
-    await writePersonal(`/api/favorites/${id}`, favorite ? "PUT" : "DELETE", undefined, {
-      favorite,
-    })
-  ) {
+  if (await writePersonal({ favorite })) {
     notify.success(
       favorite
         ? `${quotedTitle()} als Favorit gespeichert.`
@@ -113,12 +107,7 @@ async function toggleFavorite() {
 
 async function rate(rating: number | null) {
   reviewError.value = "";
-  const saved = await writePersonal(
-    `/api/ratings/${id}`,
-    rating === null ? "DELETE" : "PUT",
-    rating === null ? undefined : { value: rating },
-    { rating },
-  );
+  const saved = await writePersonal({ rating });
   if (saved) {
     notify.success(rating === null ? "Bewertung entfernt." : "Bewertung gespeichert.", toastKey);
   } else {
@@ -128,12 +117,7 @@ async function rate(rating: number | null) {
 
 async function saveNote(note: string | null) {
   reviewError.value = "";
-  const saved = await writePersonal(
-    `/api/notes/${id}`,
-    note === null ? "DELETE" : "PUT",
-    note === null ? undefined : { text: note },
-    { note },
-  );
+  const saved = await writePersonal({ note });
   if (saved) {
     notify.success(note === null ? "Notiz gelöscht." : "Notiz gespeichert.", toastKey);
   } else {
@@ -158,7 +142,7 @@ async function changeStatus(status: PlayStatus) {
   statusSaving.value = true;
   entry.value = { ...before, status };
   try {
-    await $fetch(`/api/library/${id}/status`, { method: "PUT", body: { status } });
+    await saveStatus(id, status);
     notify.success(`${quotedTitle()}: ${statusLabels[status]} gespeichert.`, toastKey);
   } catch {
     // Restore only the status; personal data saved meanwhile stays.
@@ -198,11 +182,9 @@ async function remove() {
   try {
     await $fetch<null>(`/api/library/${id}`, { method: "DELETE" });
     knownEntries.value[id] = false;
-    added.value = false;
     reviewError.value = "";
     notify.success(`${quotedTitle()} wurde entfernt.`, toastKey);
-    entry.value = undefined;
-    await refreshEntry();
+    entry.value = null;
     await nextTick();
     titleHeading.value?.focus({ preventScroll: true });
   } catch {
@@ -218,27 +200,19 @@ async function remove() {
 }
 
 async function addToLibrary() {
-  if (
-    saving.value ||
-    entry.value ||
-    added.value ||
-    !missingEntry.value ||
-    !detail.value?.game.isActive
-  ) {
+  if (saving.value || entry.value || !detail.value?.game.isActive) {
     return;
   }
   saving.value = true;
   saveError.value = "";
   try {
-    await $fetch("/api/library", {
+    entry.value = await $fetch<LibraryEntryView>("/api/library", {
       method: "POST",
       body: { gameId: id, ownership: ownership.value, platformId: platformId.value || null },
     });
     knownEntries.value[id] = true;
-    // Preserve a confirmed write even if the following catalog enrichment fails.
-    added.value = true;
+    track("game_added", { source: "form" });
     notify.success(`${quotedTitle()} wurde zur Bibliothek hinzugefügt.`, toastKey);
-    await refreshEntry();
   } catch {
     saveError.value = "Das Spiel konnte nicht hinzugefügt werden. Bitte versuche es erneut.";
   } finally {
@@ -297,7 +271,7 @@ async function addToLibrary() {
             <p v-if="!detail.game.isActive" class="notice">
               Dieses Spiel ist im Katalog nicht mehr aktiv und kann nicht hinzugefügt werden.
             </p>
-            <div v-if="showPersonal" class="favorite-action">
+            <div v-if="canWritePersonal" class="favorite-action">
               <FavoriteButton
                 :active="!!entry?.favorite"
                 :title="detail.game.title"
@@ -305,32 +279,20 @@ async function addToLibrary() {
                 :disabled="entryBusy || saving"
                 @toggle="toggleFavorite()"
               />
-              <p v-if="!entry && !added" class="muted">
+              <p v-if="!entry" class="muted">
                 Fügt das Spiel als Wunschliste im Backlog zu deiner Bibliothek hinzu.
               </p>
             </div>
           </div>
         </header>
         <div class="detail-main">
-          <output v-if="entryStatus === 'pending' && !entry"
-            >Deine Bibliothek wird geprüft …</output
-          >
-          <div
-            v-else-if="entry || added"
-            class="notice library-entry"
-            :aria-busy="statusSaving || removing"
-          >
+          <div v-if="entry" class="notice library-entry" :aria-busy="statusSaving || removing">
             <h2>In deiner Bibliothek</h2>
-            <p v-if="entry">
+            <p>
               {{ ownershipLabels[entry.ownership] }} ·
-              {{
-                entry.platformId
-                  ? (detail.game.platforms.find((platform) => platform.id === entry?.platformId)
-                      ?.name ?? "Plattform nicht mehr verfügbar")
-                  : "Ohne Plattformzuordnung"
-              }}
+              {{ entry.platform?.name ?? "Ohne Plattformzuordnung" }}
             </p>
-            <div v-if="entry" class="entry-actions">
+            <div class="entry-actions">
               <div class="entry-status">
                 <label for="entry-status">Spielstatus</label>
                 <div class="library-status-control">
@@ -377,17 +339,8 @@ async function addToLibrary() {
               </button>
             </div>
           </div>
-          <div v-else-if="entryError && !missingEntry" role="alert" class="state-message">
-            <p>
-              Deine Bibliothek konnte nicht geprüft werden. Bitte lade sie erneut, bevor du das
-              Spiel hinzufügst.
-            </p>
-            <button type="button" class="secondary" @click="refreshEntry()">
-              Bibliothek erneut prüfen
-            </button>
-          </div>
           <form
-            v-else-if="missingEntry && detail.game.isActive"
+            v-else-if="detail.game.isActive"
             class="library-form"
             @submit.prevent="addToLibrary()"
           >
@@ -419,7 +372,7 @@ async function addToLibrary() {
           </form>
           <p v-if="saveError" role="alert" class="error-message">{{ saveError }}</p>
           <PersonalReview
-            v-if="showPersonal"
+            v-if="canWritePersonal"
             :rating="entry?.rating ?? null"
             :note="entry?.note ?? null"
             :disabled="entryBusy || saving"
@@ -427,7 +380,7 @@ async function addToLibrary() {
             @rate="rate($event)"
             @note="saveNote($event)"
           />
-          <p v-if="canWritePersonal && !entry && !added" class="muted">
+          <p v-if="canWritePersonal && !entry" class="muted">
             Bewertung und Notiz fügen das Spiel als Wunschliste im Backlog hinzu.
           </p>
         </div>

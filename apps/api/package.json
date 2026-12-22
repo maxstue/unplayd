@@ -1,0 +1,16 @@
+{
+  "name": "@unplayd/api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "go build -trimpath -o build/api ./cmd/api",
+    "check": "vp run lint",
+    "lint": "vp run format:check && go vet ./... && go tool sqlc diff && go tool sqlc vet",
+    "format": "gofmt -w .",
+    "format:check": "files=$(gofmt -l .) && test -z \"$files\"",
+    "generate": "go tool sqlc generate",
+    "test": "go test -p 1 -race -count=1 -v -coverprofile=coverage.out ./...",
+    "dev": "infisical run --env=dev --path=/API -- go run ./cmd/api",
+    "db:migrate": "infisical run --env=dev --path=/API -- go run ./cmd/api migrate"
+  }
+}

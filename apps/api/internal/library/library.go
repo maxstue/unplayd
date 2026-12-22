@@ -1,0 +1,542 @@
+// Package library manages each user's game library: which games they track,
+// on which platform, with status, favorite, rating and note.
+package library
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/maxstue/unplayd/apps/api/internal/db"
+	"github.com/maxstue/unplayd/apps/api/internal/library/librarydb"
+)
+
+var (
+	// ErrInvalid marks a request that breaks a library rule. The wrapped
+	// message is safe to show to the caller.
+	ErrInvalid = errors.New("invalid library request")
+	// ErrNotFound means the user does not track the game.
+	ErrNotFound = errors.New("library entry not found")
+	// ErrConflict means the user tracks the game with other values.
+	ErrConflict = errors.New("library entry conflict")
+)
+
+// Statuses are the play states, in display order.
+var Statuses = []string{"backlog", "playing", "paused", "completed", "dropped"}
+
+var ownerships = []string{"owned", "wishlist", "subscription"}
+
+const (
+	// MaxLimit bounds a list page.
+	MaxLimit = 50
+	// MaxNoteLength is the note limit in characters, as PostgreSQL counts them.
+	MaxNoteLength = 10000
+	// maxCursorLength rejects oversized cursors before decoding them.
+	maxCursorLength = 512
+	// msgUnknownGame rejects entries for games that are missing or no longer active.
+	msgUnknownGame = "game is unknown or inactive"
+)
+
+var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+
+// Entry is one game in a user's library.
+type Entry struct {
+	ID        string
+	Game      Game
+	Platform  *Platform
+	Ownership string
+	Status    string
+	Favorite  bool
+	Rating    *int
+	Note      *string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+// Game is the current catalog state of an entry's game.
+type Game struct {
+	ID       string
+	Title    string
+	Kind     string
+	CoverURL *string
+	IsActive bool
+}
+
+// Platform is a platform the user plays a game on.
+type Platform struct {
+	ID   string
+	Name string
+}
+
+// Change is an optional update of one value: unset keeps the value, a nil
+// Value removes it.
+type Change[T any] struct {
+	Set   bool
+	Value *T
+}
+
+// To returns a change that sets value.
+func To[T any](value T) Change[T] { return Change[T]{Set: true, Value: &value} }
+
+// Patch changes an entry's personal values.
+type Patch struct {
+	Status   Change[string]
+	Favorite Change[bool]
+	Rating   Change[int]
+	Note     Change[string]
+}
+
+// AddRequest adds a game to the library.
+type AddRequest struct {
+	GameID     string
+	Ownership  string
+	PlatformID *string
+}
+
+// Filter selects and pages library entries. Empty strings mean no filter.
+type Filter struct {
+	Status        string
+	Ownership     string
+	PlatformID    string
+	FavoritesOnly bool
+	Limit         int
+	Cursor        string
+}
+
+// Page is one page of entries, newest first.
+type Page struct {
+	Entries    []Entry
+	NextCursor string
+}
+
+// Overview counts the user's entries per status.
+type Overview struct {
+	Total    int
+	Statuses map[string]int
+}
+
+// Store is the library on PostgreSQL. Every method acts only on the given
+// user's entries.
+type Store struct {
+	pool *pgxpool.Pool
+	q    *librarydb.Queries
+}
+
+// NewStore returns the library store on pool.
+func NewStore(pool *pgxpool.Pool) *Store { return &Store{pool: pool, q: librarydb.New(pool)} }
+
+// Get returns the user's entry for gameID.
+func (s *Store) Get(ctx context.Context, userID, gameID string) (Entry, error) {
+	gameID, err := canonicalID("gameId", gameID)
+	if err != nil {
+		return Entry{}, err
+	}
+	return get(ctx, s.q, userID, gameID)
+}
+
+func get(ctx context.Context, q *librarydb.Queries, userID, gameID string) (Entry, error) {
+	row, err := q.GetEntry(ctx, librarydb.GetEntryParams{UserID: userID, GameID: gameID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Entry{}, ErrNotFound
+	}
+	if err != nil {
+		return Entry{}, err
+	}
+	return newEntry(row), nil
+}
+
+// Add tracks an active catalog game in the backlog. Repeating the same add
+// returns the existing entry with created false; an add with another
+// ownership or platform fails with ErrConflict.
+func (s *Store) Add(ctx context.Context, userID string, request AddRequest) (entry Entry, created bool, err error) {
+	if request.GameID, err = canonicalID("gameId", request.GameID); err != nil {
+		return Entry{}, false, err
+	}
+	if request.PlatformID != nil {
+		id, err := canonicalID("platformId", *request.PlatformID)
+		if err != nil {
+			return Entry{}, false, err
+		}
+		request.PlatformID = &id
+	}
+	if !slices.Contains(ownerships, request.Ownership) {
+		return Entry{}, false, invalid("ownership must be one of %s", strings.Join(ownerships, ", "))
+	}
+	if entry, err := get(ctx, s.q, userID, request.GameID); !errors.Is(err, ErrNotFound) {
+		if err != nil {
+			return Entry{}, false, err
+		}
+		return entry, false, matches(entry, request)
+	}
+	available, err := s.q.GameAvailability(ctx, librarydb.GameAvailabilityParams{GameID: request.GameID, PlatformID: request.PlatformID})
+	switch {
+	case errors.Is(err, pgx.ErrNoRows) || err == nil && !available.IsActive:
+		return Entry{}, false, invalid(msgUnknownGame)
+	case err != nil:
+		return Entry{}, false, err
+	case !available.PlatformAvailable:
+		return Entry{}, false, invalid("platform is not available for this game")
+	}
+	inserted, err := s.q.InsertEntry(ctx, librarydb.InsertEntryParams{
+		UserID: userID, GameID: request.GameID, PlatformID: request.PlatformID, Ownership: request.Ownership,
+	})
+	if err != nil {
+		return Entry{}, false, err
+	}
+	if entry, err = get(ctx, s.q, userID, request.GameID); err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return Entry{}, false, invalid(msgUnknownGame)
+		}
+		return Entry{}, false, err
+	}
+	if inserted == 0 {
+		// A concurrent request added the game first.
+		return entry, false, matches(entry, request)
+	}
+	return entry, true, nil
+}
+
+func matches(entry Entry, request AddRequest) error {
+	platform := ""
+	if entry.Platform != nil {
+		platform = entry.Platform.ID
+	}
+	if entry.Ownership != request.Ownership || platform != deref(request.PlatformID) {
+		return fmt.Errorf("%w: game is already tracked with another ownership or platform", ErrConflict)
+	}
+	return nil
+}
+
+// Update applies patch to the user's entry. A patch that sets a value on an
+// untracked game first adds the game to the wishlist; a patch that only
+// removes values fails with ErrNotFound there. updatedAt changes only when a
+// value does.
+func (s *Store) Update(ctx context.Context, userID, gameID string, patch Patch) (Entry, error) {
+	gameID, err := canonicalID("gameId", gameID)
+	if err != nil {
+		return Entry{}, err
+	}
+	if err := patch.validate(); err != nil {
+		return Entry{}, err
+	}
+	var entry Entry
+	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		key := librarydb.LockEntryParams{UserID: userID, GameID: gameID}
+		current, err := q.LockEntry(ctx, key)
+		if errors.Is(err, pgx.ErrNoRows) {
+			if !patch.setsValue() {
+				return ErrNotFound
+			}
+			if _, err := q.InsertEntry(ctx, librarydb.InsertEntryParams{UserID: userID, GameID: gameID, Ownership: "wishlist"}); err != nil {
+				return err
+			}
+			// Also finds an entry a concurrent request inserted meanwhile.
+			current, err = q.LockEntry(ctx, key)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return invalid(msgUnknownGame)
+			}
+		}
+		if err != nil {
+			return err
+		}
+		if next := patch.apply(current); !sameValues(next, current) {
+			if err := q.UpdateEntry(ctx, librarydb.UpdateEntryParams{
+				UserID: userID, GameID: gameID, Status: next.Status, Favorite: next.Favorite, Rating: next.Rating, Note: next.Note,
+			}); err != nil {
+				return err
+			}
+		}
+		entry, err = get(ctx, q, userID, gameID)
+		return err
+	})
+	return entry, err
+}
+
+func (p Patch) validate() error {
+	switch {
+	case !p.Status.Set && !p.Favorite.Set && !p.Rating.Set && !p.Note.Set:
+		return invalid("at least one of status, favorite, rating or note is required")
+	case p.Status.Set && (p.Status.Value == nil || !slices.Contains(Statuses, *p.Status.Value)):
+		return invalid("status must be one of %s", strings.Join(Statuses, ", "))
+	case p.Favorite.Set && p.Favorite.Value == nil:
+		return invalid("favorite must be true or false")
+	case p.Rating.Value != nil && (*p.Rating.Value < 1 || *p.Rating.Value > 10):
+		return invalid("rating must be an integer from 1 to 10")
+	case p.Note.Value != nil && !validNote(*p.Note.Value):
+		return invalid("note must contain 1 to %d characters", MaxNoteLength)
+	}
+	return nil
+}
+
+// validNote counts characters like PostgreSQL's length(). NUL cannot be
+// stored in a text column.
+func validNote(note string) bool {
+	length := utf8.RuneCountInString(note)
+	return length >= 1 && length <= MaxNoteLength && utf8.ValidString(note) && !strings.ContainsRune(note, 0)
+}
+
+// setsValue reports whether the patch stores something, as opposed to only
+// removing values.
+func (p Patch) setsValue() bool {
+	return p.Status.Set || p.Favorite.Value != nil && *p.Favorite.Value || p.Rating.Value != nil || p.Note.Value != nil
+}
+
+func (p Patch) apply(current librarydb.LockEntryRow) librarydb.LockEntryRow {
+	next := current
+	if p.Status.Set {
+		next.Status = *p.Status.Value
+	}
+	if p.Favorite.Set {
+		next.Favorite = *p.Favorite.Value
+	}
+	if p.Rating.Set {
+		next.Rating = nil
+		if p.Rating.Value != nil {
+			rating := int16(*p.Rating.Value)
+			next.Rating = &rating
+		}
+	}
+	if p.Note.Set {
+		next.Note = p.Note.Value
+	}
+	return next
+}
+
+func sameValues(a, b librarydb.LockEntryRow) bool {
+	return a.Status == b.Status && a.Favorite == b.Favorite && equal(a.Rating, b.Rating) && equal(a.Note, b.Note)
+}
+
+// Delete removes the user's entry for gameID. Removing an untracked game succeeds.
+func (s *Store) Delete(ctx context.Context, userID, gameID string) error {
+	gameID, err := canonicalID("gameId", gameID)
+	if err != nil {
+		return err
+	}
+	return s.q.DeleteEntry(ctx, librarydb.DeleteEntryParams{UserID: userID, GameID: gameID})
+}
+
+// List returns one page of the user's entries matching filter. A cursor only
+// continues the filter it was issued for.
+func (s *Store) List(ctx context.Context, userID string, filter Filter) (Page, error) {
+	params, err := filter.params(userID)
+	if err != nil {
+		return Page{}, err
+	}
+	rows, err := s.q.ListEntries(ctx, params)
+	if err != nil {
+		return Page{}, err
+	}
+	page := Page{Entries: make([]Entry, 0, min(len(rows), filter.Limit))}
+	for _, row := range rows[:min(len(rows), filter.Limit)] {
+		page.Entries = append(page.Entries, newEntry(librarydb.GetEntryRow(row)))
+	}
+	if len(rows) > filter.Limit {
+		last := page.Entries[len(page.Entries)-1]
+		page.NextCursor = filter.position(last).encode()
+	}
+	return page, nil
+}
+
+// cursor is the position after the last entry of a page, bound to the
+// filter that produced it.
+type cursor struct {
+	CreatedAt     time.Time `json:"createdAt"`
+	ID            string    `json:"id"`
+	Status        string    `json:"status,omitempty"`
+	Ownership     string    `json:"ownership,omitempty"`
+	PlatformID    string    `json:"platformId,omitempty"`
+	FavoritesOnly bool      `json:"favorite,omitempty"`
+}
+
+func (f Filter) position(last Entry) cursor {
+	return cursor{CreatedAt: last.CreatedAt, ID: last.ID, Status: f.Status, Ownership: f.Ownership, PlatformID: f.PlatformID, FavoritesOnly: f.FavoritesOnly}
+}
+
+func (c cursor) encode() string {
+	data, _ := json.Marshal(c)
+	return base64.RawURLEncoding.EncodeToString(data)
+}
+
+func (f *Filter) params(userID string) (librarydb.ListEntriesParams, error) {
+	switch {
+	case f.Status != "" && !slices.Contains(Statuses, f.Status):
+		return librarydb.ListEntriesParams{}, invalid("status must be one of %s", strings.Join(Statuses, ", "))
+	case f.Ownership != "" && !slices.Contains(ownerships, f.Ownership):
+		return librarydb.ListEntriesParams{}, invalid("ownership must be one of %s", strings.Join(ownerships, ", "))
+	case f.Limit < 1 || f.Limit > MaxLimit:
+		return librarydb.ListEntriesParams{}, invalid("limit must be from 1 to %d", MaxLimit)
+	}
+	if f.PlatformID != "" {
+		id, err := canonicalID("platformId", f.PlatformID)
+		if err != nil {
+			return librarydb.ListEntriesParams{}, err
+		}
+		f.PlatformID = id
+	}
+	params := librarydb.ListEntriesParams{
+		UserID: userID, Status: optional(f.Status), Ownership: optional(f.Ownership), PlatformID: optional(f.PlatformID),
+		FavoritesOnly: f.FavoritesOnly, RowLimit: int32(f.Limit + 1),
+	}
+	if f.Cursor != "" {
+		after, err := f.decode()
+		if err != nil {
+			return librarydb.ListEntriesParams{}, invalid("cursor is invalid or belongs to other filters")
+		}
+		params.AfterCreatedAt, params.AfterID = &after.CreatedAt, &after.ID
+	}
+	return params, nil
+}
+
+func (f Filter) decode() (cursor, error) {
+	if len(f.Cursor) > maxCursorLength {
+		return cursor{}, errors.New("cursor too long")
+	}
+	data, err := base64.RawURLEncoding.DecodeString(f.Cursor)
+	if err != nil {
+		return cursor{}, err
+	}
+	var c cursor
+	decoder := json.NewDecoder(strings.NewReader(string(data)))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&c); err != nil {
+		return cursor{}, err
+	}
+	if c.CreatedAt.IsZero() || !uuidPattern.MatchString(c.ID) || c.Status != f.Status || c.Ownership != f.Ownership ||
+		c.PlatformID != f.PlatformID || c.FavoritesOnly != f.FavoritesOnly {
+		return cursor{}, errors.New("cursor does not match the filter")
+	}
+	return c, nil
+}
+
+// ForGames returns the user's entries for the given canonical game IDs,
+// keyed by game ID. Untracked games are left out.
+func (s *Store) ForGames(ctx context.Context, userID string, gameIDs []string) (map[string]Entry, error) {
+	entries := make(map[string]Entry)
+	if len(gameIDs) == 0 {
+		return entries, nil
+	}
+	rows, err := s.q.EntriesForGames(ctx, librarydb.EntriesForGamesParams{UserID: userID, GameIds: gameIDs})
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		entries[row.GameID] = newEntry(librarydb.GetEntryRow(row))
+	}
+	return entries, nil
+}
+
+// Overview counts the user's entries, with every status present.
+func (s *Store) Overview(ctx context.Context, userID string) (Overview, error) {
+	rows, err := s.q.StatusCounts(ctx, userID)
+	if err != nil {
+		return Overview{}, err
+	}
+	overview := Overview{Statuses: make(map[string]int, len(Statuses))}
+	for _, status := range Statuses {
+		overview.Statuses[status] = 0
+	}
+	for _, row := range rows {
+		overview.Statuses[row.Status] = int(row.Games)
+		overview.Total += int(row.Games)
+	}
+	return overview, nil
+}
+
+// Platforms returns the platforms of the user's entries, by name.
+func (s *Store) Platforms(ctx context.Context, userID string) ([]Platform, error) {
+	rows, err := s.q.Platforms(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	platforms := make([]Platform, len(rows))
+	for index, row := range rows {
+		platforms[index] = Platform(row)
+	}
+	return platforms, nil
+}
+
+// NextGame draws a random backlog entry, optionally on one platform. The
+// excluded game, usually the previous draw, is drawn only when it is the
+// sole candidate. Without candidates it returns nil.
+func (s *Store) NextGame(ctx context.Context, userID, platformID, excludeGameID string) (*Entry, error) {
+	params := librarydb.NextGameParams{UserID: userID}
+	for _, field := range []struct {
+		name, value string
+		target      **string
+	}{{"platformId", platformID, &params.PlatformID}, {"excludeGameId", excludeGameID, &params.ExcludeGameID}} {
+		if field.value == "" {
+			continue
+		}
+		id, err := canonicalID(field.name, field.value)
+		if err != nil {
+			return nil, err
+		}
+		*field.target = &id
+	}
+	row, err := s.q.NextGame(ctx, params)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	entry := newEntry(librarydb.GetEntryRow(row))
+	return &entry, nil
+}
+
+func newEntry(row librarydb.GetEntryRow) Entry {
+	entry := Entry{
+		ID:        row.ID,
+		Game:      Game{ID: row.GameID, Title: row.GameTitle, Kind: row.GameKind, CoverURL: row.GameCoverUrl, IsActive: row.GameIsActive},
+		Ownership: row.Ownership, Status: row.Status, Favorite: row.Favorite, Note: row.Note,
+		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
+	}
+	if row.PlatformID != nil {
+		entry.Platform = &Platform{ID: *row.PlatformID, Name: deref(row.PlatformName)}
+	}
+	if row.Rating != nil {
+		rating := int(*row.Rating)
+		entry.Rating = &rating
+	}
+	return entry
+}
+
+// canonicalID validates a UUID and returns it in PostgreSQL's lowercase form.
+func canonicalID(name, id string) (string, error) {
+	if !uuidPattern.MatchString(id) {
+		return "", invalid("%s must be a UUID", name)
+	}
+	return strings.ToLower(id), nil
+}
+
+func invalid(format string, args ...any) error {
+	return fmt.Errorf("%w: %s", ErrInvalid, fmt.Sprintf(format, args...))
+}
+
+func optional(value string) *string {
+	if value == "" {
+		return nil
+	}
+	return &value
+}
+
+func deref(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return *value
+}
+
+func equal[T comparable](a, b *T) bool {
+	return a == nil && b == nil || a != nil && b != nil && *a == *b
+}

@@ -10,7 +10,6 @@ import { before, after, test } from "node:test";
 const build = resolve(".output");
 const privateValues = {
   NUXT_CLERK_SECRET_KEY: ["sk", "test", randomBytes(24).toString("hex")].join("_"),
-  NUXT_CATALOG_SERVICE_TOKEN: randomBytes(32).toString("hex"),
 };
 let server;
 let baseUrl;
@@ -119,7 +118,7 @@ test("built app keeps public HTML, redirects and API errors free of private runt
     }
     assert.equal(response.headers.get("cache-control"), "no-store");
     assert.doesNotMatch(text, /"secretKey"\s*:/);
-    assert.doesNotMatch(text, /"catalogServiceToken"\s*:/);
+    assert.doesNotMatch(text, /"apiUrl"\s*:/);
   }
 });
 

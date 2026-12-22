@@ -104,7 +104,7 @@ func NewHandler(deps Dependencies) http.Handler {
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, http.StatusNotFound, "not_found", "Not found")
 	})
-	traced := withTimeout(withRequestID(withLogging(logger, withNoStore(withAuth(deps.Authenticate, logger, mux)))))
+	traced := withTimeout(withRequestID(withLogging(logger, withRecovery(logger, withNoStore(withAuth(deps.Authenticate, logger, mux))))))
 	return otelhttp.NewHandler(traced, "http.server", otelhttp.WithFilter(func(r *http.Request) bool { return !isHealth(r) }))
 }
 

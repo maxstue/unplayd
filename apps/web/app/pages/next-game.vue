@@ -12,8 +12,8 @@ useHead({ title: "Nächstes Spiel · Unplayd" });
 const route = useRoute();
 const router = useRouter();
 const platformId = computed(() => libraryFilters(route.query).platformId);
-const setStatus = (id: string, status: "playing" | "completed") =>
-  $fetch(`/api/library/${id}`, { method: "PATCH", body: { status } });
+const { track } = useAnalytics();
+const saveStatus = useSaveStatus();
 const {
   entry,
   drawing,
@@ -28,9 +28,13 @@ const {
   start,
   complete,
 } = useNextGame(platformId, {
-  draw: (query, signal) => $fetch<NextGameView>("/api/library/next-game", { query, signal }),
-  start: (id) => setStatus(id, "playing"),
-  complete: (id) => setStatus(id, "completed"),
+  draw: async (query, signal) => {
+    const drawn = await $fetch<NextGameView>("/api/library/next-game", { query, signal });
+    track("next_game_used", { found: !!drawn.entry });
+    return drawn;
+  },
+  start: (id) => saveStatus(id, "playing"),
+  complete: (id) => saveStatus(id, "completed"),
 });
 const {
   data: platforms,

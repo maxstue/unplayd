@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/maxstue/unplayd/apps/api/internal/catalog"
 	"github.com/maxstue/unplayd/apps/api/internal/requestid"
 )
 
@@ -94,5 +95,25 @@ func TestRequestLogsCarryRequestIDWithoutCredentials(t *testing.T) {
 	}
 	if strings.Contains(logs.String(), testToken) || strings.Contains(logs.String(), "zelda") {
 		t.Fatal("logs contain credentials or query strings")
+	}
+}
+
+type panickingCatalog struct{ fakeCatalog }
+
+func (panickingCatalog) Detail(context.Context, string) (catalog.Detail, error) {
+	panic("nil map write")
+}
+
+func TestPanicsAreLoggedAndAnsweredWithoutDetails(t *testing.T) {
+	var logs bytes.Buffer
+	deps := testDependencies(&panickingCatalog{})
+	deps.Logger = slog.New(slog.NewJSONHandler(&logs, nil))
+	response := serve(NewHandler(deps), http.MethodGet, "/games/"+testUser.ID, "")
+	assertError(t, response, http.StatusInternalServerError, "internal_error")
+	if strings.Contains(response.Body.String(), "nil map write") {
+		t.Fatal("response leaks the panic")
+	}
+	if !strings.Contains(logs.String(), `"level":"ERROR","msg":"request panicked","error":"nil map write"`) {
+		t.Fatalf("logs = %s", logs.String())
 	}
 }

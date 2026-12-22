@@ -27,3 +27,16 @@ Bei der Auslieferung zuerst `vp run db:migrate` ausführen.
 Der Nuxt-Proxy leitet `/api/*` an die API weiter (`NUXT_API_URL`). Token und API-Aufruf teilen sich standardmäßig fünf Sekunden (`NUXT_API_TIMEOUT_MS`). JSON-Bodies sind auf 64 KiB begrenzt, weil Notizen mit 10.000 Zeichen (gezählt als Unicode-Codepoints) in UTF-8 bis zu 40 KB belegen.
 
 Der Katalog verwendet standardmäßig drei Sekunden Verbindungsaufbau, zwei Sekunden Statement- und eine Sekunde Lock-Timeout. Explizite PostgreSQL-URL-Parameter können diese Werte überschreiben. Migrationen verwenden ein getrenntes Budget für DDL (kein Statement-Timeout, zehn Sekunden Lock-Timeout). Ungültige Providerantworten bleiben wiederholbare Fehler. Such-Cursor speichern den Sortiertitel; bei außergewöhnlich langen Titeln bleibt der Cursor auf 512 Zeichen begrenzt und wird bei Änderungen des Grenztreffers mit 400 ungültig. Dann die Suche ab der ersten Seite neu starten.
+
+## Telemetrie
+
+Ohne die folgenden Variablen verlässt nichts die Anwendung. Lokal gehen Traces, Logs und Metriken mit `vp run local:up` an das Aspire Dashboard (<http://localhost:18888>).
+
+| Variable                      | App      | Wirkung                                                                                        |
+| ----------------------------- | -------- | ---------------------------------------------------------------------------------------------- |
+| `POSTHOG_API_KEY`             | API      | Fehler-Logs und Panics gehen an PostHog Error Tracking. `POSTHOG_HOST` ersetzt die EU-Region.  |
+| `NUXT_PUBLIC_POSTHOG_KEY`     | Web      | Seitenaufrufe, Produktereignisse und Fehler aus Browser und Nuxt-Server gehen an PostHog (EU). |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | API, Web | Schaltet den OTLP-Export ein. Für PostHog: `https://eu.i.posthog.com/i`.                       |
+| `OTEL_EXPORTER_OTLP_HEADERS`  | API, Web | Für PostHog: `Authorization=Bearer%20<Projekt-Token>`.                                         |
+
+Der Browser sendet Ereignisse nur an die eigene Domain (`/ingest/e/`); der Nuxt-Server leitet sie ohne Cookies weiter. Es gibt keine Analytics-Cookies, keinen Browser-Speicher und keine Personenprofile. Suchbegriffe, Notizen und Seitentitel werden nicht übertragen. Im PostHog-Projekt muss „Cookieless server hash mode“ eingeschaltet sein, sonst verwirft PostHog die Browser-Ereignisse.

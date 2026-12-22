@@ -24,6 +24,10 @@ export default defineNuxtConfig({
     appOrigin: "http://localhost:8444",
     apiUrl: "http://localhost:8445",
     apiTimeoutMs: 5_000,
+    public: {
+      // PostHog project token (NUXT_PUBLIC_POSTHOG_KEY). Empty turns analytics and error tracking off.
+      posthogKey: "",
+    },
   },
   routeRules: {
     "/favicon.svg": { headers: { "Cache-Control": "public, max-age=86400" } },

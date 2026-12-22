@@ -9,6 +9,7 @@ const {
 } = useLazyFetch<LibraryOverview>("/api/library/overview");
 const requestFetch = useRequestFetch();
 const notify = useNotify();
+const saveStatus = useSaveStatus();
 // Start the sections after hydration, as in the library; SSR renders their loading state.
 const enabled = ref(false);
 onMounted(() => {
@@ -20,8 +21,7 @@ function section(status: "playing" | "backlog", limit: number) {
     {
       list: (query, signal) =>
         requestFetch<LibraryPageView>("/api/library", { query: { ...query, limit }, signal }),
-      status: (id, value) =>
-        $fetch(`/api/library/${id}`, { method: "PATCH", body: { status: value } }),
+      status: saveStatus,
       favorite: (id, favorite) =>
         $fetch(`/api/library/${id}`, { method: "PATCH", body: { favorite } }),
       remove: (id) => $fetch<null>(`/api/library/${id}`, { method: "DELETE" }),

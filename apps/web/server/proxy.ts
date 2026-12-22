@@ -1,5 +1,3 @@
-import { Readable } from "node:stream";
-import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 import {
   createError,
   getHeader,
@@ -10,7 +8,9 @@ import {
 } from "h3";
 import { retryAfterSeconds } from "#shared/http";
 import { requireSession } from "./auth/session";
+import { readLimited } from "./body";
 import { log, safeRequestId } from "./log";
+import { startRequestSpan, type RequestSpan } from "./tracing";
 
 export interface ApiConfig {
   appOrigin: string;
@@ -33,7 +33,6 @@ const maxBodyBytes = 64 * 1024;
 const maxQueryLength = 2048;
 // Statuses whose API error body is passed on; the API writes only safe public messages.
 const passedStatuses = new Set([400, 401, 404, 409, 503]);
-const traceparentPattern = /^00-(?!0{32})[\da-f]{32}-(?!0{16})[\da-f]{16}-[\da-f]{2}$/;
 
 /**
  * Creates an h3 error with the contract's error body (`{ error: { code, message, requestId } }`).
@@ -168,31 +167,6 @@ function route(event: H3Event, requestId: string) {
   return `/${path}${url.search}`;
 }
 
-/** Reads the request body, holding at most {@link maxBodyBytes} whatever length was declared. */
-async function limitedBody(event: H3Event, requestId: string) {
-  const webBody = event.web?.request?.body;
-  const stream = webBody
-    ? Readable.fromWeb(webBody as NodeReadableStream<Uint8Array>)
-    : event.node.req;
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  try {
-    // Keep the connection open after an early exit, so the 413 can still be sent.
-    for await (const chunk of stream.iterator({
-      destroyOnReturn: false,
-    }) as AsyncIterable<Uint8Array>) {
-      size += chunk.byteLength;
-      if (size > maxBodyBytes) {
-        throw publicError(413, requestId);
-      }
-      chunks.push(chunk);
-    }
-  } finally {
-    stream.resume();
-  }
-  return Buffer.concat(chunks).toString("utf8");
-}
-
 async function body(event: H3Event, requestId: string) {
   if (!["POST", "PATCH"].includes(event.method)) {
     return undefined;
@@ -204,7 +178,10 @@ async function body(event: H3Event, requestId: string) {
   if (Number(getHeader(event, "content-length") ?? 0) > maxBodyBytes) {
     throw publicError(413, requestId);
   }
-  const raw = await limitedBody(event, requestId);
+  const raw = (await readLimited(event, maxBodyBytes))?.toString("utf8");
+  if (raw === undefined) {
+    throw publicError(413, requestId);
+  }
   if (!raw) {
     throw publicError(400, requestId);
   }
@@ -226,7 +203,7 @@ async function errorBody(response: Response) {
  * Forwards an `/api/*` request to the Unplayd API on behalf of the signed-in user.
  *
  * Only routes in {@link routes} pass. The proxy requires a Clerk session (and the app origin for
- * mutations), sends its token, the request ID and a valid `traceparent`, limits JSON bodies to
+ * mutations), sends its token, the request ID and the trace context, limits JSON bodies to
  * 64 KiB and bounds the whole call by `apiTimeoutMs`. API errors in the contract's shape pass
  * through; everything else becomes a 503 without upstream details. Each call is logged once as
  * `upstream call`, never with bodies, tokens or query strings.
@@ -244,13 +221,14 @@ export async function proxyApi(event: H3Event, input: ApiConfig, fetcher = globa
   const client = clientSignal(event);
   const signal = AbortSignal.any([client.signal, AbortSignal.timeout(config.apiTimeoutMs)]);
   const call: UpstreamCall = { requestId, signal, clientSignal: client.signal, startedAt: 0 };
+  const span = startRequestSpan(event, requestId);
   try {
     const payload = await abortable(body(event, requestId), signal);
     const token = await sessionToken(auth, call);
     call.startedAt = performance.now();
     const response = await send(fetcher, config.apiUrl + path, call, {
       method: event.method,
-      headers: upstreamHeaders(event, token, requestId, payload),
+      headers: upstreamHeaders(span, token, requestId, payload),
       body: payload,
       redirect: "error",
       signal,
@@ -268,11 +246,14 @@ export async function proxyApi(event: H3Event, input: ApiConfig, fetcher = globa
     setResponseStatus(event, response.status);
     return data;
   } catch (error) {
-    if (signal.aborted && !(error instanceof Error && "statusCode" in error)) {
-      throw publicError(503, requestId);
-    }
-    throw error;
+    const failure =
+      signal.aborted && !(error instanceof Error && "statusCode" in error)
+        ? publicError(503, requestId)
+        : error;
+    span.fail(failure);
+    throw failure;
   } finally {
+    span.end();
     client.dispose();
   }
 }
@@ -299,20 +280,18 @@ async function sessionToken(auth: ReturnType<typeof requireSession>, call: Upstr
   return token;
 }
 
-/** Builds the upstream headers; an incoming `traceparent` passes only when it is valid. */
 function upstreamHeaders(
-  event: H3Event,
+  span: RequestSpan,
   token: string,
   requestId: string,
   payload: string | undefined,
 ) {
-  const traceparent = getHeader(event, "traceparent");
   return {
     Accept: "application/json",
     Authorization: `Bearer ${token}`,
     "X-Request-ID": requestId,
     ...(payload ? { "Content-Type": "application/json" } : {}),
-    ...(traceparent && traceparentPattern.test(traceparent) ? { traceparent } : {}),
+    ...span.headers,
   } satisfies Record<string, string>;
 }
 

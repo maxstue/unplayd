@@ -40,6 +40,18 @@ const sleepApplication = true;
 // (github.com/maxstue/postgres-s3-backups-cleanup, as in kijk). Keep both images on the same release.
 const backupRelease = "2026.11.0";
 
+// Traces and API logs go to PostHog's EU region over OTLP. Export stays off until
+// OTEL_EXPORTER_OTLP_ENDPOINT is set in Railway to https://eu.i.posthog.com/i. The headers are
+// Authorization=Bearer%20<project token>. Metrics are off: PostHog does not need them, and their
+// periodic export would keep a sleeping service awake.
+const otel = (name: string) => ({
+  OTEL_SERVICE_NAME: name,
+  OTEL_EXPORTER_OTLP_ENDPOINT: preserve(),
+  OTEL_EXPORTER_OTLP_HEADERS: preserve(),
+  OTEL_EXPORTER_OTLP_PROTOCOL: "http/protobuf",
+  OTEL_METRICS_EXPORTER: "none",
+});
+
 export default defineRailway(() => {
   const db = postgres("postgres");
   const privateHost = "${{postgres.RAILWAY_PRIVATE_DOMAIN}}:5432/${{postgres.PGDATABASE}}";
@@ -63,6 +75,9 @@ export default defineRailway(() => {
       CLERK_AUTHORIZED_PARTY: "https://${{web.RAILWAY_PUBLIC_DOMAIN}}",
       IGDB_CLIENT_ID: preserve(),
       IGDB_CLIENT_SECRET: preserve(),
+      // PostHog project token for error tracking; off while it is missing.
+      POSTHOG_API_KEY: preserve(),
+      ...otel("api"),
     },
   });
 
@@ -93,6 +108,9 @@ export default defineRailway(() => {
       NUXT_API_URL: `http://\${{api.RAILWAY_PRIVATE_DOMAIN}}:${ports.api}`,
       NUXT_PUBLIC_CLERK_PUBLISHABLE_KEY: preserve(),
       NUXT_CLERK_SECRET_KEY: preserve(),
+      // PostHog project token for analytics and error tracking; off while it is missing.
+      NUXT_PUBLIC_POSTHOG_KEY: preserve(),
+      ...otel("web"),
     },
   });
 

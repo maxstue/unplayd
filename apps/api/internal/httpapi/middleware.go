@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"regexp"
@@ -63,6 +64,30 @@ func withLogging(logger *slog.Logger, next http.Handler) http.Handler {
 			}
 			logger.Log(r.Context(), level, "request completed", "method", r.Method, "path", r.URL.Path,
 				"status", recorder.code(), "durationMs", time.Since(started).Milliseconds())
+		}()
+		next.ServeHTTP(recorder, r)
+	})
+}
+
+// withRecovery logs a panicking request as an error and answers 500. Once the
+// response has started, it aborts the connection instead.
+func withRecovery(logger *slog.Logger, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		recorder := &statusRecorder{ResponseWriter: w}
+		defer func() {
+			reason := recover()
+			if reason == nil {
+				return
+			}
+			if reason == http.ErrAbortHandler {
+				panic(reason)
+			}
+			// Logging here keeps the panicking frames in the reported stack trace.
+			logger.ErrorContext(r.Context(), "request panicked", "error", fmt.Sprint(reason))
+			if recorder.status != 0 {
+				panic(http.ErrAbortHandler)
+			}
+			writeError(w, r, http.StatusInternalServerError, "internal_error", "Internal error.")
 		}()
 		next.ServeHTTP(recorder, r)
 	})

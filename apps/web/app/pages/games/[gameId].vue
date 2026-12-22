@@ -44,6 +44,8 @@ const saveError = ref("");
 const personalSaving = ref(false);
 const reviewError = ref("");
 const notify = useNotify();
+const { track } = useAnalytics();
+const saveStatus = useSaveStatus();
 const toastKey = `library:${id}`;
 const quotedTitle = () => `„${detail.value?.game.title ?? "Spiel"}“`;
 const canWritePersonal = computed(() => !!entry.value || !!detail.value?.game.isActive);
@@ -73,6 +75,9 @@ async function writePersonal(change: Omit<LibraryPatch, "status">) {
       body: change,
     });
     knownEntries.value[id] = true;
+    if (!entry.value) {
+      track("game_added", { source: change.favorite === undefined ? "review" : "favorite" });
+    }
     // Keep a status shown optimistically by a status write that is still running.
     entry.value = entry.value ? { ...saved, status: entry.value.status } : saved;
     return true;
@@ -137,7 +142,7 @@ async function changeStatus(status: PlayStatus) {
   statusSaving.value = true;
   entry.value = { ...before, status };
   try {
-    await $fetch(`/api/library/${id}`, { method: "PATCH", body: { status } });
+    await saveStatus(id, status);
     notify.success(`${quotedTitle()}: ${statusLabels[status]} gespeichert.`, toastKey);
   } catch {
     // Restore only the status; personal data saved meanwhile stays.
@@ -206,6 +211,7 @@ async function addToLibrary() {
       body: { gameId: id, ownership: ownership.value, platformId: platformId.value || null },
     });
     knownEntries.value[id] = true;
+    track("game_added", { source: "form" });
     notify.success(`${quotedTitle()} wurde zur Bibliothek hinzugefügt.`, toastKey);
   } catch {
     saveError.value = "Das Spiel konnte nicht hinzugefügt werden. Bitte versuche es erneut.";

@@ -11,6 +11,7 @@ useHead({ title: "Meine Bibliothek · Unplayd" });
 const route = useRoute();
 const router = useRouter();
 const requestFetch = useRequestFetch();
+const saveStatus = useSaveStatus();
 const filters = computed(() => libraryFilters(route.query));
 // Start interactive list state after hydration; SSR and the first client render share the loading state.
 const enabled = ref(false);
@@ -22,7 +23,7 @@ const { page, loading, refreshing, failed, pending, refresh, mutate } = useLibra
   {
     list: (query, signal) =>
       requestFetch<LibraryPageView>("/api/library", { query: { ...query, limit: 24 }, signal }),
-    status: (id, status) => $fetch(`/api/library/${id}`, { method: "PATCH", body: { status } }),
+    status: saveStatus,
     favorite: (id, favorite) =>
       $fetch(`/api/library/${id}`, { method: "PATCH", body: { favorite } }),
     remove: (id) => $fetch<null>(`/api/library/${id}`, { method: "DELETE" }),

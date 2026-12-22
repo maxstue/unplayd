@@ -57,6 +57,8 @@ services:
       NUXT_APP_ORIGIN: ${NUXT_APP_ORIGIN:-http://localhost:8444}
       NUXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${NUXT_PUBLIC_CLERK_PUBLISHABLE_KEY:-}
       NUXT_CLERK_SECRET_KEY: ${NUXT_CLERK_SECRET_KEY:-}
-    depends_on: [api]
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel:18890
+      OTEL_SERVICE_NAME: web
+    depends_on: [api, otel]
 volumes:
   postgres-data:

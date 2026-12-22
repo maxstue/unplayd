@@ -1,0 +1,105 @@
+package telemetry
+
+import (
+	"bytes"
+	"compress/gzip"
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/maxstue/unplayd/apps/api/internal/requestid"
+)
+
+type report struct {
+	Event      string `json:"event"`
+	Properties struct {
+		RequestID  string `json:"requestId"`
+		Profile    *bool  `json:"$process_person_profile"`
+		Exceptions []struct {
+			Type, Value string
+			Stacktrace  struct {
+				Frames []struct {
+					Function string `json:"function"`
+				} `json:"frames"`
+			} `json:"stacktrace"`
+		} `json:"$exception_list"`
+	} `json:"properties"`
+}
+
+func TestErrorLogsAreReportedToPostHog(t *testing.T) {
+	var mu sync.Mutex
+	var bodies []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var reader io.Reader = r.Body
+		if r.Header.Get("Content-Encoding") == "gzip" {
+			reader, _ = gzip.NewReader(r.Body)
+		}
+		body, _ := io.ReadAll(reader)
+		mu.Lock()
+		defer mu.Unlock()
+		bodies = append(bodies, string(body))
+		_, _ = w.Write([]byte(`{"status":1}`))
+	}))
+	defer server.Close()
+
+	var stdout bytes.Buffer
+	env := map[string]string{"POSTHOG_API_KEY": "phc_test", "POSTHOG_HOST": server.URL}
+	logger, shutdown, err := Setup(t.Context(), &stdout, func(name string) string { return env[name] })
+	if err != nil {
+		t.Fatal(err)
+	}
+	logger.WarnContext(t.Context(), "only logged")
+	logger.ErrorContext(requestid.With(context.Background(), "request-1"), "request failed", "error", "database down", "query", "private text")
+	if err := shutdown(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	if logs := stdout.String(); !strings.Contains(logs, "only logged") || !strings.Contains(logs, "request failed") {
+		t.Fatalf("stdout = %s", logs)
+	}
+	if len(bodies) != 1 {
+		t.Fatalf("requests = %d, want 1", len(bodies))
+	}
+	if strings.Contains(bodies[0], "private text") {
+		t.Fatal("report contains an attribute other than the error")
+	}
+	var batch struct {
+		Batch []report `json:"batch"`
+	}
+	if err := json.Unmarshal([]byte(bodies[0]), &batch); err != nil {
+		t.Fatal(err)
+	}
+	if len(batch.Batch) != 1 || batch.Batch[0].Event != "$exception" {
+		t.Fatalf("batch = %s", bodies[0])
+	}
+	got := batch.Batch[0].Properties
+	if got.RequestID != "request-1" || got.Profile == nil || *got.Profile {
+		t.Fatalf("properties = %+v", got)
+	}
+	exception := got.Exceptions[0]
+	if exception.Type != "request failed" || exception.Value != "database down" {
+		t.Fatalf("exception = %+v", exception)
+	}
+	frames := exception.Stacktrace.Frames
+	if len(frames) == 0 || !strings.Contains(frames[len(frames)-1].Function, "TestErrorLogsAreReportedToPostHog") {
+		t.Fatalf("frames = %+v, want the logging call last", frames)
+	}
+}
+
+func TestSetupWithoutConfigurationOnlyLogs(t *testing.T) {
+	var stdout bytes.Buffer
+	logger, shutdown, err := Setup(t.Context(), &stdout, func(string) string { return "" })
+	if err != nil {
+		t.Fatal(err)
+	}
+	logger.Log(t.Context(), slog.LevelError, "request failed")
+	if err := shutdown(t.Context()); err != nil || !strings.Contains(stdout.String(), "request failed") {
+		t.Fatalf("shutdown = %v, stdout = %s", err, stdout.String())
+	}
+}

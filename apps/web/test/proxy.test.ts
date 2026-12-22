@@ -237,6 +237,25 @@ describe("guards", () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 
+  it("rejects a body over 64 KiB of unknown length before it ends", async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        // Never closed: only a limit enforced while reading can answer.
+        controller.enqueue(new Uint8Array(40_000));
+        controller.enqueue(new Uint8Array(40_000));
+      },
+    });
+    const init: RequestInit & { duplex: "half" } = {
+      method: "PATCH",
+      headers: { Origin: config.appOrigin, "Content-Type": "application/json" },
+      body,
+      duplex: "half",
+    };
+    const response = await app()(new Request(`${config.appOrigin}/api/library/${gameId}`, init));
+    expect(response.status).toBe(413);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
   it("rejects an overlong query", async () => {
     const response = await send(`/api/games?query=${"a".repeat(2100)}`);
     expect(response.status).toBe(400);

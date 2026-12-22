@@ -1,8 +1,9 @@
+import { Readable } from "node:stream";
+import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 import {
   createError,
   getHeader,
   getRequestURL,
-  readRawBody,
   setResponseHeader,
   setResponseStatus,
   type H3Event,
@@ -167,6 +168,31 @@ function route(event: H3Event, requestId: string) {
   return `/${path}${url.search}`;
 }
 
+/** Reads the request body, holding at most {@link maxBodyBytes} whatever length was declared. */
+async function limitedBody(event: H3Event, requestId: string) {
+  const webBody = event.web?.request?.body;
+  const stream = webBody
+    ? Readable.fromWeb(webBody as NodeReadableStream<Uint8Array>)
+    : event.node.req;
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    // Keep the connection open after an early exit, so the 413 can still be sent.
+    for await (const chunk of stream.iterator({
+      destroyOnReturn: false,
+    }) as AsyncIterable<Uint8Array>) {
+      size += chunk.byteLength;
+      if (size > maxBodyBytes) {
+        throw publicError(413, requestId);
+      }
+      chunks.push(chunk);
+    }
+  } finally {
+    stream.resume();
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
 async function body(event: H3Event, requestId: string) {
   if (!["POST", "PATCH"].includes(event.method)) {
     return undefined;
@@ -178,12 +204,9 @@ async function body(event: H3Event, requestId: string) {
   if (Number(getHeader(event, "content-length") ?? 0) > maxBodyBytes) {
     throw publicError(413, requestId);
   }
-  const raw = await readRawBody(event, "utf8");
+  const raw = await limitedBody(event, requestId);
   if (!raw) {
     throw publicError(400, requestId);
-  }
-  if (Buffer.byteLength(raw) > maxBodyBytes) {
-    throw publicError(413, requestId);
   }
   return raw;
 }

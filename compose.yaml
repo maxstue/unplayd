@@ -38,7 +38,7 @@ services:
   # Aspire Dashboard: traces, logs and metrics of the local stack on http://localhost:18888.
   otel:
     profiles: [apps]
-    image: mcr.microsoft.com/dotnet/aspire-dashboard:9.5
+    image: mcr.microsoft.com/aspire/dashboard:17.0
     environment:
       DASHBOARD__FRONTEND__AUTHMODE: Unsecured
     ports:

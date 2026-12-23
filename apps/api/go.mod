@@ -1,6 +1,6 @@
 module github.com/maxstue/unplayd/apps/api
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/MicahParks/keyfunc/v3 v3.9.2

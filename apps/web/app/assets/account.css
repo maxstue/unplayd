@@ -1,0 +1,85 @@
+.account-view {
+  width: min(100%, 44rem);
+  margin-inline: auto;
+}
+.account-view h1 {
+  margin-bottom: 1.5rem;
+}
+.account-view h2 {
+  font-size: 1rem;
+}
+.account-view .muted {
+  margin-top: 0.3rem;
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.account-view input:focus-visible {
+  outline-offset: 0;
+}
+.account-rows {
+  border-top: 1px solid var(--line);
+}
+.account-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-block: 1.5rem;
+  border-bottom: 1px solid var(--line);
+}
+.account-row-delete {
+  margin-top: 3rem;
+  border-bottom: 0;
+}
+.account-row > div {
+  flex: 1 1 12rem;
+}
+.account-row > button {
+  min-width: 7rem;
+}
+.account-row button.account-danger {
+  color: var(--danger);
+}
+.account-form {
+  flex-basis: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+.account-form > .auth-error,
+.account-form > .dialog-actions {
+  grid-column: 1 / -1;
+}
+.account-view .dialog-actions {
+  margin-top: 0;
+}
+.account-delete-form {
+  display: grid;
+  gap: 1.25rem;
+}
+.account-delete-form h2 {
+  font-size: 1.125rem;
+}
+.account-delete-form .muted {
+  margin-top: -0.75rem;
+  font-size: 0.875rem;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .account-form {
+    animation: account-reveal 180ms ease-out;
+  }
+}
+@keyframes account-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(-0.4rem);
+  }
+}
+@media (max-width: 600px) {
+  .account-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -36,6 +36,9 @@ func (u *Users) Resolve(ctx context.Context, clerkID string) (User, error) {
 	return User{ID: id, ClerkID: clerkID}, nil
 }
 
+// Delete removes the user with id and all their data. Unknown users are no error.
+func (u *Users) Delete(ctx context.Context, id string) error { return u.q.DeleteUser(ctx, id) }
+
 type contextKey struct{}
 
 // WithUser stores user in ctx.

@@ -21,7 +21,7 @@ func TestEveryRouteButHealthRequiresASessionToken(t *testing.T) {
 		}
 	}
 	for _, route := range [][2]string{
-		{http.MethodGet, "/me"}, {http.MethodGet, "/games?query=halo"}, {http.MethodGet, "/library"},
+		{http.MethodGet, "/me"}, {http.MethodDelete, "/me"}, {http.MethodGet, "/games?query=halo"}, {http.MethodGet, "/library"},
 		{http.MethodPost, "/library"}, {http.MethodPatch, "/library/00000000-0000-4000-8000-000000000000"},
 		{http.MethodGet, "/library/next-game"}, {http.MethodGet, "/unknown"},
 	} {
@@ -100,6 +100,27 @@ func TestLibraryRoutesThroughPostgreSQL(t *testing.T) {
 	}
 	assertError(t, f.get("/library/"+game), http.StatusNotFound, "not_found")
 	assertError(t, f.send(f.clerk.Token(t, authtest.Claims("org_1")), http.MethodGet, "/library", ""), http.StatusUnauthorized, "unauthorized")
+}
+
+func TestDeletingTheAccountRemovesOnlyTheCallersData(t *testing.T) {
+	f := newRouteFixture(t)
+	game := decode[gamePageDTO](t, f.get("/games?query=witcher+3")).Items[0].Game.ID
+	other := f.clerk.SessionToken(t, "user_second")
+	for _, token := range []string{f.token, other} {
+		response := f.send(token, http.MethodPatch, "/library/"+game, `{"note":"private","rating":9}`)
+		assertEqual(t, "patch status", response.Code, http.StatusOK)
+	}
+	// Deleting twice succeeds, so the web app can retry a half-finished deletion.
+	for range 2 {
+		assertEqual(t, "delete status", f.send(f.token, http.MethodDelete, "/me", "").Code, http.StatusNoContent)
+	}
+	var users, entries int
+	if err := f.db.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM users), (SELECT count(*) FROM library_entries)`).Scan(&users, &entries); err != nil {
+		t.Fatal(err)
+	}
+	assertEqual(t, "users", users, 1)
+	assertEqual(t, "entries", entries, 1)
+	assertEqual(t, "other user's entry", f.send(other, http.MethodGet, "/library/"+game, "").Code, http.StatusOK)
 }
 
 func TestLibraryReadsQueueRefreshChecks(t *testing.T) {

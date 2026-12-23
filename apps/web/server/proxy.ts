@@ -114,6 +114,7 @@ export async function abortable<T>(task: Promise<T>, signal: AbortSignal): Promi
   }
 }
 
+type Session = ReturnType<typeof requireSession>;
 type Outcome = "ok" | "timeout" | "transport" | "parsing" | "http";
 
 function report(requestId: string, startedAt: number, outcome: Outcome, status: number | null) {
@@ -215,9 +216,31 @@ async function errorBody(response: Response) {
  */
 export async function proxyApi(event: H3Event, input: ApiConfig, fetcher = globalThis.fetch) {
   const requestId: string = event.context.requestId;
-  const config = validateApiConfig(input);
-  const auth = requireSession(event, config.appOrigin);
+  const auth = requireSession(event, input.appOrigin);
   const path = route(event, requestId);
+  return callApi(event, input, auth, { method: event.method, path }, fetcher);
+}
+
+/**
+ * Calls one API route for the signed-in user, as described at {@link proxyApi}. Server routes use
+ * it directly for API routes the browser may not call.
+ *
+ * @param event - The incoming {@link H3Event}, whose JSON body is sent along for POST and PATCH.
+ * @param input - Runtime {@link ApiConfig}.
+ * @param auth - The session from {@link requireSession}.
+ * @param target - Upstream method and path.
+ * @param fetcher - Optional `fetch` override, used in tests.
+ * @returns The API's JSON body, or `null` for 204.
+ */
+export async function callApi(
+  event: H3Event,
+  input: ApiConfig,
+  auth: Session,
+  target: { method: string; path: string },
+  fetcher = globalThis.fetch,
+) {
+  const requestId: string = event.context.requestId;
+  const config = validateApiConfig(input);
   const client = clientSignal(event);
   const signal = AbortSignal.any([client.signal, AbortSignal.timeout(config.apiTimeoutMs)]);
   const call: UpstreamCall = { requestId, signal, clientSignal: client.signal, startedAt: 0 };
@@ -226,8 +249,8 @@ export async function proxyApi(event: H3Event, input: ApiConfig, fetcher = globa
     const payload = await abortable(body(event, requestId), signal);
     const token = await sessionToken(auth, call);
     call.startedAt = performance.now();
-    const response = await send(fetcher, config.apiUrl + path, call, {
-      method: event.method,
+    const response = await send(fetcher, config.apiUrl + target.path, call, {
+      method: target.method,
       headers: upstreamHeaders(span, token, requestId, payload),
       body: payload,
       redirect: "error",
@@ -267,7 +290,7 @@ interface UpstreamCall {
 }
 
 /** Returns the session's Clerk token: 401 without one, 503 when Clerk fails or times out. */
-async function sessionToken(auth: ReturnType<typeof requireSession>, call: UpstreamCall) {
+async function sessionToken(auth: Session, call: UpstreamCall) {
   let token: string | null;
   try {
     token = await abortable<string | null>(auth.getToken(), call.signal);

@@ -194,6 +194,7 @@ test("library load and removal failures allow recovery without losing the entry"
 test("logout clears cached ownership before another user signs in", async ({ page }) => {
   await page.goto(`/games/${knight}`);
   await expect(page.getByText("In deiner Bibliothek", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Konto", exact: true }).click();
   await page.getByRole("button", { name: "Abmelden" }).click();
   await expect(page).toHaveURL("http://127.0.0.1:9346/");
   await page.getByRole("link", { name: "Anmelden", exact: true }).first().click();
@@ -204,6 +205,50 @@ test("logout clears cached ownership before another user signs in", async ({ pag
   await page.getByRole("link", { name: "Bibliothek", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Celeste", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Hollow Knight", exact: true })).not.toBeVisible();
+});
+
+test("the password changes only with the correct current password", async ({ page }) => {
+  await page.goto("/account");
+  await expect(page.getByText("alice@example.com")).toBeVisible();
+  await page.getByRole("button", { name: "Passwort ändern" }).click();
+  await expect(page.getByLabel("Aktuelles Passwort")).toBeFocused();
+  const save = async (current: string) => {
+    await page.getByLabel("Aktuelles Passwort").fill(current);
+    await page.getByLabel("Neues Passwort").fill("another-long-password");
+    await page.getByRole("button", { name: "Speichern", exact: true }).click();
+  };
+  await save("wrong-password");
+  await expect(page.getByRole("alert")).toHaveText("Das aktuelle Passwort stimmt nicht.");
+  await save("test-password-only");
+  await expect(toast(page, "Passwort geändert. Andere Geräte wurden abgemeldet.")).toBeVisible();
+  await expect(page.getByLabel("Neues Passwort")).toBeHidden();
+  await expect(page.getByRole("button", { name: "Passwort ändern" })).toBeFocused();
+});
+
+test("deleting the account needs the password, removes the data and signs out", async ({
+  page,
+  request,
+}) => {
+  await page.goto("/account");
+  const library = async () =>
+    (await (await request.get(`${fixture}/state`)).json()).libraries.alice as unknown[];
+  await page.getByRole("button", { name: "Konto löschen" }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await page.getByRole("button", { name: "Konto löschen" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Dein Spiel mit allen Bewertungen");
+  const password = page.getByLabel("Zur Bestätigung dein Passwort");
+  await password.fill("wrong-password");
+  await page.getByRole("button", { name: "Endgültig löschen" }).click();
+  await expect(page.getByRole("alert")).toHaveText("Das aktuelle Passwort stimmt nicht.");
+  expect(await library()).toHaveLength(1);
+
+  await password.fill("test-password-only");
+  await page.getByRole("button", { name: "Endgültig löschen" }).click();
+  await expect(page).toHaveURL("http://127.0.0.1:9346/");
+  await expect(toast(page, "Dein Konto und deine Daten wurden gelöscht.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Anmelden", exact: true }).first()).toBeVisible();
+  expect(await library()).toHaveLength(0);
 });
 
 test("favorites from search and the library stay separate from library state", async ({

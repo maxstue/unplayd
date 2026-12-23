@@ -43,3 +43,45 @@ export function useSignIn(): ReturnType<typeof Clerk.useSignIn> {
 export function useSignUp(): ReturnType<typeof Clerk.useSignUp> {
   return { isLoaded: ref(true), signUp: ref({}) } as ReturnType<typeof Clerk.useSignUp>;
 }
+
+/** The only password the fixture accepts as the current one. */
+const currentPassword = "test-password-only";
+
+export function useUser() {
+  const id = useCookie<string | null>("fixture-user");
+  return {
+    user: computed(() =>
+      id.value
+        ? {
+            primaryEmailAddress: { emailAddress: `${id.value}@example.com` },
+            updatePassword: async () => {},
+          }
+        : null,
+    ),
+  } as unknown as ReturnType<typeof Clerk.useUser>;
+}
+
+export function useSession() {
+  // Stands in for the confirmation Clerk stores in the session token.
+  const confirmed = useCookie<string | null>("fixture-confirmed");
+  return {
+    session: ref({
+      startVerification: async () => {},
+      attemptFirstFactorVerification: async ({ password }: { password: string }) => {
+        if (password !== currentPassword) {
+          throw { errors: [{ code: "form_password_incorrect" }] };
+        }
+        confirmed.value = "yes";
+      },
+      getToken: async () => {},
+    }),
+  } as unknown as ReturnType<typeof Clerk.useSession>;
+}
+
+export function useClerk() {
+  const user = useCookie<string | null>("fixture-user");
+  const end = async () => {
+    user.value = null;
+  };
+  return ref({ signOut: end, setActive: end }) as unknown as ReturnType<typeof Clerk.useClerk>;
+}

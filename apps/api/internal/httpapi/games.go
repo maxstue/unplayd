@@ -15,9 +15,10 @@ const (
 )
 
 type api struct {
-	games   Catalog
-	library Library
-	logger  *slog.Logger
+	games      Catalog
+	library    Library
+	deleteUser DeleteUser
+	logger     *slog.Logger
 }
 
 type platformDTO struct {

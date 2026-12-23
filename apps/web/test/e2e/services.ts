@@ -269,6 +269,10 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
   if (!libraries[user]) {
     return fail(response, 401);
   }
+  if (path === "/me" && request.method === "DELETE") {
+    libraries[user] = [];
+    return json(response, null, 204);
+  }
   if (path === "/me") {
     return json(response, { id: user, clerkId: `user_${user}` });
   }

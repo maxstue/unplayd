@@ -9,6 +9,16 @@ import (
 	"context"
 )
 
+const deleteUser = `-- name: DeleteUser :exec
+DELETE FROM users WHERE id = $1
+`
+
+// Library entries, including notes and ratings, go with the user (ON DELETE CASCADE).
+func (q *Queries) DeleteUser(ctx context.Context, id string) error {
+	_, err := q.db.Exec(ctx, deleteUser, id)
+	return err
+}
+
 const insertUser = `-- name: InsertUser :one
 INSERT INTO users (clerk_id) VALUES ($1)
 ON CONFLICT (clerk_id) DO UPDATE SET clerk_id = excluded.clerk_id

@@ -382,10 +382,15 @@ test("a game the catalog no longer lists can still be drawn without motion when 
   await page.emulateMedia({ reducedMotion: "reduce" });
   await request.post(`${fixture}/config`, { data: { inactive: true } });
   await page.goto("/next-game");
-  await page.getByRole("button", { name: "Spiel ziehen" }).click();
+  const dice = page.getByRole("button", { name: "Spiel ziehen" });
+  const restingStyle = await dice.getAttribute("style");
+  await dice.click();
   const card = page.getByRole("article", { name: "Hollow Knight" });
   await expect(card).toBeVisible();
   await expect(card).toHaveCSS("animation-name", "none");
+  expect(await page.getByRole("button", { name: "Neu ziehen" }).getAttribute("style")).toBe(
+    restingStyle,
+  );
   await expect(page.getByText("Im Katalog nicht mehr verfügbar.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Jetzt spielen" })).toBeEnabled();
 });
@@ -394,9 +399,11 @@ test("a failed draw keeps keyboard focus and does not announce the previous game
   page,
 }) => {
   await page.goto("/next-game");
-  await page.getByRole("button", { name: "Spiel ziehen" }).click();
+  await page.getByRole("button", { name: "Spiel ziehen" }).focus();
+  await page.keyboard.press("Enter");
   const status = page.getByRole("status");
   await expect(status).toHaveText("„Hollow Knight“ gezogen.");
+  await expect(page.getByRole("button", { name: "Neu ziehen" })).toBeFocused();
   const nextGameApi = (url: URL) => url.pathname === "/api/library/next-game";
   await page.route(nextGameApi, (route) => route.fulfill({ status: 503 }));
   await page.getByRole("button", { name: "Neu ziehen" }).click();

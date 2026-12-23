@@ -14,6 +14,9 @@ const router = useRouter();
 const platformId = computed(() => libraryFilters(route.query).platformId);
 const { track } = useAnalytics();
 const saveStatus = useSaveStatus();
+const { rolling, rotation, rollUntilSettled } = useDiceRoll(
+  () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+);
 const {
   entry,
   drawing,
@@ -29,7 +32,9 @@ const {
   complete,
 } = useNextGame(platformId, {
   draw: async (query, signal) => {
-    const drawn = await $fetch<NextGameView>("/api/library/next-game", { query, signal });
+    const drawn = await rollUntilSettled(
+      $fetch<NextGameView>("/api/library/next-game", { query, signal }),
+    );
     track("next_game_used", { found: !!drawn.entry });
     return drawn;
   },
@@ -138,27 +143,6 @@ async function startGame() {
           </option>
         </select>
       </div>
-      <button
-        ref="drawButton"
-        type="button"
-        class="draw-button"
-        :disabled="starting || completing"
-        @click="draw()"
-      >
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.7"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <rect x="4" y="4" width="16" height="16" rx="3" />
-          <path d="M9 9h.01M15 9h.01M9 15h.01M15 15h.01" stroke-width="2.5" />
-        </svg>
-        {{ entry ? "Neu ziehen" : "Spiel ziehen" }}
-      </button>
     </div>
     <div v-if="platformsError" role="alert" class="notice">
       Plattformauswahl konnte nicht geladen werden.
@@ -167,85 +151,99 @@ async function startGame() {
 
     <output class="visually-hidden" aria-live="polite">{{ announcement }}</output>
     <div class="next-game-stage">
-      <div
-        v-if="entry === undefined || (drawing && !entry)"
-        class="card-stack"
-        :class="{ shuffling: drawing }"
-        aria-hidden="true"
+      <button
+        ref="drawButton"
+        type="button"
+        class="dice-button"
+        :class="{ rolling, compact: entry }"
+        :style="{ ...rotation, '--roll-ms': `${diceRollMs}ms` }"
+        :disabled="starting || completing"
+        @click="draw()"
       >
-        <span /><span /><span />
-      </div>
+        <span class="die-scene" aria-hidden="true">
+          <span class="die">
+            <span v-for="pips in 6" :key="pips" class="die-face" :class="`die-face-${pips}`">
+              <span v-for="pip in pips" :key="pip" class="die-pip" />
+            </span>
+          </span>
+        </span>
+        <span class="dice-label">{{ entry ? "Neu ziehen" : "Spiel ziehen" }}</span>
+      </button>
 
-      <div v-if="failed" role="alert" class="state-message">
-        <p>Es konnte gerade kein Spiel gezogen werden.</p>
-        <button type="button" :disabled="starting || completing" @click="retry()">
-          Erneut versuchen
-        </button>
-      </div>
-      <p v-else-if="entry === undefined && !drawing" class="state-message">
-        Ziehe eine Karte. Du kannst so oft neu ziehen, wie du möchtest.
-      </p>
-
-      <div v-if="entry === null" class="state-message next-game-empty">
-        <h2>{{ emptyState.title }}</h2>
-        <p>{{ emptyState.hint }}</p>
-        <button v-if="platformId" type="button" class="secondary" @click="showAllPlatforms()">
-          Alle Plattformen
-        </button>
-        <NuxtLink v-else to="/" class="button secondary">Spiele entdecken</NuxtLink>
-      </div>
-
-      <article
-        v-else-if="entry"
-        :key="entry.gameId"
-        class="next-game-card"
-        :aria-busy="drawing || starting || completing"
-        aria-labelledby="next-game-title"
-      >
-        <GameCover :src="entry.game.coverUrl" :title="entry.game.title" />
-        <div class="next-game-info">
-          <p class="next-game-eyebrow">
-            {{ completed ? "Abgeschlossen" : started ? "Jetzt aktiv" : "Dein nächstes Spiel" }}
-          </p>
-          <h2 id="next-game-title">{{ entry.game.title }}</h2>
-          <p class="muted">{{ ownershipLabels[entry.ownership] }} · {{ platformLabel(entry) }}</p>
-          <p v-if="!entry.game.isActive" class="catalog-note">Im Katalog nicht mehr verfügbar.</p>
-          <p v-if="onlyCandidate" class="notice">{{ onlyCandidateText }}</p>
-          <p v-if="completed" class="next-game-success">{{ completedText }}</p>
-          <p v-else-if="started" class="next-game-success">{{ startedText }}</p>
-          <p v-if="startError" role="alert" class="error-message">{{ startError }}</p>
-          <div class="next-game-actions">
-            <button
-              v-if="!started && !completed"
-              ref="startButton"
-              type="button"
-              :disabled="starting || drawing"
-              @click="startGame()"
-            >
-              {{ starting ? "Wird gestartet …" : "Jetzt spielen" }}
-            </button>
-            <template v-else>
-              <NuxtLink ref="dashboardLink" to="/dashboard" class="button">Zum Dashboard</NuxtLink>
-              <CompleteButton
-                v-if="started"
-                :title="entry.game.title"
-                label="Abschließen"
-                class="secondary"
-                :disabled="completing || drawing"
-                @complete="completeGame()"
-              />
-            </template>
-            <NuxtLink
-              :to="{
-                path: `/games/${entry.gameId}`,
-                query: { returnTo: route.fullPath },
-              }"
-              class="button secondary"
-              >Spieldetails</NuxtLink
-            >
-          </div>
+      <div class="next-game-result">
+        <div v-if="failed" role="alert" class="state-message">
+          <p>Es konnte gerade kein Spiel gezogen werden.</p>
+          <button type="button" :disabled="starting || completing" @click="retry()">
+            Erneut versuchen
+          </button>
         </div>
-      </article>
+        <p v-else-if="entry === undefined && !drawing" class="state-message">
+          Tippe auf den Würfel. Du kannst so oft neu ziehen, wie du möchtest.
+        </p>
+
+        <div v-if="entry === null" class="state-message next-game-empty">
+          <h2>{{ emptyState.title }}</h2>
+          <p>{{ emptyState.hint }}</p>
+          <button v-if="platformId" type="button" class="secondary" @click="showAllPlatforms()">
+            Alle Plattformen
+          </button>
+          <NuxtLink v-else to="/" class="button secondary">Spiele entdecken</NuxtLink>
+        </div>
+
+        <article
+          v-else-if="entry"
+          :key="entry.gameId"
+          class="next-game-card"
+          :aria-busy="drawing || starting || completing"
+          aria-labelledby="next-game-title"
+        >
+          <GameCover :src="entry.game.coverUrl" :title="entry.game.title" />
+          <div class="next-game-info">
+            <p class="next-game-eyebrow">
+              {{ completed ? "Abgeschlossen" : started ? "Jetzt aktiv" : "Dein nächstes Spiel" }}
+            </p>
+            <h2 id="next-game-title">{{ entry.game.title }}</h2>
+            <p class="muted">{{ ownershipLabels[entry.ownership] }} · {{ platformLabel(entry) }}</p>
+            <p v-if="!entry.game.isActive" class="catalog-note">Im Katalog nicht mehr verfügbar.</p>
+            <p v-if="onlyCandidate" class="notice">{{ onlyCandidateText }}</p>
+            <p v-if="completed" class="next-game-success">{{ completedText }}</p>
+            <p v-else-if="started" class="next-game-success">{{ startedText }}</p>
+            <p v-if="startError" role="alert" class="error-message">{{ startError }}</p>
+            <div class="next-game-actions">
+              <button
+                v-if="!started && !completed"
+                ref="startButton"
+                type="button"
+                :disabled="starting || drawing"
+                @click="startGame()"
+              >
+                {{ starting ? "Wird gestartet …" : "Jetzt spielen" }}
+              </button>
+              <template v-else>
+                <NuxtLink ref="dashboardLink" to="/dashboard" class="button"
+                  >Zum Dashboard</NuxtLink
+                >
+                <CompleteButton
+                  v-if="started"
+                  :title="entry.game.title"
+                  label="Abschließen"
+                  class="secondary"
+                  :disabled="completing || drawing"
+                  @complete="completeGame()"
+                />
+              </template>
+              <NuxtLink
+                :to="{
+                  path: `/games/${entry.gameId}`,
+                  query: { returnTo: route.fullPath },
+                }"
+                class="button secondary"
+                >Spieldetails</NuxtLink
+              >
+            </div>
+          </div>
+        </article>
+      </div>
     </div>
   </section>
 </template>

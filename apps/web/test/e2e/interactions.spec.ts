@@ -383,14 +383,14 @@ test("a game the catalog no longer lists can still be drawn without motion when 
   await request.post(`${fixture}/config`, { data: { inactive: true } });
   await page.goto("/next-game");
   const dice = page.getByRole("button", { name: "Spiel ziehen" });
-  const restingStyle = await dice.getAttribute("style");
+  await dice.hover();
+  await expect(page.locator(".die")).toHaveCSS("transform", "none");
   await dice.click();
   const card = page.getByRole("article", { name: "Hollow Knight" });
   await expect(card).toBeVisible();
   await expect(card).toHaveCSS("animation-name", "none");
-  expect(await page.getByRole("button", { name: "Neu ziehen" }).getAttribute("style")).toBe(
-    restingStyle,
-  );
+  await expect(page.locator(".die")).toHaveCSS("transform", "none");
+  await expect(page.locator(".die-cube")).toHaveCSS("transition-duration", "0s");
   await expect(page.getByText("Im Katalog nicht mehr verfügbar.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Jetzt spielen" })).toBeEnabled();
 });
@@ -414,6 +414,46 @@ test("a failed draw keeps keyboard focus and does not announce the previous game
   await page.unroute(nextGameApi);
   await page.getByRole("button", { name: "Erneut versuchen" }).click();
   await expect(page.getByRole("button", { name: "Neu ziehen" })).toBeFocused();
+  await expect(status).toContainText("„Hollow Knight“");
+});
+
+test("a draw waits for the die to land but adds no delay to slow or failed requests", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await page.goto("/next-game");
+  // The frozen clock keeps the die in the air until the test lets time pass.
+  await page.clock.pauseAt(Date.now() + 60_000);
+  const nextGameApi = (url: URL) => url.pathname === "/api/library/next-game";
+  const card = page.getByRole("article", { name: "Hollow Knight" });
+  const status = page.getByRole("status");
+
+  await page.route(nextGameApi, (route) => route.fulfill({ status: 503 }));
+  await page.getByRole("button", { name: "Spiel ziehen" }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Es konnte gerade kein Spiel gezogen werden.",
+  );
+  await page.unroute(nextGameApi);
+
+  const answered = page.waitForResponse((response) => nextGameApi(new URL(response.url())));
+  await page.getByRole("button", { name: "Spiel ziehen" }).click();
+  await (await answered).finished();
+  await page.clock.runFor(600);
+  await expect(status).toHaveText("Spiel wird gezogen …");
+  await expect(card).toHaveCount(0);
+  await page.clock.runFor(100);
+  await expect(card).toBeVisible();
+
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.route(nextGameApi, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.getByRole("button", { name: "Neu ziehen" }).click();
+  await page.clock.runFor(1000);
+  await expect(status).toHaveText("Spiel wird gezogen …");
+  answer();
   await expect(status).toContainText("„Hollow Knight“");
 });
 

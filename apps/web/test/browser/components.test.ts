@@ -5,6 +5,7 @@ import { render } from "vitest-browser-vue";
 import { defineComponent, h } from "vue";
 import GameSearchField from "../../app/components/GameSearchField.vue";
 import GameCover from "../../app/components/GameCover.vue";
+import GameDie from "../../app/components/GameDie.vue";
 import FavoriteButton from "../../app/components/FavoriteButton.vue";
 import PersonalReview from "../../app/components/PersonalReview.vue";
 import DialogHarness from "./dialog-harness.vue";
@@ -300,5 +301,35 @@ describe("related games", () => {
     } else {
       expect(page.getByRole("button").elements()).toHaveLength(0);
     }
+  });
+});
+
+describe("game die", () => {
+  it("brings every face to the front once in six rolls, always turning forward", async () => {
+    const screen = await render(GameDie, { props: { rolling: false, rollMs: 700 } });
+    const cube = document.querySelector<HTMLElement>(".die-cube")!;
+    const degrees = (element: HTMLElement, name: string) =>
+      Number.parseInt(element.style.getPropertyValue(name), 10);
+    // A face is in front when the cube's rotation cancels its position up to full turns.
+    const front = () =>
+      [...document.querySelectorAll<HTMLElement>(".die-face")]
+        .filter((face) =>
+          ["x", "y"].every(
+            (axis) =>
+              (degrees(cube, `--cube-${axis}`) + degrees(face, `--face-${axis}`)) % 360 === 0,
+          ),
+        )
+        .map((face) => face.childElementCount);
+    const shown = [front()];
+    for (let roll = 0; roll < 6; roll++) {
+      const before = [degrees(cube, "--cube-x"), degrees(cube, "--cube-y")];
+      await screen.rerender({ rolling: true });
+      expect(degrees(cube, "--cube-x")).toBeGreaterThan(before[0]!);
+      expect(degrees(cube, "--cube-y")).toBeGreaterThan(before[1]!);
+      await screen.rerender({ rolling: false });
+      shown.push(front());
+    }
+    expect(shown.slice(0, 6).flat().sort()).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(shown[6]).toEqual(shown[0]);
   });
 });

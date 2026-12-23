@@ -4,17 +4,9 @@
 .next-game-heading {
   max-width: 42rem;
 }
-.next-game-controls {
-  display: flex;
-  align-items: end;
-  flex-wrap: wrap;
-  gap: 1rem;
-  margin-bottom: 1.5rem;
-}
-.next-game-controls > div {
-  flex: 1;
-  min-width: min(100%, 14rem);
+.next-game-platform {
   max-width: 22rem;
+  margin-bottom: 1.5rem;
 }
 .next-game-stage {
   display: grid;
@@ -35,10 +27,6 @@
   background: var(--surface);
   color: var(--foreground);
   touch-action: manipulation;
-  transition: border-color 0.2s;
-}
-.dice-button:hover:not(:disabled) {
-  border-color: var(--accent);
 }
 .dice-label {
   width: 100%;
@@ -47,99 +35,26 @@
   background: var(--accent);
   color: var(--accent-foreground);
 }
-.die-scene {
-  position: relative;
-  display: block;
-  width: var(--die-size);
-  height: var(--die-size);
-  perspective: 40rem;
-  transition: transform 0.2s;
-}
-.dice-button:hover:not(:disabled) .die-scene {
-  transform: translateY(-0.25rem) rotate(-4deg);
-}
-.dice-button:active:not(:disabled) .die-scene {
-  transform: scale(0.94);
-}
-.die,
-.die-face {
-  position: absolute;
-  inset: 0;
-}
-.die-scene,
-.die {
-  transform-style: preserve-3d;
-}
-/* The outer tilt keeps three faces visible whichever number is in front. */
-.die {
-  transform: rotateX(-22deg) rotateY(-28deg) rotateX(var(--roll-x)) rotateY(var(--roll-y));
-  transition: transform var(--roll-ms) cubic-bezier(0.25, 0.6, 0.3, 1);
-}
-.dice-button.rolling .die-scene {
-  animation: die-hop var(--roll-ms) ease-in-out infinite;
-}
-@keyframes die-hop {
-  40% {
-    transform: translateY(-1.5rem) scale(1.08);
+@media (hover: hover) {
+  .dice-button:hover:not(:disabled) {
+    border-color: var(--accent);
   }
 }
-.die-face {
-  display: grid;
-  grid-template: repeat(3, 1fr) / repeat(3, 1fr);
-  place-items: center;
-  padding: 14%;
-  border: 1px solid #7d76d8;
-  border-radius: 10%;
-  background: linear-gradient(135deg, #bdb8ff, var(--accent));
-  backface-visibility: hidden;
+@media (prefers-reduced-motion: no-preference) {
+  .dice-button {
+    transition: border-color 0.2s;
+  }
+  .dice-button .die {
+    transition: transform 0.2s;
+  }
+  .dice-button:active:not(:disabled) .die {
+    transform: scale(0.94);
+  }
 }
-.die-face-1 {
-  transform: translateZ(calc(var(--die-size) / 2));
-}
-.die-face-2 {
-  transform: rotateX(90deg) translateZ(calc(var(--die-size) / 2));
-}
-.die-face-3 {
-  transform: rotateY(90deg) translateZ(calc(var(--die-size) / 2));
-}
-.die-face-4 {
-  transform: rotateY(-90deg) translateZ(calc(var(--die-size) / 2));
-}
-.die-face-5 {
-  transform: rotateX(-90deg) translateZ(calc(var(--die-size) / 2));
-}
-.die-face-6 {
-  transform: rotateY(180deg) translateZ(calc(var(--die-size) / 2));
-}
-.die-pip {
-  width: 62%;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: var(--accent-foreground);
-}
-/* Pips fill the corners first: top left, bottom right, top right, bottom left, then the rest. */
-.die-pip:nth-child(1) {
-  grid-area: 1 / 1;
-}
-.die-pip:nth-child(2) {
-  grid-area: 3 / 3;
-}
-.die-pip:nth-child(3) {
-  grid-area: 1 / 3;
-}
-.die-pip:nth-child(4) {
-  grid-area: 3 / 1;
-}
-.die-pip:nth-child(5) {
-  grid-area: 2 / 1;
-}
-.die-pip:nth-child(6) {
-  grid-area: 2 / 3;
-}
-.die-face-1 .die-pip,
-.die-face-3 .die-pip:nth-child(3),
-.die-face-5 .die-pip:nth-child(5) {
-  grid-area: 2 / 2;
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .dice-button:hover:not(:disabled, :active) .die {
+    transform: translateY(-0.25rem) rotate(-4deg);
+  }
 }
 .next-game-card {
   display: grid;
@@ -226,16 +141,7 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .dice-button.rolling .die-scene,
   .next-game-card {
     animation: none;
-  }
-  .dice-button,
-  .die,
-  .die-scene {
-    transition: none;
-  }
-  .dice-button:not(:disabled) .die-scene {
-    transform: none;
   }
 }

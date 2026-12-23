@@ -7,6 +7,7 @@ import {
   type LibraryPlatforms,
   type NextGameView,
 } from "#shared/library";
+import type { NextGameTransport } from "~/composables/useNextGame";
 definePageMeta({ middleware: "auth" });
 useHead({ title: "Nächstes Spiel · Unplayd" });
 const route = useRoute();
@@ -14,9 +15,18 @@ const router = useRouter();
 const platformId = computed(() => libraryFilters(route.query).platformId);
 const { track } = useAnalytics();
 const saveStatus = useSaveStatus();
-const { rolling, rotation, rollUntilSettled } = useDiceRoll(
-  () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-);
+/** How long the die rolls, and so the shortest time a draw takes. */
+const rollMs = 700;
+/** Resolves when the die has landed; immediately when the user prefers reduced motion. */
+function dieLanded() {
+  const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  return still ? undefined : new Promise((resolve) => setTimeout(resolve, rollMs));
+}
+async function fetchNextGame(...[query, signal]: Parameters<NextGameTransport["draw"]>) {
+  const drawn = await $fetch<NextGameView>("/api/library/next-game", { query, signal });
+  track("next_game_used", { found: !!drawn.entry });
+  return drawn;
+}
 const {
   entry,
   drawing,
@@ -32,10 +42,8 @@ const {
   complete,
 } = useNextGame(platformId, {
   draw: async (query, signal) => {
-    const drawn = await rollUntilSettled(
-      $fetch<NextGameView>("/api/library/next-game", { query, signal }),
-    );
-    track("next_game_used", { found: !!drawn.entry });
+    // A failed request rejects right away instead of waiting for the die.
+    const [drawn] = await Promise.all([fetchNextGame(query, signal), dieLanded()]);
     return drawn;
   },
   start: (id) => saveStatus(id, "playing"),
@@ -122,27 +130,25 @@ async function startGame() {
         Lass den Zufall aus deinem Backlog wählen. Dein Status ändert sich erst, wenn du startest.
       </p>
     </div>
-    <div class="next-game-controls">
-      <div>
-        <label for="next-game-platform">Plattform</label
-        ><select
-          id="next-game-platform"
-          :value="platformId ?? ''"
-          :disabled="starting || completing"
-          @change="selectPlatform(($event.target as HTMLSelectElement).value)"
+    <div class="next-game-platform">
+      <label for="next-game-platform">Plattform</label
+      ><select
+        id="next-game-platform"
+        :value="platformId ?? ''"
+        :disabled="starting || completing"
+        @change="selectPlatform(($event.target as HTMLSelectElement).value)"
+      >
+        <option value="">Alle Plattformen</option>
+        <option
+          v-if="platformId && !platforms?.items.some((p) => p.id === platformId)"
+          :value="platformId"
         >
-          <option value="">Alle Plattformen</option>
-          <option
-            v-if="platformId && !platforms?.items.some((p) => p.id === platformId)"
-            :value="platformId"
-          >
-            Ausgewählte Plattform
-          </option>
-          <option v-for="platform in platforms?.items" :key="platform.id" :value="platform.id">
-            {{ platform.name }}
-          </option>
-        </select>
-      </div>
+          Ausgewählte Plattform
+        </option>
+        <option v-for="platform in platforms?.items" :key="platform.id" :value="platform.id">
+          {{ platform.name }}
+        </option>
+      </select>
     </div>
     <div v-if="platformsError" role="alert" class="notice">
       Plattformauswahl konnte nicht geladen werden.
@@ -155,18 +161,11 @@ async function startGame() {
         ref="drawButton"
         type="button"
         class="dice-button"
-        :class="{ rolling, compact: entry }"
-        :style="{ ...rotation, '--roll-ms': `${diceRollMs}ms` }"
+        :class="{ compact: entry }"
         :disabled="starting || completing"
         @click="draw()"
       >
-        <span class="die-scene" aria-hidden="true">
-          <span class="die">
-            <span v-for="pips in 6" :key="pips" class="die-face" :class="`die-face-${pips}`">
-              <span v-for="pip in pips" :key="pip" class="die-pip" />
-            </span>
-          </span>
-        </span>
+        <GameDie :rolling="drawing" :roll-ms="rollMs" />
         <span class="dice-label">{{ entry ? "Neu ziehen" : "Spiel ziehen" }}</span>
       </button>
 

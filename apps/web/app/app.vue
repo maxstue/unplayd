@@ -60,7 +60,7 @@ watch(userId, (current, previous) => {
         </Show>
         <Show when="signed-in">
           <NuxtLink to="/account" class="account-link"
-            ><svg v-bind="icon">
+            ><svg v-bind="icon" aria-hidden="true">
               <circle cx="12" cy="8" r="4" />
               <path d="M4 21c0-4 3.6-6 8-6s8 2 8 6" /></svg
             >Konto</NuxtLink

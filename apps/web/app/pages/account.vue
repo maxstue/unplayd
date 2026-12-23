@@ -104,7 +104,15 @@ async function confirmDelete() {
           @submit.prevent="savePassword()"
         >
           <!-- Tells password managers which login the new password belongs to. -->
-          <input type="text" autocomplete="username" :value="email" readonly hidden />
+          <label for="account-username" hidden>E-Mail-Adresse</label>
+          <input
+            id="account-username"
+            type="text"
+            autocomplete="username"
+            :value="email"
+            readonly
+            hidden
+          />
           <PasswordField
             id="current-password"
             v-model="currentPassword"
@@ -157,6 +165,7 @@ async function confirmDelete() {
       aria-labelledby="delete-title"
       aria-describedby="delete-description"
       @cancel.prevent="closeDelete()"
+      @keydown.esc.prevent="closeDelete()"
       @click="$event.target === deleteDialog && closeDelete()"
     >
       <form

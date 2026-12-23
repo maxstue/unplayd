@@ -10,7 +10,6 @@ const icon = {
   "stroke-width": 1.7,
   "stroke-linecap": "round",
   "stroke-linejoin": "round",
-  "aria-hidden": "true",
 } as const;
 const signedIn = computed(() => Boolean(userId.value));
 const navLink =
@@ -64,22 +63,22 @@ watch(userId, (current, previous) => {
             :aria-current="
               $route.path === '/' || $route.path.startsWith('/games/') ? 'page' : undefined
             "
-            ><svg v-bind="icon" :class="navIcon">
+            ><svg v-bind="icon" aria-hidden="true" :class="navIcon">
               <circle cx="12" cy="12" r="9" />
               <path d="m15.5 8.5-2 5-5 2 2-5 5-2Z" /></svg
             >Entdecken</NuxtLink
           >
           <Show when="signed-in"
             ><NuxtLink to="/dashboard" :class="[navLink, navLinkPhone]"
-              ><svg v-bind="icon" :class="navIcon">
+              ><svg v-bind="icon" aria-hidden="true" :class="navIcon">
                 <path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" /></svg
               >Dashboard</NuxtLink
             ><NuxtLink to="/library" :class="[navLink, navLinkPhone]"
-              ><svg v-bind="icon" :class="navIcon">
+              ><svg v-bind="icon" aria-hidden="true" :class="navIcon">
                 <path d="m12 3 9 5-9 5-9-5 9-5ZM3 12l9 5 9-5M3 16l9 5 9-5" /></svg
               >Bibliothek</NuxtLink
             ><NuxtLink to="/next-game" :class="[navLink, navLinkPhone]"
-              ><svg v-bind="icon" :class="navIcon">
+              ><svg v-bind="icon" aria-hidden="true" :class="navIcon">
                 <rect x="4" y="4" width="16" height="16" rx="3" />
                 <path d="M9 9h.01M15 9h.01M9 15h.01M15 15h.01" stroke-width="2.5" /></svg
               >Nächstes Spiel</NuxtLink
@@ -95,7 +94,7 @@ watch(userId, (current, previous) => {
           <NuxtLink
             to="/account"
             class="flex min-h-11 items-center gap-2 text-sm font-medium text-muted-foreground no-underline hover:text-foreground aria-[current=page]:text-foreground"
-            ><svg v-bind="icon" class="size-5.5">
+            ><svg v-bind="icon" aria-hidden="true" class="size-5.5">
               <circle cx="12" cy="8" r="4" />
               <path d="M4 21c0-4 3.6-6 8-6s8 2 8 6" /></svg
             >Konto</NuxtLink

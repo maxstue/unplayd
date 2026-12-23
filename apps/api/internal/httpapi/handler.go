@@ -42,11 +42,15 @@ type Library interface {
 // wrap auth.ErrUnauthorized.
 type Authenticate func(ctx context.Context, token string) (auth.User, error)
 
+// DeleteUser removes a user and all their data.
+type DeleteUser func(ctx context.Context, userID string) error
+
 // Dependencies are the services behind the routes.
 type Dependencies struct {
 	Catalog      Catalog
 	Library      Library
 	Authenticate Authenticate
+	DeleteUser   DeleteUser
 	Ready        Readiness
 	Logger       *slog.Logger
 }
@@ -71,7 +75,7 @@ type Readiness func(ctx context.Context) error
 // otherwise.
 func NewHandler(deps Dependencies) http.Handler {
 	logger := deps.Logger
-	api := api{games: deps.Catalog, library: deps.Library, logger: logger}
+	api := api{games: deps.Catalog, library: deps.Library, deleteUser: deps.DeleteUser, logger: logger}
 	mux := http.NewServeMux()
 	handle := func(pattern string, handler http.HandlerFunc) { mux.Handle(pattern, named(handler)) }
 	handle("GET /health/live", func(w http.ResponseWriter, _ *http.Request) {
@@ -90,6 +94,7 @@ func NewHandler(deps Dependencies) http.Handler {
 			"status": "ok", "service": serviceName, "checks": map[string]string{"database": "ok"}})
 	})
 	handle("GET /me", api.me)
+	handle("DELETE /me", api.deleteMe)
 	handle("GET /games", api.search)
 	handle("GET /games/suggestions", api.suggestions)
 	handle("GET /games/{gameId}", api.detail)

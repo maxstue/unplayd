@@ -84,6 +84,15 @@ func (a api) me(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"id": user.ID, "clerkId": user.ClerkID})
 }
 
+// deleteMe removes the caller's data here; the web app deletes the Clerk user.
+func (a api) deleteMe(w http.ResponseWriter, r *http.Request) {
+	if err := a.deleteUser(r.Context(), currentUser(r).ID); err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (a api) listLibrary(w http.ResponseWriter, r *http.Request) {
 	filter, message := parseLibraryFilter(r.URL.RawQuery)
 	if message != "" {

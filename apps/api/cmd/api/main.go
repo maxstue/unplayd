@@ -69,6 +69,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	users := auth.NewUsers(pool)
 	store := catalog.NewStore(pool)
 	var importer *catalog.Importer
 	if cfg.IGDBEnabled() {
@@ -89,8 +90,9 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	server := &http.Server{
 		Addr: ":" + cfg.Port,
 		Handler: httpapi.NewHandler(httpapi.Dependencies{
-			Catalog: games, Library: library.NewStore(pool), Authenticate: auth.Authenticator(verifier, auth.NewUsers(pool)),
-			Ready: pool.Ping, Logger: logger,
+			Catalog: games, Library: library.NewStore(pool), Authenticate: auth.Authenticator(verifier, users),
+			DeleteUser: users.Delete,
+			Ready:      pool.Ping, Logger: logger,
 		}),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second,
 		WriteTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second,

@@ -24,8 +24,23 @@ const messages = new Map<string, string>([
     "captcha_invalid",
     "Die Sicherheitsprüfung konnte nicht abgeschlossen werden. Bitte versuche es erneut.",
   ],
+  [
+    "session_reverification_required",
+    "Dein Konto braucht einen weiteren Sicherheitsschritt, der hier noch nicht unterstützt wird.",
+  ],
   ["session_exists", "Du bist bereits angemeldet. Öffne dein Konto über die Navigation."],
 ]);
+
+/** Returns the code of a Clerk API error, or `undefined` for any other thrown value. */
+export function authErrorCode(cause: unknown): string | undefined {
+  if (cause && typeof cause === "object" && "errors" in cause && Array.isArray(cause.errors)) {
+    const first: unknown = cause.errors[0];
+    if (first && typeof first === "object" && "code" in first && typeof first.code === "string") {
+      return first.code;
+    }
+  }
+  return undefined;
+}
 
 /**
  * Maps a Clerk error to a German user-facing message without exposing raw error details.
@@ -34,11 +49,9 @@ const messages = new Map<string, string>([
  * @returns A known message for the code, or a generic fallback.
  */
 export function authErrorMessage(cause: unknown): string {
-  if (cause && typeof cause === "object" && "errors" in cause && Array.isArray(cause.errors)) {
-    const first: unknown = cause.errors[0];
-    if (first && typeof first === "object" && "code" in first && typeof first.code === "string") {
-      return messages.get(first.code) ?? "Das hat gerade nicht geklappt. Bitte versuche es erneut.";
-    }
+  const code = authErrorCode(cause);
+  if (code) {
+    return messages.get(code) ?? "Das hat gerade nicht geklappt. Bitte versuche es erneut.";
   }
   return "Die Anmeldung ist gerade nicht erreichbar. Bitte versuche es erneut.";
 }

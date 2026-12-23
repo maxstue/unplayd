@@ -9,18 +9,46 @@ import (
 	"context"
 )
 
+const deleteUser = `-- name: DeleteUser :exec
+WITH marker AS (
+    INSERT INTO deleted_users (clerk_id)
+    SELECT u.clerk_id FROM users u WHERE u.id = $1
+    ON CONFLICT (clerk_id) DO UPDATE SET expires_at = excluded.expires_at
+)
+DELETE FROM users WHERE users.id = $1
+`
+
+// Library entries, including notes and ratings, go with the user (ON DELETE CASCADE).
+// The marker is set in the same statement, so no request can create the user in between.
+func (q *Queries) DeleteUser(ctx context.Context, id string) error {
+	_, err := q.db.Exec(ctx, deleteUser, id)
+	return err
+}
+
 const insertUser = `-- name: InsertUser :one
-INSERT INTO users (clerk_id) VALUES ($1)
+INSERT INTO users (clerk_id)
+SELECT $1::text
+WHERE NOT EXISTS (SELECT 1 FROM deleted_users d WHERE d.clerk_id = $1::text AND d.expires_at > now())
 ON CONFLICT (clerk_id) DO UPDATE SET clerk_id = excluded.clerk_id
 RETURNING id
 `
 
 // The no-op update makes RETURNING yield the row a concurrent request created.
+// Returns no row for a recently deleted account.
 func (q *Queries) InsertUser(ctx context.Context, clerkID string) (string, error) {
 	row := q.db.QueryRow(ctx, insertUser, clerkID)
 	var id string
 	err := row.Scan(&id)
 	return id, err
+}
+
+const purgeDeletedUsers = `-- name: PurgeDeletedUsers :exec
+DELETE FROM deleted_users WHERE expires_at <= now()
+`
+
+func (q *Queries) PurgeDeletedUsers(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, purgeDeletedUsers)
+	return err
 }
 
 const userIDByClerkID = `-- name: UserIDByClerkID :one

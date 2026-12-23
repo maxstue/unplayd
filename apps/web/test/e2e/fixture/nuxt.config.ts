@@ -11,6 +11,7 @@ export default defineNuxtConfig({
   css: [fixture("../../../app/assets/main.css"), fixture("../../../app/assets/library.css")],
   alias: {
     "@clerk/nuxt/composables": fixture("./clerk.ts"),
+    "@clerk/nuxt/server": fixture("./clerk-server.ts"),
     "~": fixture("../../../app"),
     "@": fixture("../../../app"),
     "#shared": fixture("../../../shared"),

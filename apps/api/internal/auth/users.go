@@ -3,11 +3,15 @@ package auth
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/maxstue/unplayd/apps/api/internal/auth/authdb"
 )
+
+// ErrDeleted marks a still valid token of a recently deleted account. It wraps ErrUnauthorized.
+var ErrDeleted = fmt.Errorf("%w: account deleted", ErrUnauthorized)
 
 // User is the local account of a Clerk user.
 type User struct {
@@ -25,15 +29,28 @@ func NewUsers(pool *pgxpool.Pool) *Users { return &Users{q: authdb.New(pool)} }
 
 // Resolve returns the local user for clerkID, creating it if needed. Known
 // users cost one read; only the first request of a new user writes.
+// Recently deleted accounts fail with ErrDeleted.
 func (u *Users) Resolve(ctx context.Context, clerkID string) (User, error) {
 	id, err := u.q.UserIDByClerkID(ctx, clerkID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		id, err = u.q.InsertUser(ctx, clerkID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return User{}, ErrDeleted
+		}
 	}
 	if err != nil {
 		return User{}, err
 	}
 	return User{ID: id, ClerkID: clerkID}, nil
+}
+
+// Delete removes the user with id and all their data, and keeps Resolve from
+// creating them again while old session tokens are valid. Unknown users are no error.
+func (u *Users) Delete(ctx context.Context, id string) error {
+	if err := u.q.PurgeDeletedUsers(ctx); err != nil {
+		return err
+	}
+	return u.q.DeleteUser(ctx, id)
 }
 
 type contextKey struct{}

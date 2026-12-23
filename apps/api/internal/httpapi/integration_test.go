@@ -108,9 +108,11 @@ func newRouteFixture(t *testing.T) *routeFixture {
 	service := catalog.NewService(store, catalog.NewImporter(provider, store), policy, slog.New(slog.DiscardHandler))
 	t.Cleanup(service.Wait)
 	clerk := authtest.New(t)
+	users := auth.NewUsers(db)
 	handler := NewHandler(Dependencies{
-		Catalog: service, Library: library.NewStore(db), Authenticate: auth.Authenticator(clerk.Verifier(), auth.NewUsers(db)),
-		Ready: db.Ping, Logger: slog.New(slog.DiscardHandler),
+		Catalog: service, Library: library.NewStore(db), Authenticate: auth.Authenticator(clerk.Verifier(), users),
+		DeleteUser: users.Delete,
+		Ready:      db.Ping, Logger: slog.New(slog.DiscardHandler),
 	})
 	return &routeFixture{db: db, provider: provider, handler: handler, clerk: clerk, token: clerk.SessionToken(t, "user_first")}
 }

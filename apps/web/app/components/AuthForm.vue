@@ -48,7 +48,8 @@ const {
 watch(
   isSignedIn,
   (signedIn) => {
-    if (signedIn && !busy.value && step.value !== "blocked") {
+    // The server cannot navigate from here, so the browser does it after loading.
+    if (import.meta.client && signedIn && !busy.value && step.value !== "blocked") {
       void completeNavigation();
     }
   },

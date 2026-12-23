@@ -6,6 +6,7 @@ export default defineNuxtConfig({
     "~/assets/library.css",
     "~/assets/next-game.css",
     "~/assets/game-die.css",
+    "~/assets/account.css",
   ],
   app: {
     head: {
@@ -37,6 +38,7 @@ export default defineNuxtConfig({
   routeRules: {
     "/favicon.svg": { headers: { "Cache-Control": "public, max-age=86400" } },
     "/": { headers: { "Cache-Control": "no-store" } },
+    "/account/**": { headers: { "Cache-Control": "no-store" } },
     "/dashboard/**": { headers: { "Cache-Control": "no-store" } },
     "/library/**": { headers: { "Cache-Control": "no-store" } },
     "/next-game/**": { headers: { "Cache-Control": "no-store" } },

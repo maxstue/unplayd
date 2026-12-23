@@ -135,9 +135,12 @@ export function usePasswordAuth(
     }
     password.value = "";
     code.value = "";
+    // Clerk reports the new session to the app only after `navigate` has returned. Leaving the
+    // page earlier would let the auth middleware send the user back to the sign-in page.
+    let active = false;
     await sdk.setActive.value({
       session: result.createdSessionId,
-      navigate: async ({ session }) => {
+      navigate: ({ session }) => {
         if (disposed) {
           return;
         }
@@ -145,9 +148,12 @@ export function usePasswordAuth(
           block();
           return;
         }
-        await onComplete();
+        active = true;
       },
     });
+    if (active && !disposed) {
+      await onComplete();
+    }
   }
   async function prepareFactor(next: Challenge) {
     enter(next);

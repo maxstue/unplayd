@@ -7,6 +7,7 @@ export default defineEventHandler((event) => {
     isAuthenticated: Boolean(userId),
     userId,
     sessionId: userId ? `session-${userId}` : null,
+    has: () => getCookie(event, "fixture-confirmed") === "yes",
     getToken: async () => userId ?? null,
   })) as typeof event.context.auth;
 });

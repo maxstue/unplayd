@@ -117,6 +117,32 @@
           }
         },
         "description": "Creates the local account on the first request of a Clerk user."
+      },
+      "delete": {
+        "operationId": "deleteCurrentUser",
+        "summary": "Delete the caller's account data",
+        "description": "Removes the local account with its library, ratings and notes. The web app deletes the Clerk user afterwards.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
       }
     },
     "/games": {

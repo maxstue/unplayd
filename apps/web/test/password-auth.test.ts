@@ -37,7 +37,10 @@ function setup(mode: "sign-in" | "sign-up" = "sign-in", pendingTask = false) {
     prepareEmailAddressVerification: vi.fn(),
     attemptEmailAddressVerification: vi.fn(),
   };
-  const complete = vi.fn(async () => {});
+  const events: string[] = [];
+  const complete = vi.fn(async () => {
+    events.push("complete");
+  });
   const setActive = vi.fn<SetActive>(async (params) => {
     await params.navigate?.({
       session: {
@@ -45,6 +48,7 @@ function setup(mode: "sign-in" | "sign-up" = "sign-in", pendingTask = false) {
         currentTask: pendingTask ? { key: "choose-organization" } : null,
       },
     } as never);
+    events.push("session visible");
   });
   const sdk = {
     signIn: ref(incoming as unknown as SignIn),
@@ -61,7 +65,7 @@ function setup(mode: "sign-in" | "sign-up" = "sign-in", pendingTask = false) {
     outgoing.hasPassword = true;
     return outgoing;
   });
-  return { flow, incoming, outgoing, setActive, complete, scope, sdk };
+  return { flow, incoming, outgoing, setActive, complete, events, scope, sdk };
 }
 function signedIn(incoming: ReturnType<typeof setup>["incoming"]) {
   incoming.status = "complete";
@@ -152,13 +156,13 @@ describe("custom password authentication", () => {
   });
 
   it("activates only a complete password sign-in and clears the password", async () => {
-    const { flow, incoming, setActive, complete } = setup();
+    const { flow, incoming, setActive, events } = setup();
     signedIn(incoming);
     const value = randomUUID();
     flow.password.value = value;
     await flow.submit();
     expect(setActive).toHaveBeenCalledTimes(1);
-    expect(complete).toHaveBeenCalledTimes(1);
+    expect(events).toEqual(["session visible", "complete"]);
     expect(flow.password.value).toBe("");
   });
 

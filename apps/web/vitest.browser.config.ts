@@ -1,10 +1,11 @@
 import { defineConfig } from "vite-plus";
+import tailwindcss from "@tailwindcss/vite";
 import vue from "@vitejs/plugin-vue";
 import { playwright } from "vite-plus/test/browser-playwright";
 import { fileURLToPath } from "node:url";
 
 export default defineConfig({
-  plugins: [vue()],
+  plugins: [vue(), tailwindcss()],
   resolve: {
     alias: { "#shared": fileURLToPath(new URL("./shared", import.meta.url)) },
   },

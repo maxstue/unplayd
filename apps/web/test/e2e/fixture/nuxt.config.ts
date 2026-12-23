@@ -8,7 +8,7 @@ const fixture = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 // None of these substitutions is enabled by the production application.
 export default defineNuxtConfig({
   extends: ["../../.."],
-  css: [fixture("../../../app/assets/main.css"), fixture("../../../app/assets/library.css")],
+  css: [fixture("../../../app/assets/main.css")],
   alias: {
     "@clerk/nuxt/composables": fixture("./clerk.ts"),
     "@clerk/nuxt/server": fixture("./clerk-server.ts"),

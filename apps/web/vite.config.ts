@@ -26,6 +26,7 @@ export default defineConfig({
   },
   // Nuxt owns dev/build configuration; this file configures web lint, format and tests.
   fmt: {
+    sortTailwindcss: { stylesheet: "./app/assets/main.css" },
     ignorePatterns: [
       "pnpm-lock.yaml",
       "**/generated/**",

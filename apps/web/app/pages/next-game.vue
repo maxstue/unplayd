@@ -120,13 +120,17 @@ async function startGame() {
 </script>
 
 <template>
-  <section class="next-game-view">
-    <div class="next-game-header">
-      <div class="page-intro">
+  <section data-dense>
+    <div
+      class="mb-8 flex flex-wrap items-end justify-between gap-x-8 gap-y-6 max-phablet:mb-5 max-phablet:gap-5"
+    >
+      <div>
         <h1>Was spielst du als Nächstes?</h1>
-        <p>Lass den Würfel entscheiden. Dein Status ändert sich erst, wenn du startest.</p>
+        <p class="mt-[0.6rem] leading-[1.6] text-muted-foreground">
+          Lass den Würfel entscheiden. Dein Status ändert sich erst, wenn du startest.
+        </p>
       </div>
-      <div class="next-game-platform">
+      <div class="flex-[0_1_18rem] max-phablet:basis-full">
         <label for="next-game-platform">Plattform</label
         ><select
           id="next-game-platform"
@@ -149,65 +153,118 @@ async function startGame() {
     </div>
     <div v-if="platformsError" role="alert" class="notice">
       Plattformauswahl konnte nicht geladen werden.
-      <button type="button" class="text-button" @click="refreshPlatforms()">Erneut laden</button>
+      <button type="button" class="button-link" @click="refreshPlatforms()">Erneut laden</button>
     </div>
 
-    <output class="visually-hidden" aria-live="polite">{{ announcement }}</output>
-    <div class="next-game-stage" :class="{ 'has-game': entry }">
+    <output class="sr-only" aria-live="polite">{{ announcement }}</output>
+    <!-- Without a game the die has the stage to itself; a drawn game moves in next to it, and below
+         it where space is tight. The clip contains the confetti sideways only, so the die may still
+         hop over the upper edge. -->
+    <div
+      class="grid content-center overflow-x-clip rounded-3xl border bg-card px-6 py-8 max-phablet:p-4"
+      :class="[
+        entry
+          ? 'min-h-108 grid-cols-[auto_minmax(0,1fr)] items-center gap-8 bg-[radial-gradient(circle_at_8rem_50%,var(--glow),transparent_22rem)] text-start [--die-size:6.5rem] max-stage:min-h-0 max-stage:grid-cols-1 max-stage:content-start max-stage:gap-5 max-stage:bg-[radial-gradient(circle_at_4rem_3rem,var(--glow),transparent_14rem)] max-stage:[--die-size:3rem]'
+          : 'min-h-108 justify-items-center gap-6 bg-[radial-gradient(circle_at_50%_35%,var(--glow),transparent_60%)] text-center [--die-size:8rem] max-phablet:min-h-68 max-phablet:gap-3',
+        // Leaves room for the way out of an empty backlog.
+        entry === null && 'max-phablet:[--die-size:4rem]',
+        entry === undefined && 'max-phablet:[--die-size:6.5rem]',
+      ]"
+    >
       <button
         ref="drawButton"
         type="button"
-        class="dice-button"
+        class="group/dice grid touch-manipulation justify-items-center rounded-3xl bg-transparent text-foreground select-none"
+        :class="
+          entry
+            ? 'w-60 gap-12 px-4 pt-8 pb-4 max-stage:w-full max-stage:grid-cols-[auto_minmax(0,1fr)] max-stage:items-center max-stage:gap-8 max-stage:pt-2 max-stage:pr-0 max-stage:pl-3'
+            : 'w-60 gap-12 px-4 pt-8 pb-4 max-phablet:gap-9 max-phablet:p-4'
+        "
         :disabled="starting || completing"
         @click="draw()"
       >
-        <GameDie :rolling="drawing" :roll-ms="rollMs" />
+        <GameDie
+          class="motion-safe:[transition:transform_0.2s] motion-safe:group-[:active:enabled]/dice:transform-[scale(0.92)] can-hover:motion-safe:group-[:hover:enabled:not(:active)]/dice:transform-[translateY(-0.25rem)_rotate(-6deg)]"
+          :rolling="drawing"
+          :roll-ms="rollMs"
+          :inviting="!entry"
+        />
         <!-- Once there is a result, its own action leads and rolling again steps back. -->
-        <span class="dice-label" :class="{ quiet: entry !== undefined }">
+        <span
+          class="min-w-44 rounded-[2rem] border px-5 py-[0.8rem] text-md"
+          :class="
+            entry === undefined
+              ? 'border-transparent bg-primary text-primary-foreground'
+              : 'bg-background text-foreground can-hover:group-[:hover:enabled]/dice:border-primary'
+          "
+        >
           {{ entry ? "Nochmal würfeln" : "Würfeln" }}
         </span>
       </button>
 
-      <div class="next-game-result">
-        <p v-if="failed" role="alert" class="next-game-hint">
+      <div>
+        <p
+          v-if="failed"
+          role="alert"
+          class="max-w-104 leading-[1.6] text-destructive"
+          :class="{ 'mb-4': entry }"
+        >
           Es konnte gerade kein Spiel gewürfelt werden. Versuch es einfach noch einmal.
         </p>
-        <p v-else-if="entry === undefined" class="next-game-hint">
+        <p v-else-if="entry === undefined" class="max-w-104 leading-[1.6] text-muted-foreground">
           {{ drawing ? rollingText : "Würfle, so oft du willst." }}
         </p>
 
-        <div v-if="entry === null" class="next-game-empty">
+        <div v-if="entry === null">
           <h2>{{ emptyState.title }}</h2>
-          <p>{{ emptyState.hint }}</p>
+          <p class="mt-2 mb-5 leading-[1.6] text-muted-foreground">{{ emptyState.hint }}</p>
           <button v-if="platformId" type="button" @click="showAllPlatforms()">
             Alle Plattformen
           </button>
-          <NuxtLink v-else to="/" class="button">Spiele entdecken</NuxtLink>
+          <NuxtLink v-else to="/" class="button inline-block">Spiele entdecken</NuxtLink>
         </div>
 
         <article
           v-else-if="entry"
           :key="entry.gameId"
-          class="next-game-card"
+          class="relative grid max-w-184 grid-cols-[minmax(9rem,13rem)_minmax(0,1fr)] items-center gap-7 aria-busy:opacity-45 motion-safe:animate-reveal-game motion-safe:[transition:opacity_0.2s] max-phablet:grid-cols-[6.5rem_minmax(0,1fr)] max-phablet:items-start max-phablet:gap-4"
           :aria-busy="drawing || starting || completing"
           aria-labelledby="next-game-title"
         >
-          <span v-if="started" class="next-game-confetti" aria-hidden="true">
-            <span v-for="piece in 14" :key="piece" :style="{ '--piece': piece }" />
+          <span
+            v-if="started"
+            class="pointer-events-none absolute top-[45%] left-1/2 hidden motion-safe:block"
+            aria-hidden="true"
+          >
+            <span
+              v-for="piece in 14"
+              :key="piece"
+              class="absolute size-2 rotate-[calc(var(--piece)*1turn/14)] animate-confetti rounded-[0.1rem] bg-primary opacity-0 even:[--reach:8rem] even:[animation-duration:0.7s] nth-[3n]:rounded-full nth-[3n]:bg-confetti-gold nth-[3n+1]:bg-confetti-pink"
+              :style="{ '--piece': piece }"
+            />
           </span>
           <GameCover :src="entry.game.coverUrl" :title="entry.game.title" />
-          <div class="next-game-info">
-            <p class="next-game-eyebrow">
+          <div class="*:not-first:mt-3">
+            <p class="text-xs font-strong tracking-[0.08em] text-primary uppercase">
               {{ completed ? "Abgeschlossen" : started ? "Jetzt aktiv" : "Der Würfel sagt" }}
             </p>
-            <h2 id="next-game-title">{{ entry.game.title }}</h2>
-            <p class="muted">{{ ownershipLabels[entry.ownership] }} · {{ platformLabel(entry) }}</p>
-            <p v-if="!entry.game.isActive" class="catalog-note">Im Katalog nicht mehr verfügbar.</p>
+            <h2 id="next-game-title" class="text-[clamp(1.4rem,2.5vw,1.75rem)] tracking-[-0.03em]">
+              {{ entry.game.title }}
+            </h2>
+            <p class="text-muted-foreground">
+              {{ ownershipLabels[entry.ownership] }} · {{ platformLabel(entry) }}
+            </p>
+            <p
+              v-if="!entry.game.isActive"
+              class="pb-3 text-xs leading-normal text-muted-foreground"
+            >
+              Im Katalog nicht mehr verfügbar.
+            </p>
             <p v-if="onlyCandidate" class="notice">{{ onlyCandidateText }}</p>
-            <p v-if="completed" class="next-game-success">{{ completedText }}</p>
-            <p v-else-if="started" class="next-game-success">{{ startedText }}</p>
-            <p v-if="startError" role="alert" class="error-message">{{ startError }}</p>
-            <div class="next-game-actions">
+            <p v-if="completed" class="font-semibold text-primary">{{ completedText }}</p>
+            <p v-else-if="started" class="font-semibold text-primary">{{ startedText }}</p>
+            <p v-if="startError" role="alert" class="text-destructive">{{ startError }}</p>
+            <div class="flex flex-wrap gap-3 pt-2 max-phablet:*:flex-1">
               <button
                 v-if="!started && !completed"
                 ref="startButton"
@@ -225,7 +282,7 @@ async function startGame() {
                   v-if="started"
                   :title="entry.game.title"
                   label="Abschließen"
-                  class="secondary"
+                  class="button-secondary"
                   :disabled="completing || drawing"
                   @complete="completeGame()"
                 />
@@ -235,7 +292,7 @@ async function startGame() {
                   path: `/games/${entry.gameId}`,
                   query: { returnTo: route.fullPath },
                 }"
-                class="button secondary"
+                class="button button-secondary"
                 >Spieldetails</NuxtLink
               >
             </div>

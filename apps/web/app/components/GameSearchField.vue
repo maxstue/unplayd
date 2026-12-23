@@ -182,20 +182,17 @@ function focusout(event: FocusEvent) {
 </script>
 
 <template>
-  <form
-    ref="form"
-    role="search"
-    class="game-search-form"
-    @submit.prevent="submit()"
-    @focusout="focusout"
-  >
+  <form ref="form" role="search" class="relative" @submit.prevent="submit()" @focusout="focusout">
     <label :for="inputId">Spiele suchen</label>
-    <div class="search-combobox">
-      <div class="search-field">
+    <div class="relative">
+      <div
+        class="flex items-center gap-3 rounded-lg border border-input bg-card pr-[0.3rem] pl-3.5 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring"
+      >
         <input
           :id="inputId"
           ref="input"
           v-model="draft"
+          class="min-w-0 border-0 bg-transparent px-0 py-[0.8rem] text-md outline-none [&::-webkit-search-cancel-button]:hidden"
           type="search"
           role="combobox"
           aria-autocomplete="list"
@@ -218,6 +215,7 @@ function focusout(event: FocusEvent) {
         <button
           v-if="draft"
           type="button"
+          class="grid min-w-11 place-items-center border-0 bg-transparent p-2 text-muted-foreground"
           aria-label="Suchfeld leeren"
           @click="
             draft = '';
@@ -226,6 +224,7 @@ function focusout(event: FocusEvent) {
           "
         >
           <svg
+            class="size-5 flex-none"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
@@ -235,8 +234,14 @@ function focusout(event: FocusEvent) {
             <path d="m6 6 12 12M6 18 18 6" />
           </svg>
         </button>
-        <button type="submit" class="search-submit" aria-label="Suche starten" :disabled="!valid">
+        <button
+          type="submit"
+          class="grid min-w-11 place-items-center border-0 bg-transparent p-2 text-muted-foreground"
+          aria-label="Suche starten"
+          :disabled="!valid"
+        >
           <svg
+            class="size-5 flex-none text-primary"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
@@ -252,19 +257,29 @@ function focusout(event: FocusEvent) {
       <div
         v-show="expanded"
         ref="popover"
-        class="search-popover"
+        class="absolute inset-x-0 top-[calc(100%+0.4rem)] z-10 max-h-[min(24rem,var(--popover-max-height,50dvh))] overflow-y-auto overscroll-contain rounded-lg border bg-popover p-[0.3rem] shadow-popover"
         :style="popoverMaxHeight && { '--popover-max-height': popoverMaxHeight }"
         @mousedown.prevent
       >
-        <div v-if="status === 'loading'" class="suggestion-skeleton" aria-hidden="true">
-          <span v-for="row in 3" :key="row" class="skeleton-row"
-            ><span class="skeleton-cover" /><span class="skeleton-line"
+        <div v-if="status === 'loading'" aria-hidden="true">
+          <span
+            v-for="row in 3"
+            :key="row"
+            class="flex min-h-15 items-center gap-[0.8rem] px-[0.7rem] py-2"
+            ><span class="block h-11 w-8 rounded-xs bg-muted motion-safe:animate-skeleton" /><span
+              class="block h-3 w-[min(14rem,60%)] rounded-xs bg-muted motion-safe:animate-skeleton"
           /></span>
         </div>
-        <p v-else-if="status === 'error'" class="suggestion-hint">
+        <p
+          v-else-if="status === 'error'"
+          class="px-[0.7rem] py-3 text-xs leading-[1.4] wrap-anywhere text-muted-foreground"
+        >
           Vorschläge gerade nicht verfügbar.
         </p>
-        <p v-else-if="!matches.length" class="suggestion-hint">
+        <p
+          v-else-if="!matches.length"
+          class="px-[0.7rem] py-3 text-xs leading-[1.4] wrap-anywhere text-muted-foreground"
+        >
           Keine Vorschläge für „{{ draft.trim() }}“.
         </p>
         <ul :id="listId" role="listbox" aria-label="Spielvorschläge">
@@ -274,21 +289,22 @@ function focusout(event: FocusEvent) {
             :key="game.id"
             role="option"
             :aria-selected="activeKey === game.id"
-            class="suggestion-option"
+            class="flex min-h-15 cursor-pointer items-center gap-[0.8rem] rounded-sm px-[0.7rem] py-2 hover:bg-accent aria-selected:bg-accent aria-selected:outline-2 aria-selected:-outline-offset-2 aria-selected:outline-ring"
             @click="choose(game)"
           >
             <img
               v-if="game.coverUrl"
               :src="game.coverUrl"
               alt=""
+              class="h-11 w-8 flex-none rounded-xs object-cover"
               width="32"
               height="44"
               referrerpolicy="no-referrer"
             />
-            <span v-else class="suggestion-cover" aria-hidden="true" />
-            <span class="suggestion-text"
-              ><strong>{{ game.title }}</strong
-              ><span>{{
+            <span v-else class="h-11 w-8 flex-none rounded-xs bg-muted" aria-hidden="true" />
+            <span class="flex min-w-0 flex-col gap-[0.2rem]"
+              ><strong class="text-sm font-label wrap-anywhere">{{ game.title }}</strong
+              ><span class="text-xs leading-[1.4] text-muted-foreground">{{
                 game.platforms
                   .slice(0, 2)
                   .map((platform) => platform.name)
@@ -300,7 +316,7 @@ function focusout(event: FocusEvent) {
             :id="optionId(ALL)"
             role="option"
             :aria-selected="activeKey === ALL"
-            class="suggestion-option suggestion-all"
+            class="mt-[0.3rem] flex min-h-11 cursor-pointer items-center gap-[0.8rem] rounded-b-sm border-t px-[0.7rem] py-2 text-sm font-label wrap-anywhere text-primary hover:bg-accent aria-selected:bg-accent aria-selected:outline-2 aria-selected:-outline-offset-2 aria-selected:outline-ring"
             @click="submit()"
           >
             Alle Ergebnisse für „{{ draft.trim() }}“ anzeigen
@@ -308,13 +324,13 @@ function focusout(event: FocusEvent) {
         </ul>
       </div>
     </div>
-    <p :id="hintId" class="muted search-hint">
+    <p :id="hintId" class="mt-2 text-compact text-muted-foreground">
       {{
         valid
           ? "Mit Enter oder der Lupe alle Treffer anzeigen."
           : "Gib mindestens zwei Zeichen ein."
       }}
     </p>
-    <output class="visually-hidden">{{ announcement }}</output>
+    <output class="sr-only">{{ announcement }}</output>
   </form>
 </template>

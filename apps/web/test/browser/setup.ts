@@ -1,5 +1,7 @@
+/// <reference types="vite-plus/client" />
 import * as vue from "vue";
 import { afterEach, vi } from "vite-plus/test";
+import "../../app/assets/main.css";
 import { useGameSearch } from "../../app/composables/useGameSearch";
 
 // The isolated component build has no Nuxt auto-import transform.

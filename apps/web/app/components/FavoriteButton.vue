@@ -15,8 +15,8 @@ function toggle() {
 <template>
   <button
     type="button"
-    class="favorite-toggle"
-    :class="{ active, popping }"
+    class="motion-safe:[transition:color_300ms_ease,opacity_150ms_ease]"
+    :class="active ? 'text-primary' : 'enabled:hover:text-primary'"
     :aria-label="label ? undefined : `${title} als Favorit markieren`"
     :aria-pressed="active"
     :disabled="disabled"
@@ -24,6 +24,11 @@ function toggle() {
     @animationend="popping = false"
   >
     <svg
+      class="size-[17px] flex-none motion-safe:[transition:fill-opacity_350ms_ease]"
+      :class="[
+        active ? '[fill-opacity:1]' : '[fill-opacity:0]',
+        { 'motion-safe:animate-favorite-pop': popping },
+      ]"
       viewBox="0 0 24 24"
       fill="currentColor"
       stroke="currentColor"

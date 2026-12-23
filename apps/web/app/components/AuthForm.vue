@@ -141,17 +141,32 @@ watch(step, async () => {
 </script>
 
 <template>
-  <section class="auth-view" aria-labelledby="auth-title">
-    <NuxtLink to="/" class="auth-back">Zurück zu den Spielen</NuxtLink>
-    <div class="auth-heading">
-      <h1 id="auth-title" ref="title" tabindex="-1">{{ heading }}</h1>
-      <p>{{ description }}</p>
+  <section
+    class="mx-auto mt-4 mb-12 w-full max-w-104 max-phone:mt-0 max-phone:mb-4"
+    aria-labelledby="auth-title"
+  >
+    <NuxtLink to="/" class="mb-11 inline-block text-compact text-muted-foreground max-phone:mb-8"
+      >Zurück zu den Spielen</NuxtLink
+    >
+    <div class="mb-8">
+      <h1 id="auth-title" ref="title" class="text-3xl focus:outline-none" tabindex="-1">
+        {{ heading }}
+      </h1>
+      <p class="mt-3 leading-[1.65] wrap-anywhere text-muted-foreground">{{ description }}</p>
     </div>
-    <output v-if="!incoming.isLoaded.value || !outgoing.isLoaded.value" class="field-hint">
+    <output
+      v-if="!incoming.isLoaded.value || !outgoing.isLoaded.value"
+      class="mt-2 text-compact leading-[1.6] text-muted-foreground"
+    >
       Anmeldung wird vorbereitet …
     </output>
-    <form v-if="step !== 'blocked'" class="auth-form" :aria-busy="busy" @submit.prevent="submit()">
-      <div v-if="step === 'credentials' || step === 'recover'" class="auth-field">
+    <form
+      v-if="step !== 'blocked'"
+      class="flex flex-col gap-5"
+      :aria-busy="busy"
+      @submit.prevent="submit()"
+    >
+      <div v-if="step === 'credentials' || step === 'recover'">
         <label for="auth-email">E-Mail-Adresse</label
         ><input
           id="auth-email"
@@ -177,13 +192,13 @@ watch(step, async () => {
       <button
         v-if="step === 'credentials' && mode === 'sign-in'"
         type="button"
-        class="text-button auth-forgot"
+        class="button-link -mt-4 self-end"
         :disabled="!ready"
         @click="restart(true)"
       >
         Passwort vergessen?
       </button>
-      <div v-if="step === 'second-factor' && factors.length > 1" class="auth-field">
+      <div v-if="step === 'second-factor' && factors.length > 1">
         <label for="auth-factor">Bestätigungsmethode</label
         ><select
           id="auth-factor"
@@ -200,7 +215,6 @@ watch(step, async () => {
         v-if="
           step === 'verify-email' || step === 'reset' || (step === 'second-factor' && needsCode)
         "
-        class="auth-field"
       >
         <label for="auth-code">{{
           factor?.strategy === "backup_code" ? "Wiederherstellungscode" : "Bestätigungscode"
@@ -230,15 +244,25 @@ watch(step, async () => {
       <div
         v-if="mode === 'sign-up' && step === 'credentials'"
         id="clerk-captcha"
+        class="empty:hidden"
         data-cl-theme="dark"
       />
-      <p v-if="error" id="auth-error" role="alert" class="auth-error">{{ error }}</p>
-      <output v-if="notice" class="field-hint">{{ notice }}</output>
-      <button class="auth-submit" type="submit" :disabled="!ready">{{ buttonLabel }}</button>
+      <p
+        v-if="error"
+        id="auth-error"
+        role="alert"
+        class="rounded-lg border p-3.5 text-sm leading-[1.6] text-destructive"
+      >
+        {{ error }}
+      </p>
+      <output v-if="notice" class="mt-2 text-compact leading-[1.6] text-muted-foreground">{{
+        notice
+      }}</output>
+      <button class="w-full text-md" type="submit" :disabled="!ready">{{ buttonLabel }}</button>
       <button
         v-if="canResend"
         type="button"
-        class="text-button"
+        class="button-link"
         :disabled="!ready || resendIn > 0"
         @click="resend()"
       >
@@ -247,7 +271,7 @@ watch(step, async () => {
       <button
         v-if="step !== 'credentials'"
         type="button"
-        class="text-button"
+        class="button-link"
         :disabled="busy"
         @click="restart()"
       >
@@ -255,10 +279,15 @@ watch(step, async () => {
       </button>
     </form>
     <div v-else>
-      <p role="alert" class="auth-error">{{ error }}</p>
-      <button type="button" class="secondary" @click="restart()">Zurück</button>
+      <p role="alert" class="rounded-lg border p-3.5 text-sm leading-[1.6] text-destructive">
+        {{ error }}
+      </p>
+      <button type="button" class="button-secondary" @click="restart()">Zurück</button>
     </div>
-    <p v-if="step === 'credentials'" class="auth-switch">
+    <p
+      v-if="step === 'credentials'"
+      class="mt-8 border-t pt-6 text-center text-sm leading-[1.6] text-muted-foreground"
+    >
       <template v-if="mode === 'sign-up'"
         >Schon dabei? <NuxtLink to="/sign-in">Anmelden</NuxtLink></template
       ><template v-else

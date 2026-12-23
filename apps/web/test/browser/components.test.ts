@@ -235,7 +235,7 @@ describe("personal review", () => {
     const screen = await render(PersonalReview, { props: { rating: null, note } });
     const field = page.getByLabelText("Persönliche Notiz");
     await expect.element(field).toHaveValue(note);
-    expect(document.querySelector(".personal-review b")).toBeNull();
+    expect(screen.container.querySelector("b")).toBeNull();
     await expect.element(page.getByText("13 / 10.000 Zeichen")).toBeVisible();
     const save = page.getByRole("button", { name: "Notiz speichern" });
     await expect.element(save).toBeDisabled();

@@ -32,16 +32,22 @@ function cancel() {
 <template>
   <dialog
     ref="dialog"
-    class="remove-dialog"
+    class="dialog"
     aria-labelledby="remove-game-title"
     aria-describedby="remove-game-description"
     @cancel.prevent="cancel()"
     @keydown.esc.prevent="cancel()"
     @click="$event.target === dialog && cancel()"
   >
-    <div v-if="entry" class="remove-dialog-content">
-      <button type="button" class="dialog-close" aria-label="Schließen" @click="cancel()">
+    <div v-if="entry" class="dialog-content">
+      <button
+        type="button"
+        class="absolute top-[0.35rem] right-[0.35rem] min-h-9 w-9 bg-transparent p-2 text-muted-foreground"
+        aria-label="Schließen"
+        @click="cancel()"
+      >
         <svg
+          class="size-5 flex-none"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
@@ -51,19 +57,21 @@ function cancel() {
           <path d="m6 6 12 12M18 6 6 18" />
         </svg>
       </button>
-      <div class="remove-dialog-main">
-        <GameCover :src="entry.game.coverUrl" :title="entry.game.title" />
+      <div
+        class="grid grid-cols-[72px_minmax(0,1fr)] items-start gap-4 max-phone:grid-cols-[56px_minmax(0,1fr)] max-phone:gap-3"
+      >
+        <GameCover :src="entry.game.coverUrl" :title="entry.game.title" variant="dialog" />
         <div>
-          <h2 id="remove-game-title">Spiel entfernen?</h2>
-          <p id="remove-game-description">
+          <h2 id="remove-game-title" class="mt-[0.2rem] mb-[0.65rem]">Spiel entfernen?</h2>
+          <p id="remove-game-description" class="text-compact leading-[1.7] text-muted-foreground">
             „{{ entry.game.title }}“ wird aus deiner Bibliothek entfernt. Persönliche Daten zu
             diesem Spiel werden ebenfalls gelöscht.
           </p>
         </div>
       </div>
-      <div class="dialog-actions">
-        <button type="button" class="secondary" autofocus @click="cancel()">Abbrechen</button
-        ><button type="button" class="danger" @click="confirm()">Spiel entfernen</button>
+      <div class="dialog-actions mt-6">
+        <button type="button" class="button-secondary" autofocus @click="cancel()">Abbrechen</button
+        ><button type="button" class="button-danger" @click="confirm()">Spiel entfernen</button>
       </div>
     </div>
   </dialog>

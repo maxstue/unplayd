@@ -83,9 +83,7 @@ function filter(key: "status" | "platformId" | "favorite", value: string) {
     >
       <div>
         <h1 ref="heading" class="text-2xl max-phone:text-xl" tabindex="-1">Meine Bibliothek</h1>
-        <p class="mt-[0.6rem] text-sm leading-[1.6] text-muted-foreground">
-          Deine Spiele. Dein Tempo.
-        </p>
+        <p class="mt-[0.6rem] text-sm/relaxed text-muted-foreground">Deine Spiele. Dein Tempo.</p>
       </div>
       <NuxtLink to="/" class="button button-secondary max-phone:min-h-10 max-phone:text-xs"
         >Spiel hinzufügen</NuxtLink
@@ -93,7 +91,7 @@ function filter(key: "status" | "platformId" | "favorite", value: string) {
     </div>
     <div class="mb-5 flex flex-wrap items-end gap-3.5">
       <div
-        class="min-w-[min(100%,12rem)] flex-[0_1_15rem] max-phone:min-w-0 max-phone:flex-[1_1_8rem]"
+        class="min-w-[min(100%,12rem)] basis-60 max-phone:min-w-0 max-phone:grow max-phone:basis-32"
       >
         <label class="text-xs" for="library-status">Status</label
         ><select
@@ -109,7 +107,7 @@ function filter(key: "status" | "platformId" | "favorite", value: string) {
         </select>
       </div>
       <div
-        class="min-w-[min(100%,12rem)] flex-[0_1_15rem] max-phone:min-w-0 max-phone:flex-[1_1_8rem]"
+        class="min-w-[min(100%,12rem)] basis-60 max-phone:min-w-0 max-phone:grow max-phone:basis-32"
       >
         <label class="text-xs" for="library-platform">Plattform</label
         ><select
@@ -132,7 +130,7 @@ function filter(key: "status" | "platformId" | "favorite", value: string) {
       </div>
       <label class="mb-0 flex min-h-10 items-center gap-2 text-xs"
         ><input
-          class="min-h-[18px] w-[18px] accent-primary"
+          class="min-h-4.5 w-4.5 accent-primary"
           type="checkbox"
           :checked="!!filters.favorite"
           @change="filter('favorite', ($event.target as HTMLInputElement).checked ? 'true' : '')"
@@ -175,11 +173,11 @@ function filter(key: "status" | "platformId" | "favorite", value: string) {
       <TransitionGroup
         tag="ul"
         class="game-grid relative grid-cols-[repeat(auto-fill,minmax(145px,165px))] gap-x-[1.1rem] gap-y-6 max-phone:grid-cols-2 max-phone:gap-x-4 max-phone:gap-y-5"
-        move-class="motion-safe:[transition:transform_200ms_ease,opacity_160ms_ease]"
-        enter-active-class="motion-safe:[transition:transform_200ms_ease,opacity_160ms_ease]"
-        leave-active-class="pointer-events-none absolute motion-safe:[transition:transform_200ms_ease,opacity_160ms_ease]"
-        enter-from-class="transform-[scale(0.97)] opacity-0"
-        leave-to-class="transform-[scale(0.97)] opacity-0"
+        move-class="motion-safe:[transition:transform_200ms_ease,scale_200ms_ease,opacity_160ms_ease]"
+        enter-active-class="motion-safe:[transition:transform_200ms_ease,scale_200ms_ease,opacity_160ms_ease]"
+        leave-active-class="pointer-events-none absolute motion-safe:[transition:transform_200ms_ease,scale_200ms_ease,opacity_160ms_ease]"
+        enter-from-class="scale-97 opacity-0"
+        leave-to-class="scale-97 opacity-0"
         :aria-busy="!!pending || refreshing"
         @before-leave="freezeLeavingCard"
         @after-leave="clearLeavingCard"

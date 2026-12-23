@@ -272,13 +272,13 @@ function focusout(event: FocusEvent) {
         </div>
         <p
           v-else-if="status === 'error'"
-          class="px-[0.7rem] py-3 text-xs leading-[1.4] wrap-anywhere text-muted-foreground"
+          class="px-[0.7rem] py-3 text-xs/snug wrap-anywhere text-muted-foreground"
         >
           Vorschläge gerade nicht verfügbar.
         </p>
         <p
           v-else-if="!matches.length"
-          class="px-[0.7rem] py-3 text-xs leading-[1.4] wrap-anywhere text-muted-foreground"
+          class="px-[0.7rem] py-3 text-xs/snug wrap-anywhere text-muted-foreground"
         >
           Keine Vorschläge für „{{ draft.trim() }}“.
         </p>
@@ -304,7 +304,7 @@ function focusout(event: FocusEvent) {
             <span v-else class="h-11 w-8 flex-none rounded-xs bg-muted" aria-hidden="true" />
             <span class="flex min-w-0 flex-col gap-[0.2rem]"
               ><strong class="text-sm font-label wrap-anywhere">{{ game.title }}</strong
-              ><span class="text-xs leading-[1.4] text-muted-foreground">{{
+              ><span class="text-xs/snug text-muted-foreground">{{
                 game.platforms
                   .slice(0, 2)
                   .map((platform) => platform.name)

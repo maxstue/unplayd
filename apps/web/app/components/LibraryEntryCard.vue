@@ -54,7 +54,7 @@ watch(
       @click="emit('remove')"
     >
       <svg
-        class="size-[17px] flex-none"
+        class="size-4.25 flex-none"
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
@@ -84,7 +84,7 @@ watch(
          "Wird aktualisiert" covers the same edge while a change is saved. -->
     <CompleteButton
       v-if="entry.status !== 'completed'"
-      class="cover-action top-[calc(0.6rem+100cqw*4/3-0.4rem)] left-[0.4rem] w-auto transform-[translateY(-100%)] py-[0.35rem] pr-[0.65rem] pl-2 text-xs group-aria-busy/card:invisible enabled:hover:text-primary enabled:hover:filter-none disabled:cursor-wait disabled:opacity-100 can-hover:group-[:not(:hover,:focus-within)]/card:opacity-0"
+      class="cover-action top-[calc(0.6rem+100cqw*4/3-0.4rem)] left-[0.4rem] w-auto -translate-y-full py-[0.35rem] pr-[0.65rem] pl-2 text-xs group-aria-busy/card:invisible enabled:hover:text-primary enabled:hover:filter-none disabled:cursor-wait disabled:opacity-100 can-hover:group-[:not(:hover,:focus-within)]/card:opacity-0"
       :title="entry.game.title"
       label="Abschließen"
       :disabled="disabled"
@@ -101,7 +101,7 @@ watch(
       <select
         :id="`status-${entry.gameId}`"
         ref="statusSelect"
-        class="min-h-[38px] appearance-none py-[0.45rem] pr-[1.8rem] pl-2 text-xs disabled:cursor-wait disabled:text-foreground disabled:opacity-100 disabled:[-webkit-text-fill-color:var(--foreground)]"
+        class="min-h-9.5 appearance-none py-[0.45rem] pr-[1.8rem] pl-2 text-xs disabled:cursor-wait disabled:text-foreground disabled:opacity-100 disabled:[-webkit-text-fill-color:var(--foreground)]"
         :value="entry.status"
         :disabled="disabled"
         @change="emit('status', ($event.target as HTMLSelectElement).value as PlayStatus)"
@@ -111,7 +111,7 @@ watch(
         </option>
       </select>
       <svg
-        class="pointer-events-none absolute top-1/2 right-2 size-4 transform-[translateY(-50%)] text-muted-foreground"
+        class="pointer-events-none absolute top-1/2 right-2 size-4 -translate-y-1/2 text-muted-foreground"
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"

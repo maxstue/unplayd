@@ -9,7 +9,7 @@ const { toasts } = useToastManager();
     v-for="toast in toasts"
     :key="toast.id"
     :toast="toast"
-    class="group/toast grid grid-cols-[auto_1fr_auto] items-center gap-[0.65rem] rounded-2xl border bg-card py-3 pr-3 pl-[0.9rem] text-sm leading-[1.4] text-foreground shadow-toast focus-visible:outline-offset-2 data-limited:hidden data-[status=error]:border-[color-mix(in_srgb,var(--destructive)_45%,var(--border))] data-[swipe=cancel]:transform-[translateX(0)] data-[swipe=move]:transform-[translateX(var(--reka-toast-swipe-move-x))] motion-safe:data-[state=closed]:animate-toast-out motion-safe:data-[state=open]:animate-toast-in motion-safe:data-[swipe=cancel]:[transition:transform_160ms_ease-out] motion-safe:data-[swipe=end]:animate-toast-swipe-out"
+    class="group/toast grid grid-cols-[auto_1fr_auto] items-center gap-[0.65rem] rounded-2xl border bg-card py-3 pr-3 pl-[0.9rem] text-sm/snug text-foreground shadow-toast focus-visible:outline-offset-2 data-limited:hidden data-[status=error]:border-[color-mix(in_srgb,var(--destructive)_45%,var(--border))] data-[swipe=cancel]:translate-x-0 data-[swipe=move]:translate-x-(--reka-toast-swipe-move-x) motion-safe:data-[state=closed]:animate-toast-out motion-safe:data-[state=open]:animate-toast-in motion-safe:data-[swipe=cancel]:transition-transform motion-safe:data-[swipe=cancel]:duration-160 motion-safe:data-[swipe=cancel]:ease-out motion-safe:data-[swipe=end]:animate-toast-swipe-out"
   >
     <svg
       class="size-[1.1rem] text-primary group-data-[status=error]/toast:text-destructive"

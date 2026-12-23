@@ -77,9 +77,9 @@ async function confirmDelete() {
         class="flex flex-wrap items-center justify-between gap-4 border-b py-6"
         aria-labelledby="account-email"
       >
-        <div class="flex-[1_1_12rem]">
+        <div class="grow basis-48">
           <h2 id="account-email" class="text-base">Angemeldet als</h2>
-          <p class="mt-[0.3rem] text-compact leading-[1.6] wrap-anywhere text-muted-foreground">
+          <p class="mt-[0.3rem] text-compact/relaxed wrap-anywhere text-muted-foreground">
             {{ email ?? "Wird geladen …" }}
           </p>
         </div>
@@ -96,9 +96,9 @@ async function confirmDelete() {
         class="flex flex-wrap items-center justify-between gap-4 border-b py-6"
         aria-labelledby="account-password"
       >
-        <div class="flex-[1_1_12rem]">
+        <div class="grow basis-48">
           <h2 id="account-password" class="text-base">Passwort</h2>
-          <p class="mt-[0.3rem] text-compact leading-[1.6] wrap-anywhere text-muted-foreground">
+          <p class="mt-[0.3rem] text-compact/relaxed wrap-anywhere text-muted-foreground">
             Nach dem Ändern bist du auf allen anderen Geräten abgemeldet.
           </p>
         </div>
@@ -163,9 +163,9 @@ async function confirmDelete() {
       class="mt-12 flex flex-wrap items-center justify-between gap-4 py-6"
       aria-labelledby="account-delete"
     >
-      <div class="flex-[1_1_12rem]">
+      <div class="grow basis-48">
         <h2 id="account-delete" class="text-base">Konto löschen</h2>
-        <p class="mt-[0.3rem] text-compact leading-[1.6] wrap-anywhere text-muted-foreground">
+        <p class="mt-[0.3rem] text-compact/relaxed wrap-anywhere text-muted-foreground">
           Entfernt deine Anmeldung und deine gesamte Bibliothek.
         </p>
       </div>
@@ -195,7 +195,7 @@ async function confirmDelete() {
         <h2 id="delete-title">Konto endgültig löschen?</h2>
         <p
           id="delete-description"
-          class="-mt-3 text-sm leading-[1.6] wrap-anywhere text-muted-foreground"
+          class="-mt-3 text-sm/relaxed wrap-anywhere text-muted-foreground"
         >
           <template v-if="total"
             >{{ total === 1 ? "Dein Spiel" : `Deine ${total} Spiele` }} mit allen Bewertungen und

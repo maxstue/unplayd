@@ -86,6 +86,8 @@
   --text-xl: 1.5rem;
   --text-2xl: 1.75rem;
   --text-3xl: 1.875rem;
+  --leading-snug: 1.4;
+  --leading-relaxed: 1.6;
   --font-weight-label: 550;
   --font-weight-strong: 650;
 

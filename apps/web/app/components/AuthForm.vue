@@ -156,7 +156,7 @@ watch(step, async () => {
     </div>
     <output
       v-if="!incoming.isLoaded.value || !outgoing.isLoaded.value"
-      class="mt-2 text-compact leading-[1.6] text-muted-foreground"
+      class="mt-2 text-compact/relaxed text-muted-foreground"
     >
       Anmeldung wird vorbereitet …
     </output>
@@ -251,11 +251,11 @@ watch(step, async () => {
         v-if="error"
         id="auth-error"
         role="alert"
-        class="rounded-lg border p-3.5 text-sm leading-[1.6] text-destructive"
+        class="rounded-lg border p-3.5 text-sm/relaxed text-destructive"
       >
         {{ error }}
       </p>
-      <output v-if="notice" class="mt-2 text-compact leading-[1.6] text-muted-foreground">{{
+      <output v-if="notice" class="mt-2 text-compact/relaxed text-muted-foreground">{{
         notice
       }}</output>
       <button class="w-full text-md" type="submit" :disabled="!ready">{{ buttonLabel }}</button>
@@ -279,14 +279,14 @@ watch(step, async () => {
       </button>
     </form>
     <div v-else>
-      <p role="alert" class="rounded-lg border p-3.5 text-sm leading-[1.6] text-destructive">
+      <p role="alert" class="rounded-lg border p-3.5 text-sm/relaxed text-destructive">
         {{ error }}
       </p>
       <button type="button" class="button-secondary" @click="restart()">Zurück</button>
     </div>
     <p
       v-if="step === 'credentials'"
-      class="mt-8 border-t pt-6 text-center text-sm leading-[1.6] text-muted-foreground"
+      class="mt-8 border-t pt-6 text-center text-sm/relaxed text-muted-foreground"
     >
       <template v-if="mode === 'sign-up'"
         >Schon dabei? <NuxtLink to="/sign-in">Anmelden</NuxtLink></template

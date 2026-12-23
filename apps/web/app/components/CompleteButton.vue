@@ -18,7 +18,7 @@ const emit = defineEmits<{ complete: [] }>();
     @click="emit('complete')"
   >
     <svg
-      class="size-[17px] flex-none"
+      class="size-4.25 flex-none"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"

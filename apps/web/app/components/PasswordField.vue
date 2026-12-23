@@ -21,7 +21,7 @@ const visible = ref(false);
       />
       <button
         type="button"
-        class="absolute top-px right-px grid min-h-[42px] w-11 place-items-center bg-transparent p-[0.7rem] text-muted-foreground"
+        class="absolute top-px right-px grid min-h-10.5 w-11 place-items-center bg-transparent p-[0.7rem] text-muted-foreground"
         :aria-label="visible ? 'Passwort verbergen' : 'Passwort anzeigen'"
         :aria-pressed="visible"
         :disabled="disabled"
@@ -41,11 +41,7 @@ const visible = ref(false);
         </svg>
       </button>
     </div>
-    <p
-      v-if="isNew"
-      :id="`${id}-hint`"
-      class="mt-2 text-compact leading-[1.6] text-muted-foreground"
-    >
+    <p v-if="isNew" :id="`${id}-hint`" class="mt-2 text-compact/relaxed text-muted-foreground">
       Verwende ein langes, einzigartiges Passwort.
     </p>
   </div>

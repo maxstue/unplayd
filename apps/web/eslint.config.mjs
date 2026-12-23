@@ -1,4 +1,5 @@
 import withNuxt from "./.nuxt/eslint.config.mjs";
+import tailwindcss from "eslint-plugin-better-tailwindcss";
 import oxlint from "eslint-plugin-oxlint";
 import { fileURLToPath } from "node:url";
 
@@ -24,6 +25,22 @@ export default withNuxt()
       "vue/html-self-closing": ["error", { html: { void: "always" } }],
       "@typescript-eslint/no-floating-promises": "error",
       "@typescript-eslint/no-misused-promises": "error",
+    },
+  })
+  .append({
+    name: "unplayd/tailwindcss",
+    files: ["app/**/*.vue"],
+    plugins: { "better-tailwindcss": tailwindcss },
+    settings: {
+      "better-tailwindcss": { entryPoint: "app/assets/main.css", detectComponentClasses: true },
+    },
+    rules: {
+      // The die is styled with plain CSS.
+      "better-tailwindcss/no-unknown-classes": ["error", { ignore: ["^die(-.*)?$"] }],
+      "better-tailwindcss/no-conflicting-classes": "error",
+      "better-tailwindcss/no-duplicate-classes": "error",
+      "better-tailwindcss/no-deprecated-classes": "error",
+      "better-tailwindcss/enforce-canonical-classes": "error",
     },
   })
   .append({

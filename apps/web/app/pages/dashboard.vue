@@ -111,7 +111,7 @@ const summary = computed(() => [
         v-for="item in summary"
         :key="item.label"
         :to="{ path: '/library', query: { status: item.status } }"
-        class="flex min-h-[62px] items-center gap-[0.8rem] px-5 py-4 text-compact font-medium text-foreground no-underline not-first:border-l hover:bg-foreground/2 max-tablet:min-h-[58px] max-tablet:gap-[0.55rem] max-tablet:p-[0.8rem] max-tablet:text-xs max-tablet:nth-3:border-l-0 max-tablet:nth-[n+3]:border-t"
+        class="flex min-h-15.5 items-center gap-[0.8rem] px-5 py-4 text-compact font-medium text-foreground no-underline not-first:border-l hover:bg-foreground/2 max-tablet:min-h-14.5 max-tablet:gap-[0.55rem] max-tablet:p-[0.8rem] max-tablet:text-xs max-tablet:nth-3:border-l-0 max-tablet:nth-[n+3]:border-t"
       >
         <svg
           class="size-5 flex-none text-primary"
@@ -151,9 +151,7 @@ const summary = computed(() => [
       />
       <aside class="panel" aria-labelledby="collection-title">
         <h2 id="collection-title" class="text-[1.0625rem]">Deine Bibliothek</h2>
-        <p
-          class="mt-[0.65rem] text-compact leading-[1.6] text-muted-foreground max-tablet:max-w-120"
-        >
+        <p class="mt-[0.65rem] text-compact/relaxed text-muted-foreground max-tablet:max-w-120">
           Alles, was du spielst. Und alles, was noch auf dich wartet.
         </p>
         <nav class="mt-4" aria-label="Bibliothek entdecken">

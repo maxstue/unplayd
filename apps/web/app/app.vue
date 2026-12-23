@@ -46,10 +46,8 @@ watch(userId, (current, previous) => {
     >
     <header class="border-b tablet:sticky tablet:top-0 tablet:z-30 tablet:bg-background">
       <div
-        class="page-width flex items-center gap-12 max-phone:gap-4"
-        :class="
-          signedIn ? 'min-h-18 max-phone:min-h-15' : 'min-h-18 max-phone:flex-wrap max-phone:pt-4'
-        "
+        class="page-width flex min-h-18 items-center gap-12 max-phone:gap-4"
+        :class="signedIn ? 'max-phone:min-h-15' : 'max-phone:flex-wrap max-phone:pt-4'"
       >
         <NuxtLink
           to="/"

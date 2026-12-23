@@ -24,7 +24,7 @@ function toggle() {
     @animationend="popping = false"
   >
     <svg
-      class="size-[17px] flex-none motion-safe:[transition:fill-opacity_350ms_ease]"
+      class="size-4.25 flex-none motion-safe:transition-[fill-opacity] motion-safe:duration-350"
       :class="[
         active ? '[fill-opacity:1]' : '[fill-opacity:0]',
         { 'motion-safe:animate-favorite-pop': popping },

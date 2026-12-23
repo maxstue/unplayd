@@ -126,11 +126,11 @@ async function startGame() {
     >
       <div>
         <h1>Was spielst du als Nächstes?</h1>
-        <p class="mt-[0.6rem] leading-[1.6] text-muted-foreground">
+        <p class="mt-[0.6rem] leading-relaxed text-muted-foreground">
           Lass den Würfel entscheiden. Dein Status ändert sich erst, wenn du startest.
         </p>
       </div>
-      <div class="flex-[0_1_18rem] max-phablet:basis-full">
+      <div class="basis-72 max-phablet:basis-full">
         <label for="next-game-platform">Plattform</label
         ><select
           id="next-game-platform"
@@ -174,17 +174,17 @@ async function startGame() {
       <button
         ref="drawButton"
         type="button"
-        class="group/dice grid touch-manipulation justify-items-center rounded-3xl bg-transparent text-foreground select-none"
+        class="group/dice grid w-60 touch-manipulation justify-items-center gap-12 rounded-3xl bg-transparent px-4 pt-8 pb-4 text-foreground select-none"
         :class="
           entry
-            ? 'w-60 gap-12 px-4 pt-8 pb-4 max-stage:w-full max-stage:grid-cols-[auto_minmax(0,1fr)] max-stage:items-center max-stage:gap-8 max-stage:pt-2 max-stage:pr-0 max-stage:pl-3'
-            : 'w-60 gap-12 px-4 pt-8 pb-4 max-phablet:gap-9 max-phablet:p-4'
+            ? 'max-stage:w-full max-stage:grid-cols-[auto_minmax(0,1fr)] max-stage:items-center max-stage:gap-8 max-stage:pt-2 max-stage:pr-0 max-stage:pl-3'
+            : 'max-phablet:gap-9 max-phablet:p-4'
         "
         :disabled="starting || completing"
         @click="draw()"
       >
         <GameDie
-          class="motion-safe:[transition:transform_0.2s] motion-safe:group-[:active:enabled]/dice:transform-[scale(0.92)] can-hover:motion-safe:group-[:hover:enabled:not(:active)]/dice:transform-[translateY(-0.25rem)_rotate(-6deg)]"
+          class="motion-safe:transition-transform motion-safe:duration-200 motion-safe:group-[:active:enabled]/dice:scale-92 can-hover:motion-safe:group-[:hover:enabled:not(:active)]/dice:-translate-y-1 can-hover:motion-safe:group-[:hover:enabled:not(:active)]/dice:-rotate-6"
           :rolling="drawing"
           :roll-ms="rollMs"
           :inviting="!entry"
@@ -206,18 +206,18 @@ async function startGame() {
         <p
           v-if="failed"
           role="alert"
-          class="max-w-104 leading-[1.6] text-destructive"
+          class="max-w-104 leading-relaxed text-destructive"
           :class="{ 'mb-4': entry }"
         >
           Es konnte gerade kein Spiel gewürfelt werden. Versuch es einfach noch einmal.
         </p>
-        <p v-else-if="entry === undefined" class="max-w-104 leading-[1.6] text-muted-foreground">
+        <p v-else-if="entry === undefined" class="max-w-104 leading-relaxed text-muted-foreground">
           {{ drawing ? rollingText : "Würfle, so oft du willst." }}
         </p>
 
         <div v-if="entry === null">
           <h2>{{ emptyState.title }}</h2>
-          <p class="mt-2 mb-5 leading-[1.6] text-muted-foreground">{{ emptyState.hint }}</p>
+          <p class="mt-2 mb-5 leading-relaxed text-muted-foreground">{{ emptyState.hint }}</p>
           <button v-if="platformId" type="button" @click="showAllPlatforms()">
             Alle Plattformen
           </button>
@@ -227,7 +227,7 @@ async function startGame() {
         <article
           v-else-if="entry"
           :key="entry.gameId"
-          class="relative grid max-w-184 grid-cols-[minmax(9rem,13rem)_minmax(0,1fr)] items-center gap-7 aria-busy:opacity-45 motion-safe:animate-reveal-game motion-safe:[transition:opacity_0.2s] max-phablet:grid-cols-[6.5rem_minmax(0,1fr)] max-phablet:items-start max-phablet:gap-4"
+          class="relative grid max-w-184 grid-cols-[minmax(9rem,13rem)_minmax(0,1fr)] items-center gap-7 aria-busy:opacity-45 motion-safe:animate-reveal-game motion-safe:transition-opacity motion-safe:duration-200 max-phablet:grid-cols-[6.5rem_minmax(0,1fr)] max-phablet:items-start max-phablet:gap-4"
           :aria-busy="drawing || starting || completing"
           aria-labelledby="next-game-title"
         >
@@ -254,10 +254,7 @@ async function startGame() {
             <p class="text-muted-foreground">
               {{ ownershipLabels[entry.ownership] }} · {{ platformLabel(entry) }}
             </p>
-            <p
-              v-if="!entry.game.isActive"
-              class="pb-3 text-xs leading-normal text-muted-foreground"
-            >
+            <p v-if="!entry.game.isActive" class="pb-3 text-xs/normal text-muted-foreground">
               Im Katalog nicht mehr verfügbar.
             </p>
             <p v-if="onlyCandidate" class="notice">{{ onlyCandidateText }}</p>

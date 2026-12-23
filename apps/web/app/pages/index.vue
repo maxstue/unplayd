@@ -98,7 +98,7 @@ useHead({ title: "Spiele entdecken · Unplayd" });
   <section aria-labelledby="discover-title">
     <div class="mb-8">
       <h1 id="discover-title">Finde dein nächstes Spiel.</h1>
-      <p class="mt-[0.6rem] leading-[1.6] text-muted-foreground">
+      <p class="mt-[0.6rem] leading-relaxed text-muted-foreground">
         Entdecke Spiele und mach sie zu deiner Sammlung.
       </p>
     </div>

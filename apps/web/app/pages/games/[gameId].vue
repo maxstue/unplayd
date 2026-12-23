@@ -253,7 +253,7 @@ async function addToLibrary() {
         <header
           class="contents max-phone:grid max-phone:grid-cols-[28%_minmax(0,1fr)] max-phone:gap-4"
         >
-          <div class="row-[1/3]">
+          <div class="row-span-2 row-start-1">
             <GameCover :src="detail.game.coverUrl" :title="detail.game.title" />
           </div>
           <div class="*:not-first:mt-3">
@@ -300,7 +300,7 @@ async function addToLibrary() {
               {{ entry.platform?.name ?? "Ohne Plattformzuordnung" }}
             </p>
             <div class="mt-4 flex flex-wrap items-end gap-3">
-              <div class="max-w-64 flex-[1_1_12rem] max-phone:max-w-none max-phone:basis-full">
+              <div class="max-w-64 grow basis-48 max-phone:max-w-none max-phone:basis-full">
                 <label class="mb-[0.4rem] text-compact" for="entry-status">Spielstatus</label>
                 <div class="relative">
                   <select
@@ -316,7 +316,7 @@ async function addToLibrary() {
                     </option>
                   </select>
                   <svg
-                    class="pointer-events-none absolute top-1/2 right-2 size-4 transform-[translateY(-50%)] text-muted-foreground"
+                    class="pointer-events-none absolute top-1/2 right-2 size-4 -translate-y-1/2 text-muted-foreground"
                     viewBox="0 0 24 24"
                     fill="none"
                     stroke="currentColor"

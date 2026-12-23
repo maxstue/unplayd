@@ -132,7 +132,7 @@ async function complete(entry: LibraryEntryView) {
             <template v-if="compact"
               ><span
                 class="inline-flex items-center gap-[0.4rem] rounded-sm bg-primary/7 px-2 py-[0.3rem] text-2xs whitespace-nowrap text-primary max-laptop:hidden"
-                ><span class="size-[5px] rounded-full bg-current" aria-hidden="true" /> Gerade
+                ><span class="size-1.25 rounded-full bg-current" aria-hidden="true" /> Gerade
                 aktiv</span
               ><span
                 class="ml-auto inline-flex items-center gap-[0.4rem] text-xs text-primary max-laptop:gap-0 max-laptop:text-[0px]"
@@ -149,7 +149,7 @@ async function complete(entry: LibraryEntryView) {
           ></NuxtLink>
           <CompleteButton
             v-if="entry.status !== 'completed'"
-            class="cover-action min-h-[34px] enabled:hover:text-primary enabled:hover:filter-none disabled:cursor-wait disabled:opacity-100 max-phone:min-h-10 max-phone:w-10 can-hover:group-[:not(:hover,:focus-within)]/host:opacity-0"
+            class="cover-action enabled:hover:text-primary enabled:hover:filter-none disabled:cursor-wait disabled:opacity-100 max-phone:min-h-10 max-phone:w-10 can-hover:group-[:not(:hover,:focus-within)]/host:opacity-0"
             :class="compact ? 'static flex-none' : 'top-[0.4rem] right-[0.4rem]'"
             :title="entry.game.title"
             :disabled="busy"

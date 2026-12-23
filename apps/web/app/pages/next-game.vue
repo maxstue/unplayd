@@ -58,19 +58,20 @@ const emptyState = computed(() =>
   platformId.value
     ? {
         title: "Kein Backlog-Spiel für diese Plattform",
-        hint: "Wähle eine andere Plattform oder ziehe aus allen Plattformen.",
+        hint: "Wähle eine andere Plattform oder würfle mit allen Plattformen.",
       }
     : {
         title: "Dein Backlog ist leer",
         hint: "Füge Spiele mit dem Status „Backlog“ hinzu, damit hier etwas auf dich wartet.",
       },
 );
+const rollingText = "Der Würfel rollt …";
 const onlyCandidateText = "Das ist das einzige passende Spiel in deinem Backlog.";
 const startedText = "Viel Spaß! Das Spiel steht jetzt auf „Spiele ich gerade“.";
 const completedText = "Geschafft! Das Spiel ist jetzt abgeschlossen.";
 const announcement = computed(() => {
   if (drawing.value) {
-    return "Spiel wird gezogen …";
+    return rollingText;
   }
   // The error itself is announced by its alert; repeating the previous draw would contradict it.
   if (failed.value || entry.value === undefined) {
@@ -86,7 +87,7 @@ const announcement = computed(() => {
   if (started.value) {
     return `${title}: ${startedText}`;
   }
-  return onlyCandidate.value ? `${title}: ${onlyCandidateText}` : `${title} gezogen.`;
+  return onlyCandidate.value ? `${title}: ${onlyCandidateText}` : `${title} gewürfelt.`;
 });
 function selectPlatform(value: string) {
   return router.replace({ path: "/next-game", query: { platformId: value || undefined } });
@@ -95,10 +96,6 @@ function selectPlatform(value: string) {
 const drawButton = useTemplateRef<HTMLButtonElement>("drawButton");
 const startButton = useTemplateRef<HTMLButtonElement>("startButton");
 const dashboardLink = useTemplateRef<ComponentPublicInstance>("dashboardLink");
-function retry() {
-  drawButton.value?.focus();
-  return draw();
-}
 function showAllPlatforms() {
   drawButton.value?.focus();
   return selectPlatform("");
@@ -124,31 +121,31 @@ async function startGame() {
 
 <template>
   <section class="next-game-view">
-    <div class="page-intro next-game-heading">
-      <h1>Was spielst du als Nächstes?</h1>
-      <p>
-        Lass den Zufall aus deinem Backlog wählen. Dein Status ändert sich erst, wenn du startest.
-      </p>
-    </div>
-    <div class="next-game-platform">
-      <label for="next-game-platform">Plattform</label
-      ><select
-        id="next-game-platform"
-        :value="platformId ?? ''"
-        :disabled="starting || completing"
-        @change="selectPlatform(($event.target as HTMLSelectElement).value)"
-      >
-        <option value="">Alle Plattformen</option>
-        <option
-          v-if="platformId && !platforms?.items.some((p) => p.id === platformId)"
-          :value="platformId"
+    <div class="next-game-header">
+      <div class="page-intro">
+        <h1>Was spielst du als Nächstes?</h1>
+        <p>Lass den Würfel entscheiden. Dein Status ändert sich erst, wenn du startest.</p>
+      </div>
+      <div class="next-game-platform">
+        <label for="next-game-platform">Plattform</label
+        ><select
+          id="next-game-platform"
+          :value="platformId ?? ''"
+          :disabled="starting || completing"
+          @change="selectPlatform(($event.target as HTMLSelectElement).value)"
         >
-          Ausgewählte Plattform
-        </option>
-        <option v-for="platform in platforms?.items" :key="platform.id" :value="platform.id">
-          {{ platform.name }}
-        </option>
-      </select>
+          <option value="">Alle Plattformen</option>
+          <option
+            v-if="platformId && !platforms?.items.some((p) => p.id === platformId)"
+            :value="platformId"
+          >
+            Ausgewählte Plattform
+          </option>
+          <option v-for="platform in platforms?.items" :key="platform.id" :value="platform.id">
+            {{ platform.name }}
+          </option>
+        </select>
+      </div>
     </div>
     <div v-if="platformsError" role="alert" class="notice">
       Plattformauswahl konnte nicht geladen werden.
@@ -156,37 +153,36 @@ async function startGame() {
     </div>
 
     <output class="visually-hidden" aria-live="polite">{{ announcement }}</output>
-    <div class="next-game-stage">
+    <div class="next-game-stage" :class="{ 'has-game': entry }">
       <button
         ref="drawButton"
         type="button"
         class="dice-button"
-        :class="{ compact: entry }"
         :disabled="starting || completing"
         @click="draw()"
       >
         <GameDie :rolling="drawing" :roll-ms="rollMs" />
-        <span class="dice-label">{{ entry ? "Neu ziehen" : "Spiel ziehen" }}</span>
+        <!-- Once there is a result, its own action leads and rolling again steps back. -->
+        <span class="dice-label" :class="{ quiet: entry !== undefined }">
+          {{ entry ? "Nochmal würfeln" : "Würfeln" }}
+        </span>
       </button>
 
       <div class="next-game-result">
-        <div v-if="failed" role="alert" class="state-message">
-          <p>Es konnte gerade kein Spiel gezogen werden.</p>
-          <button type="button" :disabled="starting || completing" @click="retry()">
-            Erneut versuchen
-          </button>
-        </div>
-        <p v-else-if="entry === undefined && !drawing" class="state-message">
-          Tippe auf den Würfel. Du kannst so oft neu ziehen, wie du möchtest.
+        <p v-if="failed" role="alert" class="next-game-hint">
+          Es konnte gerade kein Spiel gewürfelt werden. Versuch es einfach noch einmal.
+        </p>
+        <p v-else-if="entry === undefined" class="next-game-hint">
+          {{ drawing ? rollingText : "Würfle, so oft du willst." }}
         </p>
 
-        <div v-if="entry === null" class="state-message next-game-empty">
+        <div v-if="entry === null" class="next-game-empty">
           <h2>{{ emptyState.title }}</h2>
           <p>{{ emptyState.hint }}</p>
-          <button v-if="platformId" type="button" class="secondary" @click="showAllPlatforms()">
+          <button v-if="platformId" type="button" @click="showAllPlatforms()">
             Alle Plattformen
           </button>
-          <NuxtLink v-else to="/" class="button secondary">Spiele entdecken</NuxtLink>
+          <NuxtLink v-else to="/" class="button">Spiele entdecken</NuxtLink>
         </div>
 
         <article
@@ -196,10 +192,13 @@ async function startGame() {
           :aria-busy="drawing || starting || completing"
           aria-labelledby="next-game-title"
         >
+          <span v-if="started" class="next-game-confetti" aria-hidden="true">
+            <span v-for="piece in 14" :key="piece" :style="{ '--piece': piece }" />
+          </span>
           <GameCover :src="entry.game.coverUrl" :title="entry.game.title" />
           <div class="next-game-info">
             <p class="next-game-eyebrow">
-              {{ completed ? "Abgeschlossen" : started ? "Jetzt aktiv" : "Dein nächstes Spiel" }}
+              {{ completed ? "Abgeschlossen" : started ? "Jetzt aktiv" : "Der Würfel sagt" }}
             </p>
             <h2 id="next-game-title">{{ entry.game.title }}</h2>
             <p class="muted">{{ ownershipLabels[entry.ownership] }} · {{ platformLabel(entry) }}</p>

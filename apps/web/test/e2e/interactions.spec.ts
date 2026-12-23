@@ -469,6 +469,12 @@ test("a draw waits for the die to land but adds no delay to slow or failed reque
 }) => {
   await page.clock.install();
   await page.goto("/next-game");
+  // Hydration needs running timers, so freezing the clock before it ends leaves the page inert.
+  await page.waitForFunction(
+    () =>
+      (window as { useNuxtApp?: () => { isHydrating?: boolean } }).useNuxtApp?.().isHydrating ===
+      false,
+  );
   // The frozen clock keeps the die in the air until the test lets time pass.
   await page.clock.pauseAt(Date.now() + 60_000);
   const nextGameApi = (url: URL) => url.pathname === "/api/library/next-game";

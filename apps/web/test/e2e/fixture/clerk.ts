@@ -33,8 +33,9 @@ export function useSignIn(): ReturnType<typeof Clerk.useSignIn> {
         session: string;
         navigate?: (value: unknown) => Promise<void>;
       }) => {
-        user.value = session;
+        // Like Clerk: the session becomes visible to the app only after `navigate`.
         await navigate?.({ session: { status: "active", currentTask: null } });
+        user.value = session;
       },
     ),
   } as unknown as ReturnType<typeof Clerk.useSignIn>;

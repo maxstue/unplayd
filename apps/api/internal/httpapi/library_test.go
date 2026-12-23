@@ -123,6 +123,24 @@ func TestDeletingTheAccountRemovesOnlyTheCallersData(t *testing.T) {
 	assertEqual(t, "other user's entry", f.send(other, http.MethodGet, "/library/"+game, "").Code, http.StatusOK)
 }
 
+func TestDeletedAccountIsNotRecreatedByAValidToken(t *testing.T) {
+	f := newRouteFixture(t)
+	game := decode[gamePageDTO](t, f.get("/games?query=witcher+3")).Items[0].Game.ID
+	assertEqual(t, "delete status", f.send(f.token, http.MethodDelete, "/me", "").Code, http.StatusNoContent)
+	assertError(t, f.send(f.token, http.MethodPatch, "/library/"+game, `{"note":"private"}`), http.StatusUnauthorized, "unauthorized")
+	assertError(t, f.send(f.token, http.MethodGet, "/me", ""), http.StatusUnauthorized, "unauthorized")
+	var users int
+	if err := f.db.QueryRow(t.Context(), `SELECT count(*) FROM users`).Scan(&users); err != nil {
+		t.Fatal(err)
+	}
+	assertEqual(t, "users", users, 0)
+	// If deleting the Clerk user failed for good, the account works again once the marker expires.
+	if _, err := f.db.Exec(t.Context(), `UPDATE deleted_users SET expires_at = now()`); err != nil {
+		t.Fatal(err)
+	}
+	assertEqual(t, "me after expiry", f.get("/me").Code, http.StatusOK)
+}
+
 func TestLibraryReadsQueueRefreshChecks(t *testing.T) {
 	f := newRouteFixture(t)
 	game := decode[gamePageDTO](t, f.get("/games?query=witcher+3")).Items[0].Game.ID

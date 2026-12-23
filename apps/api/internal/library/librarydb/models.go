@@ -8,6 +8,11 @@ import (
 	"time"
 )
 
+type DeletedUser struct {
+	ClerkID   string
+	ExpiresAt time.Time
+}
+
 type Game struct {
 	ID        string
 	Title     string

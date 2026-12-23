@@ -148,6 +148,10 @@ func withAuth(authenticate Authenticate, logger *slog.Logger, next http.Handler)
 		}
 		user, err := authenticate(r.Context(), token)
 		switch {
+		case errors.Is(err, auth.ErrDeleted) && r.Method == http.MethodDelete && r.URL.Path == "/me":
+			// Already done, so the web app can retry a half-finished deletion.
+			w.WriteHeader(http.StatusNoContent)
+			return
 		case errors.Is(err, auth.ErrUnauthorized):
 			logger.DebugContext(r.Context(), "session token rejected", "reason", err.Error())
 			writeError(w, r, http.StatusUnauthorized, "unauthorized", "Unauthorized")

@@ -11,14 +11,14 @@ const emit = defineEmits<{ complete: [] }>();
 <template>
   <button
     type="button"
-    class="complete-action"
-    :class="{ 'with-label': !!label }"
+    class="inline-flex items-center justify-center gap-[0.4rem] motion-safe:[transition:color_200ms_ease,opacity_150ms_ease]"
     :aria-label="`${title} abschließen`"
     :title="label ? undefined : 'Abschließen'"
     :disabled="disabled"
     @click="emit('complete')"
   >
     <svg
+      class="size-4.25 flex-none"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"

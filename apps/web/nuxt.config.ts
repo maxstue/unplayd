@@ -1,13 +1,10 @@
+import tailwindcss from "@tailwindcss/vite";
+
 export default defineNuxtConfig({
   compatibilityDate: "2026-10-15",
   telemetry: false,
-  css: [
-    "~/assets/main.css",
-    "~/assets/library.css",
-    "~/assets/next-game.css",
-    "~/assets/game-die.css",
-    "~/assets/account.css",
-  ],
+  css: ["~/assets/main.css"],
+  vite: { plugins: [tailwindcss()] },
   app: {
     head: {
       title: "Unplayd",

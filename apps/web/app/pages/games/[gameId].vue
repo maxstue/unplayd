@@ -225,14 +225,14 @@ async function addToLibrary() {
   <section>
     <NuxtLink
       :to="returnTo ?? { path: '/', query: { query: route.query.query } }"
-      class="back-link"
+      class="mb-8 inline-block text-sm"
       >{{ backLabel }}</NuxtLink
     >
     <output v-if="status === 'pending'" class="state-message">
       Spieldetails werden geladen …
     </output>
     <div v-else-if="error" role="alert" class="state-message">
-      <h1>
+      <h1 class="text-foreground">
         {{ error.statusCode === 404 ? "Spiel nicht gefunden" : "Spieldetails nicht verfügbar" }}
       </h1>
       <p>
@@ -242,17 +242,21 @@ async function addToLibrary() {
             : "Der Katalog ist gerade nicht erreichbar. Bitte versuche es erneut."
         }}
       </p>
-      <button v-if="error.statusCode !== 404" type="button" @click="refresh()">
+      <button v-if="error.statusCode !== 404" type="button" class="mt-4" @click="refresh()">
         Erneut versuchen
       </button>
     </div>
     <template v-else-if="detail">
-      <div class="detail-layout">
-        <header class="detail-header">
-          <div class="detail-cover">
+      <div
+        class="grid grid-cols-[240px_minmax(0,1fr)] items-start gap-x-12 gap-y-4 max-phone:grid-cols-1 max-phone:gap-7"
+      >
+        <header
+          class="contents max-phone:grid max-phone:grid-cols-[28%_minmax(0,1fr)] max-phone:gap-4"
+        >
+          <div class="row-span-2 row-start-1">
             <GameCover :src="detail.game.coverUrl" :title="detail.game.title" />
           </div>
-          <div class="detail-summary">
+          <div class="*:not-first:mt-3">
             <NuxtLink
               v-if="detail.game.parent"
               :to="{
@@ -261,8 +265,10 @@ async function addToLibrary() {
               }"
               >Hauptspiel: {{ detail.game.parent.title }}</NuxtLink
             >
-            <h1 ref="titleHeading" tabindex="-1">{{ detail.game.title }}</h1>
-            <p class="platforms muted">
+            <h1 ref="titleHeading" class="wrap-anywhere max-phone:text-xl" tabindex="-1">
+              {{ detail.game.title }}
+            </h1>
+            <p class="text-md leading-[1.7] text-muted-foreground">
               {{
                 detail.game.platforms.map((platform) => platform.name).join(" · ") ||
                 "Keine Plattformangabe"
@@ -271,34 +277,36 @@ async function addToLibrary() {
             <p v-if="!detail.game.isActive" class="notice">
               Dieses Spiel ist im Katalog nicht mehr aktiv und kann nicht hinzugefügt werden.
             </p>
-            <div v-if="canWritePersonal" class="favorite-action">
+            <div v-if="canWritePersonal" class="mb-4">
               <FavoriteButton
+                class="button-secondary inline-flex items-center gap-2"
                 :active="!!entry?.favorite"
                 :title="detail.game.title"
                 label="Favorit"
                 :disabled="entryBusy || saving"
                 @toggle="toggleFavorite()"
               />
-              <p v-if="!entry" class="muted">
+              <p v-if="!entry" class="mt-[0.4rem] text-compact text-muted-foreground">
                 Fügt das Spiel als Wunschliste im Backlog zu deiner Bibliothek hinzu.
               </p>
             </div>
           </div>
         </header>
-        <div class="detail-main">
-          <div v-if="entry" class="notice library-entry" :aria-busy="statusSaving || removing">
-            <h2>In deiner Bibliothek</h2>
-            <p>
+        <div class="col-start-2 min-w-0 *:not-first:mt-6 max-phone:col-start-1">
+          <div v-if="entry" class="notice" :aria-busy="statusSaving || removing">
+            <h2 class="mb-[0.4rem] text-primary">In deiner Bibliothek</h2>
+            <p class="text-sm text-muted-foreground">
               {{ ownershipLabels[entry.ownership] }} ·
               {{ entry.platform?.name ?? "Ohne Plattformzuordnung" }}
             </p>
-            <div class="entry-actions">
-              <div class="entry-status">
-                <label for="entry-status">Spielstatus</label>
-                <div class="library-status-control">
+            <div class="mt-4 flex flex-wrap items-end gap-3">
+              <div class="max-w-64 grow basis-48 max-phone:max-w-none max-phone:basis-full">
+                <label class="mb-[0.4rem] text-compact" for="entry-status">Spielstatus</label>
+                <div class="relative">
                   <select
                     id="entry-status"
                     ref="statusSelect"
+                    class="appearance-none pr-[1.8rem]"
                     :value="entry.status"
                     :disabled="statusSaving || removing"
                     @change="changeStatus(($event.target as HTMLSelectElement).value as PlayStatus)"
@@ -308,7 +316,7 @@ async function addToLibrary() {
                     </option>
                   </select>
                   <svg
-                    class="select-chevron"
+                    class="pointer-events-none absolute top-1/2 right-2 size-4 -translate-y-1/2 text-muted-foreground"
                     viewBox="0 0 24 24"
                     fill="none"
                     stroke="currentColor"
@@ -323,6 +331,7 @@ async function addToLibrary() {
               </div>
               <CompleteButton
                 v-if="entry.status !== 'completed'"
+                class="flex-none max-phone:flex-auto"
                 :title="detail.game.title"
                 label="Abschließen"
                 :disabled="statusSaving || removing"
@@ -331,7 +340,7 @@ async function addToLibrary() {
               <button
                 ref="removeButton"
                 type="button"
-                class="secondary entry-remove"
+                class="button-secondary flex-none max-phone:flex-auto"
                 :disabled="entryBusy"
                 @click="removeTarget = entry"
               >
@@ -341,7 +350,7 @@ async function addToLibrary() {
           </div>
           <form
             v-else-if="detail.game.isActive"
-            class="library-form"
+            class="max-w-lg border-t pt-6 *:not-first:mt-5"
             @submit.prevent="addToLibrary()"
           >
             <h2>Zu deiner Bibliothek hinzufügen</h2>
@@ -366,11 +375,11 @@ async function addToLibrary() {
                 </option>
               </select>
             </div>
-            <button type="submit" :disabled="saving">
+            <button type="submit" class="max-phone:w-full" :disabled="saving">
               {{ saving ? "Wird hinzugefügt …" : "Zur Bibliothek hinzufügen" }}
             </button>
           </form>
-          <p v-if="saveError" role="alert" class="error-message">{{ saveError }}</p>
+          <p v-if="saveError" role="alert" class="text-destructive">{{ saveError }}</p>
           <PersonalReview
             v-if="canWritePersonal"
             :rating="entry?.rating ?? null"
@@ -380,7 +389,7 @@ async function addToLibrary() {
             @rate="rate($event)"
             @note="saveNote($event)"
           />
-          <p v-if="canWritePersonal && !entry" class="muted">
+          <p v-if="canWritePersonal && !entry" class="text-muted-foreground">
             Bewertung und Notiz fügen das Spiel als Wunschliste im Backlog hinzu.
           </p>
         </div>

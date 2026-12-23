@@ -5,9 +5,14 @@ const { toasts } = useToastManager();
 </script>
 
 <template>
-  <ToastRoot v-for="toast in toasts" :key="toast.id" :toast="toast" class="toast">
+  <ToastRoot
+    v-for="toast in toasts"
+    :key="toast.id"
+    :toast="toast"
+    class="group/toast grid grid-cols-[auto_1fr_auto] items-center gap-[0.65rem] rounded-2xl border bg-card py-3 pr-3 pl-[0.9rem] text-sm/snug text-foreground shadow-toast focus-visible:outline-offset-2 data-limited:hidden data-[status=error]:border-[color-mix(in_srgb,var(--destructive)_45%,var(--border))] data-[swipe=cancel]:translate-x-0 data-[swipe=move]:translate-x-(--reka-toast-swipe-move-x) motion-safe:data-[state=closed]:animate-toast-out motion-safe:data-[state=open]:animate-toast-in motion-safe:data-[swipe=cancel]:transition-transform motion-safe:data-[swipe=cancel]:duration-160 motion-safe:data-[swipe=cancel]:ease-out motion-safe:data-[swipe=end]:animate-toast-swipe-out"
+  >
     <svg
-      class="toast-icon"
+      class="size-[1.1rem] text-primary group-data-[status=error]/toast:text-destructive"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -22,9 +27,13 @@ const { toasts } = useToastManager();
       />
       <path v-else d="m5 12.5 4.5 4.5L19 7.5" />
     </svg>
-    <ToastTitle class="toast-title" />
-    <ToastClose class="toast-close" aria-label="Benachrichtigung schließen">
+    <ToastTitle class="wrap-anywhere" />
+    <ToastClose
+      class="grid w-7 place-items-center rounded-[0.5rem] border-0 bg-transparent p-0 text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:bg-accent focus-visible:text-foreground"
+      aria-label="Benachrichtigung schließen"
+    >
       <svg
+        class="size-[0.95rem]"
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"

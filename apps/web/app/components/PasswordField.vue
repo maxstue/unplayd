@@ -5,12 +5,13 @@ const visible = ref(false);
 </script>
 
 <template>
-  <div class="auth-field">
+  <div>
     <label :for="id">{{ label }}</label>
-    <div class="password-field">
+    <div class="relative">
       <input
         :id="id"
         v-model="model"
+        class="pr-12"
         :type="visible ? 'text' : 'password'"
         :autocomplete="isNew ? 'new-password' : 'current-password'"
         :disabled="disabled"
@@ -20,13 +21,14 @@ const visible = ref(false);
       />
       <button
         type="button"
-        class="password-toggle"
+        class="absolute top-px right-px grid min-h-10.5 w-11 place-items-center bg-transparent p-[0.7rem] text-muted-foreground"
         :aria-label="visible ? 'Passwort verbergen' : 'Passwort anzeigen'"
         :aria-pressed="visible"
         :disabled="disabled"
         @click="visible = !visible"
       >
         <svg
+          class="size-5"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
@@ -39,7 +41,7 @@ const visible = ref(false);
         </svg>
       </button>
     </div>
-    <p v-if="isNew" :id="`${id}-hint`" class="field-hint">
+    <p v-if="isNew" :id="`${id}-hint`" class="mt-2 text-compact/relaxed text-muted-foreground">
       Verwende ein langes, einzigartiges Passwort.
     </p>
   </div>

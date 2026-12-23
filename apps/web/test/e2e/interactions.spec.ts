@@ -511,7 +511,8 @@ test("status confirmations show one toast over the layout that closes manually a
   await page.goto("/library");
   const select = page.getByLabel("Spielstatus für Hollow Knight");
   await expect(select).toHaveValue("backlog");
-  const grid = page.locator(".library-grid");
+  const grid = page.getByRole("main").getByRole("list");
+  const toasts = page.getByRole("region", { name: /^Benachrichtigungen/ }).getByRole("listitem");
   const before = await grid.boundingBox();
   await select.evaluate((element) => element.setAttribute("data-mounted", "original"));
 
@@ -520,27 +521,26 @@ test("status confirmations show one toast over the layout that closes manually a
   await expect(playing).toBeVisible();
   expect(await grid.boundingBox()).toEqual(before);
   await expect(select).toHaveAttribute("data-mounted", "original");
-  await expect(page.locator(".library-feedback")).toHaveCount(0);
 
   // A repeated action on the same game replaces the toast instead of stacking.
   await select.selectOption("completed");
   await expect(toast(page, "„Hollow Knight“: Abgeschlossen gespeichert.")).toBeVisible();
-  await expect(page.locator(".toast")).toHaveCount(1);
+  await expect(toasts).toHaveCount(1);
 
   const close = page.getByRole("button", { name: "Benachrichtigung schließen" });
   await close.focus();
   await page.keyboard.press("Enter");
-  await expect(page.locator(".toast")).toHaveCount(0);
+  await expect(toasts).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Meine Bibliothek", exact: true })).toBeVisible();
 
   // Closing by keyboard keeps focus in the toast region, which pauses timers until focus moves on.
   await select.focus();
   await select.selectOption("paused");
-  const paused = page.locator(".toast", { hasText: "Pausiert" });
+  const paused = toasts.filter({ hasText: "Pausiert" });
   await expect(paused).toBeVisible();
   if (testInfo.project.name === "mobile-chromium") {
     const toastBox = (await paused.boundingBox())!;
-    const tabBar = (await page.locator(".main-nav.tab-bar").boundingBox())!;
+    const tabBar = (await page.getByRole("navigation", { name: "Hauptnavigation" }).boundingBox())!;
     expect(toastBox.y + toastBox.height).toBeLessThanOrEqual(tabBar.y);
   } else {
     // Hovering pauses the timer; leaving resumes it.
@@ -550,7 +550,7 @@ test("status confirmations show one toast over the layout that closes manually a
     await page.mouse.move(0, 0);
   }
   await page.clock.runFor(6000);
-  await expect(page.locator(".toast")).toHaveCount(0);
+  await expect(toasts).toHaveCount(0);
 });
 
 test("a confirmed change is still reported after leaving the page", async ({ page, request }) => {

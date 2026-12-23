@@ -44,7 +44,7 @@ function save() {
 </script>
 
 <template>
-  <section class="personal-review" aria-labelledby="personal-review-title">
+  <section class="max-w-lg border-t pt-6 *:not-first:mt-5" aria-labelledby="personal-review-title">
     <h2 id="personal-review-title">Deine Bewertung</h2>
     <div>
       <label for="rating">Bewertung (1–10)</label>
@@ -58,20 +58,25 @@ function save() {
       <textarea
         id="note"
         v-model="draft"
+        class="block resize-y leading-normal"
         rows="5"
         :disabled="disabled"
         :aria-invalid="tooLong"
         aria-describedby="note-length"
       />
-      <p id="note-length" class="muted" :class="{ 'error-message': tooLong }">
+      <p
+        id="note-length"
+        class="mt-[0.4rem] text-compact"
+        :class="tooLong ? 'text-destructive' : 'text-muted-foreground'"
+      >
         {{ formatter.format(length) }} / {{ formatter.format(noteMaxLength) }} Zeichen
       </p>
-      <div class="personal-review-actions">
+      <div class="mt-3 flex flex-wrap gap-3 max-phone:*:w-full">
         <button type="submit" :disabled="disabled || !savable">Notiz speichern</button>
         <button
           v-if="note"
           type="button"
-          class="secondary"
+          class="button-secondary"
           :disabled="disabled"
           @click="emit('note', null)"
         >
@@ -79,6 +84,6 @@ function save() {
         </button>
       </div>
     </form>
-    <p v-if="error" role="alert" class="error-message">{{ error }}</p>
+    <p v-if="error" role="alert" class="text-destructive">{{ error }}</p>
   </section>
 </template>

@@ -77,19 +77,26 @@ function filter(key: "status" | "platformId" | "favorite", value: string) {
 </script>
 
 <template>
-  <section>
-    <div class="page-intro library-heading">
+  <section data-dense>
+    <div
+      class="mb-6 flex items-center justify-between gap-4 max-phone:flex-wrap max-phone:items-start"
+    >
       <div>
-        <h1 ref="heading" tabindex="-1">Meine Bibliothek</h1>
-        <p>Deine Spiele. Dein Tempo.</p>
+        <h1 ref="heading" class="text-2xl max-phone:text-xl" tabindex="-1">Meine Bibliothek</h1>
+        <p class="mt-[0.6rem] text-sm/relaxed text-muted-foreground">Deine Spiele. Dein Tempo.</p>
       </div>
-      <NuxtLink to="/" class="button secondary">Spiel hinzufügen</NuxtLink>
+      <NuxtLink to="/" class="button button-secondary max-phone:min-h-10 max-phone:text-xs"
+        >Spiel hinzufügen</NuxtLink
+      >
     </div>
-    <div class="library-filters">
-      <div>
-        <label for="library-status">Status</label
+    <div class="mb-5 flex flex-wrap items-end gap-3.5">
+      <div
+        class="min-w-[min(100%,12rem)] basis-60 max-phone:min-w-0 max-phone:grow max-phone:basis-32"
+      >
+        <label class="text-xs" for="library-status">Status</label
         ><select
           id="library-status"
+          class="min-h-10 px-[0.7rem] py-[0.55rem] text-compact"
           :value="filters.status ?? ''"
           @change="filter('status', ($event.target as HTMLSelectElement).value)"
         >
@@ -99,10 +106,13 @@ function filter(key: "status" | "platformId" | "favorite", value: string) {
           </option>
         </select>
       </div>
-      <div>
-        <label for="library-platform">Plattform</label
+      <div
+        class="min-w-[min(100%,12rem)] basis-60 max-phone:min-w-0 max-phone:grow max-phone:basis-32"
+      >
+        <label class="text-xs" for="library-platform">Plattform</label
         ><select
           id="library-platform"
+          class="min-h-10 px-[0.7rem] py-[0.55rem] text-compact"
           :value="filters.platformId ?? ''"
           @change="filter('platformId', ($event.target as HTMLSelectElement).value)"
         >
@@ -118,26 +128,29 @@ function filter(key: "status" | "platformId" | "favorite", value: string) {
           </option>
         </select>
       </div>
-      <label class="favorite-filter"
+      <label class="mb-0 flex min-h-10 items-center gap-2 text-xs"
         ><input
+          class="min-h-4.5 w-4.5 accent-primary"
           type="checkbox"
           :checked="!!filters.favorite"
           @change="filter('favorite', ($event.target as HTMLInputElement).checked ? 'true' : '')"
         />
         Nur Favoriten</label
       >
-      <NuxtLink v-if="filtered || filters.cursor" to="/library">Filter zurücksetzen</NuxtLink>
+      <NuxtLink v-if="filtered || filters.cursor" class="pb-[0.65rem] text-compact" to="/library"
+        >Filter zurücksetzen</NuxtLink
+      >
     </div>
     <div v-if="platformsError" role="alert">
       <p>Plattformauswahl konnte nicht geladen werden.</p>
-      <button type="button" class="secondary" @click="refreshPlatforms()">
+      <button type="button" class="button-secondary" @click="refreshPlatforms()">
         Plattformen erneut laden
       </button>
     </div>
     <output v-if="loading" class="state-message">Bibliothek wird geladen …</output>
     <div v-if="failed" role="alert" class="state-message">
       <p>Die Bibliothek konnte nicht geladen werden.</p>
-      <button type="button" @click="refresh()">Erneut versuchen</button>
+      <button type="button" class="mt-4" @click="refresh()">Erneut versuchen</button>
     </div>
     <template v-if="page">
       <div v-if="!page.items.length && !pending" class="state-message">
@@ -155,12 +168,16 @@ function filter(key: "status" | "platformId" | "favorite", value: string) {
               : "Entdecke ein Spiel und füge es deiner Bibliothek hinzu."
           }}
         </p>
-        <NuxtLink to="/" class="button">Spiele entdecken</NuxtLink>
+        <NuxtLink to="/" class="button mt-4 inline-block">Spiele entdecken</NuxtLink>
       </div>
       <TransitionGroup
         tag="ul"
-        name="library-card"
-        class="game-grid library-grid"
+        class="game-grid relative grid-cols-[repeat(auto-fill,minmax(145px,165px))] gap-x-[1.1rem] gap-y-6 max-phone:grid-cols-2 max-phone:gap-x-4 max-phone:gap-y-5"
+        move-class="motion-safe:[transition:transform_200ms_ease,scale_200ms_ease,opacity_160ms_ease]"
+        enter-active-class="motion-safe:[transition:transform_200ms_ease,scale_200ms_ease,opacity_160ms_ease]"
+        leave-active-class="pointer-events-none absolute motion-safe:[transition:transform_200ms_ease,scale_200ms_ease,opacity_160ms_ease]"
+        enter-from-class="scale-97 opacity-0"
+        leave-to-class="scale-97 opacity-0"
         :aria-busy="!!pending || refreshing"
         @before-leave="freezeLeavingCard"
         @after-leave="clearLeavingCard"
@@ -178,13 +195,15 @@ function filter(key: "status" | "platformId" | "favorite", value: string) {
           />
         </li>
       </TransitionGroup>
-      <nav class="pagination" aria-label="Bibliotheksseiten">
+      <nav class="mt-8 flex flex-wrap items-center gap-4" aria-label="Bibliotheksseiten">
         <NuxtLink
           v-if="filters.cursor"
+          class="flex min-h-11 items-center font-medium no-underline"
           :to="{ path: '/library', query: { ...filters, cursor: undefined } }"
           >Zur ersten Seite</NuxtLink
         ><NuxtLink
           v-if="page.nextCursor"
+          class="flex min-h-11 items-center font-medium no-underline"
           :to="{ path: '/library', query: { ...filters, cursor: page.nextCursor } }"
           >Nächste Seite</NuxtLink
         >

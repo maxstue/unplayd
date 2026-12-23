@@ -70,33 +70,43 @@ async function confirmDelete() {
 </script>
 
 <template>
-  <div class="account-view">
-    <h1>Konto</h1>
-    <div class="account-rows">
-      <section class="account-row" aria-labelledby="account-email">
-        <div>
-          <h2 id="account-email">Angemeldet als</h2>
-          <p class="muted">{{ email ?? "Wird geladen …" }}</p>
+  <div class="mx-auto w-full max-w-176 [&_input:focus-visible]:outline-offset-0">
+    <h1 class="mb-6">Konto</h1>
+    <div class="border-t">
+      <section
+        class="flex flex-wrap items-center justify-between gap-4 border-b py-6"
+        aria-labelledby="account-email"
+      >
+        <div class="grow basis-48">
+          <h2 id="account-email" class="text-base">Angemeldet als</h2>
+          <p class="mt-[0.3rem] text-compact/relaxed wrap-anywhere text-muted-foreground">
+            {{ email ?? "Wird geladen …" }}
+          </p>
         </div>
         <button
           type="button"
-          class="secondary"
+          class="button-secondary min-w-28"
           :disabled="!clerk"
           @click="clerk?.signOut({ redirectUrl: '/' })"
         >
           Abmelden
         </button>
       </section>
-      <section class="account-row" aria-labelledby="account-password">
-        <div>
-          <h2 id="account-password">Passwort</h2>
-          <p class="muted">Nach dem Ändern bist du auf allen anderen Geräten abgemeldet.</p>
+      <section
+        class="flex flex-wrap items-center justify-between gap-4 border-b py-6"
+        aria-labelledby="account-password"
+      >
+        <div class="grow basis-48">
+          <h2 id="account-password" class="text-base">Passwort</h2>
+          <p class="mt-[0.3rem] text-compact/relaxed wrap-anywhere text-muted-foreground">
+            Nach dem Ändern bist du auf allen anderen Geräten abgemeldet.
+          </p>
         </div>
         <button
           v-if="!editing"
           ref="editButton"
           type="button"
-          class="secondary"
+          class="button-secondary min-w-28"
           aria-label="Passwort ändern"
           @click="togglePassword(true)"
         >
@@ -105,7 +115,7 @@ async function confirmDelete() {
         <form
           v-else
           ref="passwordForm"
-          class="account-form"
+          class="grid basis-full grid-cols-2 items-start gap-4 motion-safe:animate-reveal-form max-phone:grid-cols-1"
           :aria-busy="pending === 'password'"
           @submit.prevent="savePassword()"
         >
@@ -133,10 +143,10 @@ async function confirmDelete() {
             is-new
             :disabled="!!pending"
           />
-          <div class="dialog-actions">
+          <div class="dialog-actions col-span-full">
             <button
               type="button"
-              class="secondary"
+              class="button-secondary"
               :disabled="!!pending"
               @click="togglePassword(false)"
             >
@@ -149,14 +159,19 @@ async function confirmDelete() {
         </form>
       </section>
     </div>
-    <section class="account-row account-row-delete" aria-labelledby="account-delete">
-      <div>
-        <h2 id="account-delete">Konto löschen</h2>
-        <p class="muted">Entfernt deine Anmeldung und deine gesamte Bibliothek.</p>
+    <section
+      class="mt-12 flex flex-wrap items-center justify-between gap-4 py-6"
+      aria-labelledby="account-delete"
+    >
+      <div class="grow basis-48">
+        <h2 id="account-delete" class="text-base">Konto löschen</h2>
+        <p class="mt-[0.3rem] text-compact/relaxed wrap-anywhere text-muted-foreground">
+          Entfernt deine Anmeldung und deine gesamte Bibliothek.
+        </p>
       </div>
       <button
         type="button"
-        class="secondary account-danger"
+        class="button-secondary min-w-28 text-destructive"
         aria-label="Konto löschen"
         @click="openDelete()"
       >
@@ -165,7 +180,7 @@ async function confirmDelete() {
     </section>
     <dialog
       ref="deleteDialog"
-      class="remove-dialog"
+      class="dialog"
       aria-labelledby="delete-title"
       aria-describedby="delete-description"
       @cancel.prevent="closeDelete()"
@@ -173,12 +188,15 @@ async function confirmDelete() {
       @click="$event.target === deleteDialog && closeDelete()"
     >
       <form
-        class="remove-dialog-content account-delete-form"
+        class="dialog-content grid gap-5"
         :aria-busy="pending === 'delete'"
         @submit.prevent="confirmDelete()"
       >
         <h2 id="delete-title">Konto endgültig löschen?</h2>
-        <p id="delete-description" class="muted">
+        <p
+          id="delete-description"
+          class="-mt-3 text-sm/relaxed wrap-anywhere text-muted-foreground"
+        >
           <template v-if="total"
             >{{ total === 1 ? "Dein Spiel" : `Deine ${total} Spiele` }} mit allen Bewertungen und
             Notizen gehen</template
@@ -192,14 +210,19 @@ async function confirmDelete() {
           :disabled="!!pending"
         />
         <!-- Not a toast: the modal dialog covers them. -->
-        <p v-if="failure?.action === 'delete'" role="alert" class="error-message">
+        <p v-if="failure?.action === 'delete'" role="alert" class="text-destructive">
           {{ failure.message }}
         </p>
         <div class="dialog-actions">
-          <button type="button" class="secondary" :disabled="!!pending" @click="closeDelete()">
+          <button
+            type="button"
+            class="button-secondary"
+            :disabled="!!pending"
+            @click="closeDelete()"
+          >
             Abbrechen
           </button>
-          <button type="submit" class="danger" :disabled="!ready">
+          <button type="submit" class="button-danger" :disabled="!ready">
             {{ pending === "delete" ? "Wird gelöscht …" : "Endgültig löschen" }}
           </button>
         </div>

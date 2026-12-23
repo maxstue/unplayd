@@ -37,13 +37,17 @@ function select(kind: Filter) {
 </script>
 
 <template>
-  <section v-if="games.length" class="related-games" aria-labelledby="related-title">
+  <section
+    v-if="games.length"
+    class="mt-12 border-t pt-8 *:not-first:mt-5"
+    aria-labelledby="related-title"
+  >
     <h2 id="related-title">
-      Editionen &amp; Zusatzinhalte <span class="muted">({{ games.length }})</span>
+      Editionen &amp; Zusatzinhalte <span class="text-muted-foreground">({{ games.length }})</span>
     </h2>
     <div
       v-if="games.length > limit && groups.length > 1"
-      class="related-filters"
+      class="flex flex-wrap gap-x-6 border-b"
       role="group"
       aria-label="Nach Typ filtern"
     >
@@ -51,13 +55,14 @@ function select(kind: Filter) {
         v-for="kind in filters"
         :key="kind"
         type="button"
+        class="-mb-px min-w-11 rounded-none border-0 border-b-3 border-transparent bg-transparent px-0.5 py-3 text-muted-foreground hover:text-foreground aria-pressed:border-current aria-pressed:text-primary"
         :aria-pressed="selected === kind"
         @click="select(kind)"
       >
         {{ kind === "all" ? "Alle" : (kindLabels[kind]?.plural ?? kind) }}
       </button>
     </div>
-    <ul id="related-list" ref="list" class="game-grid">
+    <ul id="related-list" ref="list" class="game-grid max-w-208 grid-cols-4 max-phone:grid-cols-2">
       <li v-for="{ game, kind } in visible" :key="game.id">
         <GameCard
           :game="game"
@@ -68,7 +73,7 @@ function select(kind: Filter) {
     </ul>
     <button
       v-if="filtered.length > limit"
-      class="secondary related-toggle"
+      class="button-secondary mx-auto block"
       type="button"
       aria-controls="related-list"
       :aria-expanded="expanded"

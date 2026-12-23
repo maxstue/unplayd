@@ -337,19 +337,19 @@ test("drawing the next game never changes state until the game is explicitly sta
       (item: { gameId: string }) => item.gameId === knight,
     );
   await page.goto("/dashboard");
-  await page.getByRole("link", { name: "Nächstes Spiel ziehen" }).click();
+  await page.getByRole("link", { name: "Nächstes Spiel würfeln" }).click();
   await expect(page).toHaveURL(/\/next-game$/);
   await page.getByLabel("Plattform").selectOption({ label: "PC" });
   await expect(page).toHaveURL(/platformId=/);
-  await page.getByRole("button", { name: "Spiel ziehen" }).click();
+  await page.getByRole("button", { name: "Würfeln", exact: true }).click();
   const card = page.getByRole("article", { name: "Hollow Knight" });
   await expect(card).toBeVisible();
   await expect(
-    page.getByRole("status").filter({ hasText: "„Hollow Knight“ gezogen." }),
+    page.getByRole("status").filter({ hasText: "„Hollow Knight“ gewürfelt." }),
   ).toBeAttached();
   expect(await knightState()).toMatchObject({ status: "backlog", favorite: false, rating: null });
 
-  await page.getByRole("button", { name: "Neu ziehen" }).click();
+  await page.getByRole("button", { name: "Nochmal würfeln" }).click();
   await expect(
     card.getByText("Das ist das einzige passende Spiel in deinem Backlog."),
   ).toBeVisible();
@@ -362,14 +362,14 @@ test("drawing the next game never changes state until the game is explicitly sta
   ).toBeVisible();
   expect((await knightState()).status).toBe("playing");
 
-  await page.getByRole("button", { name: "Neu ziehen" }).click();
+  await page.getByRole("button", { name: "Nochmal würfeln" }).click();
   await expect(
     page.getByRole("heading", { name: "Kein Backlog-Spiel für diese Plattform" }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Alle Plattformen" }).click();
   await expect(page).toHaveURL(/\/next-game$/);
-  await expect(page.getByRole("button", { name: "Spiel ziehen" })).toBeFocused();
-  await page.getByRole("button", { name: "Spiel ziehen" }).click();
+  await expect(page.getByRole("button", { name: "Würfeln", exact: true })).toBeFocused();
+  await page.getByRole("button", { name: "Würfeln", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Dein Backlog ist leer" })).toBeVisible();
   await page.goto("/dashboard");
   await expect(page.getByRole("heading", { name: "Hollow Knight", exact: true })).toBeVisible();
@@ -382,10 +382,15 @@ test("a game the catalog no longer lists can still be drawn without motion when 
   await page.emulateMedia({ reducedMotion: "reduce" });
   await request.post(`${fixture}/config`, { data: { inactive: true } });
   await page.goto("/next-game");
-  await page.getByRole("button", { name: "Spiel ziehen" }).click();
+  const dice = page.getByRole("button", { name: "Würfeln", exact: true });
+  await dice.hover();
+  await expect(page.locator(".die")).toHaveCSS("transform", "none");
+  await dice.click();
   const card = page.getByRole("article", { name: "Hollow Knight" });
   await expect(card).toBeVisible();
   await expect(card).toHaveCSS("animation-name", "none");
+  await expect(page.locator(".die")).toHaveCSS("transform", "none");
+  await expect(page.locator(".die-cube")).toHaveCSS("transition-duration", "0s");
   await expect(page.getByText("Im Katalog nicht mehr verfügbar.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Jetzt spielen" })).toBeEnabled();
 });
@@ -394,19 +399,61 @@ test("a failed draw keeps keyboard focus and does not announce the previous game
   page,
 }) => {
   await page.goto("/next-game");
-  await page.getByRole("button", { name: "Spiel ziehen" }).click();
+  await page.getByRole("button", { name: "Würfeln", exact: true }).focus();
+  await page.keyboard.press("Enter");
   const status = page.getByRole("status");
-  await expect(status).toHaveText("„Hollow Knight“ gezogen.");
+  await expect(status).toHaveText("„Hollow Knight“ gewürfelt.");
+  await expect(page.getByRole("button", { name: "Nochmal würfeln" })).toBeFocused();
   const nextGameApi = (url: URL) => url.pathname === "/api/library/next-game";
   await page.route(nextGameApi, (route) => route.fulfill({ status: 503 }));
-  await page.getByRole("button", { name: "Neu ziehen" }).click();
+  await page.getByRole("button", { name: "Nochmal würfeln" }).click();
   await expect(page.getByRole("alert")).toContainText(
-    "Es konnte gerade kein Spiel gezogen werden.",
+    "Es konnte gerade kein Spiel gewürfelt werden.",
   );
   await expect(status).toHaveText("");
   await page.unroute(nextGameApi);
-  await page.getByRole("button", { name: "Erneut versuchen" }).click();
-  await expect(page.getByRole("button", { name: "Neu ziehen" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "Nochmal würfeln" })).toBeFocused();
+  await expect(status).toContainText("„Hollow Knight“");
+});
+
+test("a draw waits for the die to land but adds no delay to slow or failed requests", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await page.goto("/next-game");
+  // The frozen clock keeps the die in the air until the test lets time pass.
+  await page.clock.pauseAt(Date.now() + 60_000);
+  const nextGameApi = (url: URL) => url.pathname === "/api/library/next-game";
+  const card = page.getByRole("article", { name: "Hollow Knight" });
+  const status = page.getByRole("status");
+
+  await page.route(nextGameApi, (route) => route.fulfill({ status: 503 }));
+  await page.getByRole("button", { name: "Würfeln", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Es konnte gerade kein Spiel gewürfelt werden.",
+  );
+  await page.unroute(nextGameApi);
+
+  const answered = page.waitForResponse((response) => nextGameApi(new URL(response.url())));
+  await page.getByRole("button", { name: "Würfeln", exact: true }).click();
+  await (await answered).finished();
+  await page.clock.runFor(600);
+  await expect(status).toHaveText("Der Würfel rollt …");
+  await expect(card).toHaveCount(0);
+  await page.clock.runFor(100);
+  await expect(card).toBeVisible();
+
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.route(nextGameApi, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.getByRole("button", { name: "Nochmal würfeln" }).click();
+  await page.clock.runFor(1000);
+  await expect(status).toHaveText("Der Würfel rollt …");
+  answer();
   await expect(status).toContainText("„Hollow Knight“");
 });
 
@@ -636,7 +683,7 @@ test("a game started from the next-game draw can be completed right away", async
   request,
 }) => {
   await page.goto("/next-game");
-  await page.getByRole("button", { name: "Spiel ziehen" }).click();
+  await page.getByRole("button", { name: "Würfeln", exact: true }).click();
   await page.getByRole("button", { name: "Jetzt spielen" }).click();
   const card = page.getByRole("article", { name: "Hollow Knight" });
   await expect(card.getByText("Viel Spaß!")).toBeVisible();

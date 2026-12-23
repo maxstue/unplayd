@@ -1,7 +1,12 @@
 export default defineNuxtConfig({
   compatibilityDate: "2026-10-15",
   telemetry: false,
-  css: ["~/assets/main.css", "~/assets/library.css", "~/assets/next-game.css"],
+  css: [
+    "~/assets/main.css",
+    "~/assets/library.css",
+    "~/assets/next-game.css",
+    "~/assets/game-die.css",
+  ],
   app: {
     head: {
       title: "Unplayd",

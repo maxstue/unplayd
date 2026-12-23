@@ -152,7 +152,7 @@ const summary = computed(() => [
           ><NuxtLink :to="{ path: '/library', query: { status: 'completed' } }"
             >Abgeschlossen <span v-if="overview">{{ overview.statuses.completed }}</span></NuxtLink
           ><NuxtLink to="/next-game"
-            >Nächstes Spiel ziehen
+            >Nächstes Spiel würfeln
             <svg
               viewBox="0 0 24 24"
               fill="none"

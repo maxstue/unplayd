@@ -48,6 +48,7 @@
   color: var(--accent-foreground);
 }
 .die-scene {
+  position: relative;
   display: block;
   width: var(--die-size);
   height: var(--die-size);
@@ -68,9 +69,6 @@
 .die-scene,
 .die {
   transform-style: preserve-3d;
-}
-.die-scene {
-  position: relative;
 }
 /* The outer tilt keeps three faces visible whichever number is in front. */
 .die {

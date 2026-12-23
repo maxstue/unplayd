@@ -49,7 +49,6 @@
   gap: 1rem;
   align-items: start;
 }
-.account-form > .auth-error,
 .account-form > .dialog-actions {
   grid-column: 1 / -1;
 }

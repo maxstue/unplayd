@@ -212,13 +212,15 @@ test("the password changes only with the correct current password", async ({ pag
   await expect(page.getByText("alice@example.com")).toBeVisible();
   await page.getByRole("button", { name: "Passwort ändern" }).click();
   await expect(page.getByLabel("Aktuelles Passwort")).toBeFocused();
+  await expect(page.getByText("E-Mail-Adresse")).toBeHidden();
   const save = async (current: string) => {
     await page.getByLabel("Aktuelles Passwort").fill(current);
     await page.getByLabel("Neues Passwort").fill("another-long-password");
     await page.getByRole("button", { name: "Speichern", exact: true }).click();
   };
   await save("wrong-password");
-  await expect(page.getByRole("alert")).toHaveText("Das aktuelle Passwort stimmt nicht.");
+  await expect(toast(page, "Das aktuelle Passwort stimmt nicht.")).toBeVisible();
+  await expect(page.getByLabel("Aktuelles Passwort")).toBeFocused();
   await save("test-password-only");
   await expect(toast(page, "Passwort geändert. Andere Geräte wurden abgemeldet.")).toBeVisible();
   await expect(page.getByLabel("Neues Passwort")).toBeHidden();

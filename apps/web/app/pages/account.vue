@@ -21,6 +21,9 @@ const newPassword = ref("");
 const editing = ref(false);
 const editButton = ref<HTMLButtonElement>();
 const passwordForm = ref<HTMLFormElement>();
+function focusCurrentPassword() {
+  passwordForm.value?.querySelector<HTMLInputElement>("#current-password")?.focus();
+}
 async function togglePassword(open: boolean) {
   editing.value = open;
   currentPassword.value = "";
@@ -28,7 +31,7 @@ async function togglePassword(open: boolean) {
   failure.value = undefined;
   await nextTick();
   if (open) {
-    passwordForm.value?.querySelector<HTMLInputElement>("#current-password")?.focus();
+    focusCurrentPassword();
   } else {
     editButton.value?.focus();
   }
@@ -37,8 +40,11 @@ async function savePassword() {
   if (await changePassword(currentPassword.value, newPassword.value)) {
     notify.success("Passwort geändert. Andere Geräte wurden abgemeldet.");
     await togglePassword(false);
-  } else {
+  } else if (failure.value) {
+    notify.error(failure.value.message);
     currentPassword.value = "";
+    await nextTick();
+    focusCurrentPassword();
   }
 }
 
@@ -104,15 +110,16 @@ async function confirmDelete() {
           @submit.prevent="savePassword()"
         >
           <!-- Tells password managers which login the new password belongs to. -->
-          <label for="account-username" hidden>E-Mail-Adresse</label>
-          <input
-            id="account-username"
-            type="text"
-            autocomplete="username"
-            :value="email"
-            readonly
-            hidden
-          />
+          <div hidden>
+            <label for="account-username">E-Mail-Adresse</label>
+            <input
+              id="account-username"
+              type="text"
+              autocomplete="username"
+              :value="email"
+              readonly
+            />
+          </div>
           <PasswordField
             id="current-password"
             v-model="currentPassword"
@@ -126,9 +133,6 @@ async function confirmDelete() {
             is-new
             :disabled="!!pending"
           />
-          <p v-if="failure?.action === 'password'" role="alert" class="auth-error">
-            {{ failure.message }}
-          </p>
           <div class="dialog-actions">
             <button
               type="button"
@@ -187,7 +191,8 @@ async function confirmDelete() {
           label="Zur Bestätigung dein Passwort"
           :disabled="!!pending"
         />
-        <p v-if="failure?.action === 'delete'" role="alert" class="auth-error">
+        <!-- Not a toast: the modal dialog covers them. -->
+        <p v-if="failure?.action === 'delete'" role="alert" class="error-message">
           {{ failure.message }}
         </p>
         <div class="dialog-actions">

@@ -42,7 +42,6 @@ export default defineNuxtConfig({
     "/games/**": { headers: { "Cache-Control": "no-store" } },
     "/sign-in/**": { headers: { "Cache-Control": "no-store" } },
     "/sign-up/**": { headers: { "Cache-Control": "no-store" } },
-    "/api/**": { headers: { "Cache-Control": "no-store" } },
   },
   typescript: { strict: true },
 });

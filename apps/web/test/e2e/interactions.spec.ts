@@ -1,4 +1,5 @@
-import { test, expect, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
+import { test } from "./hydrated-test";
 
 const knight = "10000000-0000-4000-8000-000000000001";
 const celeste = "10000000-0000-4000-8000-000000000002";

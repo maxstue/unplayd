@@ -14,12 +14,14 @@ import (
 	"testing"
 
 	"github.com/maxstue/unplayd/apps/api/internal/requestid"
+	"go.opentelemetry.io/otel/trace"
 )
 
 type report struct {
 	Event      string `json:"event"`
 	Properties struct {
 		RequestID  string `json:"requestId"`
+		TraceID    string `json:"traceId"`
 		Profile    *bool  `json:"$process_person_profile"`
 		Exceptions []struct {
 			Type, Value string
@@ -55,19 +57,21 @@ func TestErrorLogsAreReportedToPostHog(t *testing.T) {
 		t.Fatal(err)
 	}
 	logger.WarnContext(t.Context(), "only logged")
-	logger.ErrorContext(requestid.With(context.Background(), "request-1"), "request failed", "error", "database down", "query", "private text")
+	ctx := trace.ContextWithSpanContext(requestid.With(context.Background(), "request-1"),
+		trace.NewSpanContext(trace.SpanContextConfig{TraceID: trace.TraceID{1}, SpanID: trace.SpanID{1}}))
+	logger.ErrorContext(ctx, "request failed", "error", "private text", "query", "private text")
 	if err := shutdown(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 
-	if logs := stdout.String(); !strings.Contains(logs, "only logged") || !strings.Contains(logs, "request failed") {
+	if logs := stdout.String(); !strings.Contains(logs, "only logged") || !strings.Contains(logs, "private text") || !strings.Contains(logs, `"traceId":"01`) {
 		t.Fatalf("stdout = %s", logs)
 	}
 	if len(bodies) != 1 {
 		t.Fatalf("requests = %d, want 1", len(bodies))
 	}
 	if strings.Contains(bodies[0], "private text") {
-		t.Fatal("report contains an attribute other than the error")
+		t.Fatal("report contains a log attribute")
 	}
 	var batch struct {
 		Batch []report `json:"batch"`
@@ -79,11 +83,11 @@ func TestErrorLogsAreReportedToPostHog(t *testing.T) {
 		t.Fatalf("batch = %s", bodies[0])
 	}
 	got := batch.Batch[0].Properties
-	if got.RequestID != "request-1" || got.Profile == nil || *got.Profile {
+	if got.RequestID != "request-1" || got.TraceID != (trace.TraceID{1}).String() || got.Profile == nil || *got.Profile {
 		t.Fatalf("properties = %+v", got)
 	}
 	exception := got.Exceptions[0]
-	if exception.Type != "request failed" || exception.Value != "database down" {
+	if exception.Type != "request failed" || exception.Value != "request failed" {
 		t.Fatalf("exception = %+v", exception)
 	}
 	frames := exception.Stacktrace.Frames

@@ -28,6 +28,8 @@ import (
 //     OTEL_SDK_DISABLED=true turns it off regardless.
 //   - PostHog error tracking receives error logs. It is off unless POSTHOG_API_KEY
 //     is set; POSTHOG_HOST replaces the EU region.
+//
+// Exports hold no query strings, headers or error messages; stdout keeps the messages.
 func Setup(ctx context.Context, stdout io.Writer, getenv func(string) string) (logger *slog.Logger, shutdown func(context.Context) error, err error) {
 	handlers := []slog.Handler{slog.NewJSONHandler(stdout, nil)}
 	var stops []func(context.Context) error
@@ -76,7 +78,7 @@ func newExporter(ctx context.Context) (slog.Handler, func(context.Context) error
 	if err != nil {
 		return nil, nil, errors.Join(err, spans.Shutdown(ctx), metrics.Shutdown(ctx))
 	}
-	tracerProvider := sdktrace.NewTracerProvider(sdktrace.WithBatcher(spans), sdktrace.WithResource(res))
+	tracerProvider := sdktrace.NewTracerProvider(sdktrace.WithBatcher(privateSpanExporter{spans}), sdktrace.WithResource(res))
 	meterProvider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(metrics), sdkmetric.WithResource(res))
 	loggerProvider := sdklog.NewLoggerProvider(sdklog.WithProcessor(sdklog.NewBatchProcessor(logs)), sdklog.WithResource(res))
 	otel.SetTracerProvider(tracerProvider)
@@ -88,5 +90,5 @@ func newExporter(ctx context.Context) (slog.Handler, func(context.Context) error
 	shutdown := func(ctx context.Context) error {
 		return errors.Join(tracerProvider.Shutdown(ctx), meterProvider.Shutdown(ctx), loggerProvider.Shutdown(ctx))
 	}
-	return exported, shutdown, nil
+	return privateLogHandler{exported}, shutdown, nil
 }

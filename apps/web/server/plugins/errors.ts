@@ -1,5 +1,4 @@
-import { PostHog } from "posthog-node";
-import { posthogHost, reportError } from "../posthog";
+import { createClient, reportError } from "../posthog";
 
 // Nitro auto-imports are used on purpose: they type nitroApp.
 export default defineNitroPlugin((nitroApp) => {
@@ -7,7 +6,7 @@ export default defineNitroPlugin((nitroApp) => {
   if (!posthogKey) {
     return;
   }
-  const client = new PostHog(posthogKey, { host: posthogHost, flushAt: 1 });
+  const client = createClient(posthogKey);
   nitroApp.hooks.hook("error", (error, { event }) => reportError(client, error, event));
   nitroApp.hooks.hook("close", () => client.shutdown());
 });

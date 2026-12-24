@@ -1,5 +1,6 @@
 import { gunzipSync } from "node:zlib";
-import { test, expect, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
+import { test } from "./hydrated-test";
 
 const origin = "http://127.0.0.1:9346";
 

@@ -6,12 +6,6 @@ COPY apps/web/package.json apps/web/package.json
 COPY apps/api/package.json apps/api/package.json
 RUN pnpm install --frozen-lockfile --ignore-scripts
 COPY apps/web apps/web
-# Optional source map upload to PostHog (modules/source-maps.ts). Railway passes service variables as
-# build arguments; they stay in this stage.
-ARG HOG_HOST=https://eu.posthog.com
-ARG HOG_PROJECT_ID
-ARG HOG_PERSONAL_API_KEY
-ARG RAILWAY_GIT_COMMIT_SHA
 RUN pnpm exec vp run build:web
 
 FROM node:24.24.0-bookworm-slim

@@ -110,11 +110,6 @@ export default defineRailway(() => {
       NUXT_CLERK_SECRET_KEY: preserve(),
       // PostHog project token for analytics and error tracking; off while it is missing.
       NUXT_PUBLIC_POSTHOG_KEY: preserve(),
-      // Source map upload during the image build; off while the key is missing. The personal API
-      // key needs only the scope error_tracking:write.
-      HOG_HOST: "https://eu.posthog.com",
-      HOG_PROJECT_ID: preserve(),
-      HOG_PERSONAL_API_KEY: preserve(),
       ...otel("web"),
     },
   });

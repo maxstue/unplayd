@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { GameCardModel } from "#shared/catalog";
-withDefaults(
+const props = withDefaults(
   defineProps<{
     game: GameCardModel;
     returnTo?: string;
@@ -12,12 +12,13 @@ withDefaults(
   }>(),
   { favorite: undefined, returnTo: undefined, subtitle: undefined },
 );
+const accent = useCoverAccent(() => props.game.coverUrl);
 const emit = defineEmits<{ favorite: [] }>();
 const route = useRoute();
 </script>
 
 <template>
-  <article class="group/card relative min-w-0">
+  <article v-bind="accent" class="group/card relative min-w-0">
     <!-- Revealed on hover or focus; favorites and touch devices always show it. -->
     <FavoriteButton
       v-if="favorite !== undefined"

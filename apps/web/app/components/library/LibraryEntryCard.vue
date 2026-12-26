@@ -13,6 +13,7 @@ const props = defineProps<{
   /** What the current order is about, such as how long the game has been waiting. */
   meta?: string;
 }>();
+const accent = useCoverAccent(() => props.entry.game.coverUrl);
 const emit = defineEmits<{ status: [status: PlayStatus]; favorite: []; remove: [] }>();
 const statusSelect = useTemplateRef<HTMLSelectElement>("statusSelect");
 // The optimistic change removes the quick action, so focus moves to the status it changed once
@@ -39,7 +40,7 @@ watch(
 </script>
 
 <template>
-  <article class="group/card @container relative min-w-0" :aria-busy="!!saving">
+  <article v-bind="accent" class="group/card @container relative min-w-0" :aria-busy="!!saving">
     <NuxtLink
       :to="{ path: `/games/${entry.gameId}`, query: { returnTo } }"
       class="block text-inherit no-underline"

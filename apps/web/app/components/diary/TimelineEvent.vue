@@ -2,6 +2,7 @@
 import { eventLabels, ratingWords, type LibraryEventView } from "#shared/timeline";
 /** One event. A finished game gets room in the diary; on its own page the game is not repeated. */
 const props = defineProps<{ event: LibraryEventView; withinGame?: boolean; returnTo?: string }>();
+const accent = useCoverAccent(() => props.event.game.coverUrl);
 const emit = defineEmits<{ remove: [] }>();
 // Deleting cannot be undone, so the first click only asks.
 const asking = ref(false);
@@ -22,6 +23,7 @@ const dayName = computed(() =>
 
 <template>
   <li
+    v-bind="accent"
     class="group/event hairline relative grid gap-x-[clamp(0.75rem,2vw,1.5rem)] py-4"
     :class="[
       withinGame

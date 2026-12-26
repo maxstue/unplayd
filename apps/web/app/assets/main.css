@@ -24,7 +24,7 @@
   --ring: #fafafa;
   --radius: 0.5rem;
 
-  /* Additions to the shadcn/ui set. */
+  /* Additions to the shadcn/ui set. `game` is orange only where no cover sets it. */
   --game: #ff6b3d;
   --game-fill: #ff6b3d;
   --game-fill-foreground: #111;
@@ -74,6 +74,17 @@
     --stage-opacity: 0.32;
     --stage-brightness: 1.45;
     --shadow-color: rgb(0 0 0 / 20%);
+  }
+}
+
+/* `game` colors taken from a cover (`useCoverAccent`); a fixed lightness keeps them readable. */
+.cover-accent {
+  --game: oklch(0.72 var(--cover-chroma) var(--cover-hue));
+  --game-fill: oklch(0.72 var(--cover-chroma) var(--cover-hue));
+  --die-shine: oklch(0.8 var(--cover-chroma) var(--cover-hue));
+  --die-edge: oklch(0.58 var(--cover-chroma) var(--cover-hue));
+  @media (prefers-color-scheme: light) {
+    --game: oklch(0.55 var(--cover-chroma) var(--cover-hue));
   }
 }
 

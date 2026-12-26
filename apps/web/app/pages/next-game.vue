@@ -57,7 +57,11 @@ const {
   refresh: refreshPlatforms,
 } = useLazyFetch<LibraryPlatforms>("/api/library/platforms");
 // The page's first shelf of the backlog, longest waiting first. Decorative, so it may be missing.
-const { data: backlog, refresh: refreshBacklog } = useLazyFetch<LibraryPageView>("/api/library", {
+const {
+  data: backlog,
+  status: backlogStatus,
+  refresh: refreshBacklog,
+} = useLazyFetch<LibraryPageView>("/api/library", {
   query: computed(() => ({
     status: "backlog",
     sort: "oldest",
@@ -156,7 +160,10 @@ async function startGame() {
 
 <template>
   <section>
-    <GameStage :src="entry?.game.coverUrl" />
+    <GameStage
+      :loading="!entry && !backlog && backlogStatus !== 'error'"
+      :src="(entry ?? backlog?.items[0])?.game.coverUrl"
+    />
     <div class="mb-8 flex flex-wrap items-end justify-between gap-x-8 gap-y-5">
       <h1>Was spielst du als Nächstes?</h1>
       <div class="basis-60 max-phone:basis-full">

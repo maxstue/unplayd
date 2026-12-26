@@ -55,7 +55,7 @@ const yearLink = (value: number) => ({
 
 <template>
   <div>
-    <GameStage v-if="events" :src="events[0]?.game.coverUrl" />
+    <GameStage :loading="!events && !failed" :src="events?.[0]?.game.coverUrl" />
     <header class="flex flex-wrap items-end justify-between gap-x-10 gap-y-4 tablet:pt-6">
       <div class="flex items-end gap-1">
         <h1 class="-ml-1 pr-2 text-year leading-[0.8] font-strong tracking-[-0.07em]">

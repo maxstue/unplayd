@@ -840,3 +840,44 @@ test("related games preserve the draft and navigation context", async ({ page })
   );
   await expect(section).toHaveCount(0);
 });
+
+test("a page takes its accent from the cover and drops it without one", async ({ page }) => {
+  // The provider's server is cross-origin and allows reading, like this one.
+  const coverUrl = "https://covers.example/blue.svg";
+  await page.route(coverUrl, (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      headers: { "Access-Control-Allow-Origin": "*" },
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="264" height="352"><rect width="264" height="352" fill="#1e50dc"/></svg>',
+    }),
+  );
+  await page.route(/\/api\/library\?/, async (route) => {
+    const response = await route.fetch();
+    const list = await response.json();
+    for (const { game } of list.items) {
+      game.coverUrl = coverUrl;
+    }
+    await route.fulfill({ response, json: list });
+  });
+  await page.goto("/library?status=backlog");
+  const shell = page.locator("[data-tab-bar]");
+  await expect(shell).toHaveClass(/cover-accent/);
+  const hue = await shell.evaluate((element) => element.style.getPropertyValue("--cover-hue"));
+  expect(Number(hue)).toBeGreaterThan(250);
+  expect(Number(hue)).toBeLessThan(275);
+  // Another tab loads its games anew; the accent must not fall back meanwhile.
+  await shell.evaluate((element) => {
+    new MutationObserver(() => {
+      if (!element.classList.contains("cover-accent")) {
+        element.dataset.accentLost = "";
+      }
+    }).observe(element, { attributeFilter: ["class"] });
+  });
+  await page.getByRole("link", { name: /^Alle/ }).click();
+  await expect(page).toHaveURL(/\/library$/);
+  await expect(page.locator("article").first()).toBeVisible();
+  await expect(shell).not.toHaveAttribute("data-accent-lost");
+  await page.getByRole("link", { name: "Konto", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Konto", exact: true })).toBeVisible();
+  await expect(shell).not.toHaveClass(/cover-accent/);
+});

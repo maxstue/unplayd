@@ -18,6 +18,8 @@ const section = computed(() => {
     : route.path;
   return path.split("?")[0];
 });
+const pageCover = usePageCover();
+const accent = useCoverAccent(() => pageCover.value?.src);
 const knownEntries = useKnownEntries();
 watch(userId, (current, previous) => {
   if (previous && current !== previous) {
@@ -30,6 +32,7 @@ watch(userId, (current, previous) => {
 
 <template>
   <div
+    v-bind="accent"
     class="group/shell relative isolate flex min-h-dvh flex-col max-tablet:data-tab-bar:pb-[calc(64px+env(safe-area-inset-bottom))]"
     :data-tab-bar="signedIn ? '' : undefined"
   >

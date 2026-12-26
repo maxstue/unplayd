@@ -155,6 +155,7 @@ function filter(key: "platformId" | "favorite" | "sort", value?: string) {
 
 <template>
   <section>
+    <GameStage :loading="loading" :src="page?.items[0]?.game.coverUrl" />
     <h1 ref="heading" class="sr-only" tabindex="-1">Bibliothek</h1>
     <nav
       ref="statusNav"

@@ -84,7 +84,7 @@ async function change(list: typeof playing, entry: LibraryEntryView, status: Pla
 
 <template>
   <div class="grid gap-12 *:min-w-0">
-    <GameStage v-if="!loading" :src="first?.game.coverUrl" />
+    <GameStage :loading="loading" :src="(first ?? resting[0])?.game.coverUrl" />
     <template v-if="loading">
       <h1 class="sr-only">Übersicht</h1>
       <output class="state-message">Spiele werden geladen …</output>

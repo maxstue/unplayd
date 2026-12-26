@@ -98,6 +98,11 @@ useHead({ title: () => (enabled.value ? "Suche · Unplayd" : "Unplayd") });
   <section aria-labelledby="discover-title">
     <template v-if="enabled">
       <h1 id="discover-title" class="sr-only">Suche</h1>
+      <GameStage
+        v-if="query"
+        :loading="status === 'loading' && !visibleItems.length"
+        :src="visibleItems[0]?.game.coverUrl"
+      />
       <GameSearchField
         :query="query"
         :enabled="enabled"

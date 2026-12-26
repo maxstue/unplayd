@@ -57,11 +57,7 @@ const {
   refresh: refreshPlatforms,
 } = useLazyFetch<LibraryPlatforms>("/api/library/platforms");
 // The page's first shelf of the backlog, longest waiting first. Decorative, so it may be missing.
-const {
-  data: backlog,
-  status: backlogStatus,
-  refresh: refreshBacklog,
-} = useLazyFetch<LibraryPageView>("/api/library", {
+const { data: backlog, refresh: refreshBacklog } = useLazyFetch<LibraryPageView>("/api/library", {
   query: computed(() => ({
     status: "backlog",
     sort: "oldest",
@@ -160,10 +156,7 @@ async function startGame() {
 
 <template>
   <section>
-    <GameStage
-      :loading="!entry && !backlog && backlogStatus !== 'error'"
-      :src="(entry ?? backlog?.items[0])?.game.coverUrl"
-    />
+    <GameStage :src="entry?.game.coverUrl" />
     <div class="mb-8 flex flex-wrap items-end justify-between gap-x-8 gap-y-5">
       <h1>Was spielst du als Nächstes?</h1>
       <div class="basis-60 max-phone:basis-full">
@@ -279,7 +272,7 @@ async function startGame() {
             <span
               v-for="piece in 14"
               :key="piece"
-              class="absolute size-2 rotate-[calc(var(--piece)*1turn/14)] animate-confetti rounded-[0.1rem] bg-game opacity-0 even:[--reach:8rem] even:[animation-duration:0.7s] nth-[3n]:rounded-full nth-[3n]:bg-confetti-gold nth-[3n+1]:bg-confetti-pink"
+              class="absolute size-2 rotate-[calc(var(--piece)*1turn/14)] animate-confetti rounded-[0.1rem] bg-brand opacity-0 even:[--reach:8rem] even:[animation-duration:0.7s] nth-[3n]:rounded-full nth-[3n]:bg-confetti-gold nth-[3n+1]:bg-confetti-pink"
               :style="{ '--piece': piece }"
             />
           </span>

@@ -18,7 +18,7 @@ defineProps<{ games: LibraryEventView["game"][]; current?: boolean }>();
       />
       <span
         v-if="current && !games.length"
-        class="block aspect-3/4 rounded-t-xs border-[1.5px] border-b-0 border-dashed border-game"
+        class="block aspect-3/4 rounded-t-xs border-[1.5px] border-b-0 border-dashed border-brand"
       />
     </div>
     <span class="min-h-6.5 pt-1.5 leading-snug"><slot /></span>

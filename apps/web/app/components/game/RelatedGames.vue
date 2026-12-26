@@ -51,7 +51,7 @@ function select(kind: Filter) {
         v-for="kind in filters"
         :key="kind"
         type="button"
-        class="-mb-px min-w-11 rounded-none border-0 border-b-3 border-transparent bg-transparent px-0.5 py-3 text-muted-foreground hover:text-foreground aria-pressed:border-game aria-pressed:text-foreground"
+        class="-mb-px min-w-11 rounded-none border-0 border-b-3 border-transparent bg-transparent px-0.5 py-3 text-muted-foreground hover:text-foreground aria-pressed:border-brand aria-pressed:text-foreground"
         :aria-pressed="selected === kind"
         @click="select(kind)"
       >

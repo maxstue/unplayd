@@ -18,8 +18,6 @@ const section = computed(() => {
     : route.path;
   return path.split("?")[0];
 });
-const pageCover = usePageCover();
-const accent = useCoverAccent(() => pageCover.value?.src);
 const knownEntries = useKnownEntries();
 watch(userId, (current, previous) => {
   if (previous && current !== previous) {
@@ -32,7 +30,6 @@ watch(userId, (current, previous) => {
 
 <template>
   <div
-    v-bind="accent"
     class="group/shell relative isolate flex min-h-dvh flex-col max-tablet:data-tab-bar:pb-[calc(64px+env(safe-area-inset-bottom))]"
     :data-tab-bar="signedIn ? '' : undefined"
   >
@@ -45,7 +42,7 @@ watch(userId, (current, previous) => {
           :to="signedIn ? '/dashboard' : '/'"
           class="inline-flex items-baseline text-[1.3125rem] font-bold tracking-[-0.045em] text-foreground no-underline"
           >Unplayd<span
-            class="ml-[0.2em] h-[0.72em] w-[0.17em] origin-bottom-left -rotate-14 rounded-[1px] bg-game"
+            class="ml-[0.2em] h-[0.72em] w-[0.17em] origin-bottom-left -rotate-14 rounded-[1px] bg-brand"
             aria-hidden="true"
         /></NuxtLink>
         <!-- On phones a tab bar: always visible and within thumb reach. -->
@@ -63,13 +60,13 @@ watch(userId, (current, previous) => {
             :aria-label="item.label"
             ><AppIcon
               :name="item.icon"
-              class="group-aria-[current=page]/tab:text-game tablet:hidden" /><span
+              class="group-aria-[current=page]/tab:text-brand tablet:hidden" /><span
               class="tablet:hidden"
               >{{ "short" in item ? item.short : item.label }}</span
             ><span class="max-tablet:hidden">{{ item.label }}</span
             ><span
               v-if="section === item.path"
-              class="absolute inset-x-0 bottom-0 h-0.5 bg-game max-tablet:hidden"
+              class="absolute inset-x-0 bottom-0 h-0.5 bg-brand max-tablet:hidden"
               aria-hidden="true"
           /></NuxtLink>
         </nav>

@@ -24,10 +24,10 @@
   --ring: #fafafa;
   --radius: 0.5rem;
 
-  /* Additions to the shadcn/ui set. Without a cover the `game` colors are plain grays. */
-  --cover-chroma: 0;
-  --cover-hue: 0;
-  --game-fill-foreground: #111;
+  /* Additions to the shadcn/ui set. */
+  --brand: #a8a2ff;
+  --brand-fill: #a8a2ff;
+  --brand-fill-foreground: #111;
   /* Secondary text on top of a stage. */
   --stage-foreground: #dedede;
   --shelf: #3a3a3a;
@@ -38,6 +38,8 @@
   --overlay: rgb(0 0 0 / 48%);
   --confetti-gold: #fcd34d;
   --confetti-pink: #f0abfc;
+  --die-shine: #bdb8ff;
+  --die-edge: #7d76d8;
   --die-shadow: #000;
   --stage-opacity: 0.34;
   --stage-brightness: 1;
@@ -63,6 +65,7 @@
     --border: #e2e2e2;
     --input: #8c8c8c;
     --ring: #0a0a0a;
+    --brand: #635bd0;
     --stage-foreground: #383838;
     --shelf: #d2d2d2;
     --border-strong: #cfcfcf;
@@ -71,18 +74,6 @@
     --stage-opacity: 0.32;
     --stage-brightness: 1.45;
     --shadow-color: rgb(0 0 0 / 20%);
-  }
-}
-
-/* `game` colors taken from a cover (`useCoverAccent`); a fixed lightness keeps them readable. */
-:root,
-.cover-accent {
-  --game: oklch(0.72 var(--cover-chroma) var(--cover-hue));
-  --game-fill: oklch(0.72 var(--cover-chroma) var(--cover-hue));
-  --die-shine: oklch(0.8 var(--cover-chroma) var(--cover-hue));
-  --die-edge: oklch(0.58 var(--cover-chroma) var(--cover-hue));
-  @media (prefers-color-scheme: light) {
-    --game: oklch(0.55 var(--cover-chroma) var(--cover-hue));
   }
 }
 
@@ -105,9 +96,9 @@
   --color-destructive: var(--destructive);
   --color-border: var(--border);
   --color-border-strong: var(--border-strong);
-  --color-game: var(--game);
-  --color-game-fill: var(--game-fill);
-  --color-game-fill-foreground: var(--game-fill-foreground);
+  --color-brand: var(--brand);
+  --color-brand-fill: var(--brand-fill);
+  --color-brand-fill-foreground: var(--brand-fill-foreground);
   --color-stage-foreground: var(--stage-foreground);
   --color-shelf: var(--shelf);
   --color-input: var(--input);

@@ -11,7 +11,6 @@ const chosen = ref<string>();
 const selected = computed(
   () => props.entries.find(({ gameId }) => gameId === chosen.value) ?? props.entries[0],
 );
-const accent = useCoverAccent(() => selected.value?.game.coverUrl);
 const note = ref("");
 const tooLong = computed(() => [...note.value.trim()].length > eventNoteMaxLength);
 const id = useId();
@@ -26,7 +25,7 @@ async function save() {
 </script>
 
 <template>
-  <form v-if="selected" v-bind="accent" :aria-labelledby="`${id}-title`" @submit.prevent="save()">
+  <form v-if="selected" :aria-labelledby="`${id}-title`" @submit.prevent="save()">
     <h2 :id="`${id}-title`" class="mb-3">Heute gespielt?</h2>
     <div class="flex items-start gap-6 max-phone:flex-col max-phone:gap-4">
       <fieldset v-if="entries.length > 1" class="flex flex-wrap items-end gap-2.5 pt-1">
@@ -59,7 +58,7 @@ async function save() {
         <textarea
           :id="`${id}-note`"
           v-model="note"
-          class="block field-sizing-content min-h-0 resize-none rounded-none border-0 border-b-2 border-border-strong bg-transparent px-0 pt-0 pb-2 text-note/snug font-medium outline-none placeholder:text-stage-foreground focus:border-game"
+          class="block field-sizing-content min-h-0 resize-none rounded-none border-0 border-b-2 border-border-strong bg-transparent px-0 pt-0 pb-2 text-note/snug font-medium outline-none placeholder:text-stage-foreground focus:border-brand"
           rows="1"
           placeholder="Wie weit bist du gekommen?"
           :aria-invalid="tooLong"

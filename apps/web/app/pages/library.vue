@@ -155,7 +155,6 @@ function filter(key: "platformId" | "favorite" | "sort", value?: string) {
 
 <template>
   <section>
-    <GameStage :loading="loading" :src="page?.items[0]?.game.coverUrl" />
     <h1 ref="heading" class="sr-only" tabindex="-1">Bibliothek</h1>
     <nav
       ref="statusNav"
@@ -166,7 +165,7 @@ function filter(key: "platformId" | "favorite" | "sort", value?: string) {
         v-for="tab in tabs"
         :key="tab.label"
         :to="tab.to"
-        class="flex min-h-12 flex-none items-center gap-1.5 border-b-3 border-transparent text-xl font-strong tracking-[-0.035em] text-muted-foreground no-underline hover:text-foreground aria-[current=page]:border-game aria-[current=page]:text-foreground max-phone:text-lg"
+        class="flex min-h-12 flex-none items-center gap-1.5 border-b-3 border-transparent text-xl font-strong tracking-[-0.035em] text-muted-foreground no-underline hover:text-foreground aria-[current=page]:border-brand aria-[current=page]:text-foreground max-phone:text-lg"
         :aria-current="filters.status === tab.status ? 'page' : undefined"
         >{{ tab.label }}
         <span v-if="tab.count !== undefined" class="text-sm font-normal tracking-normal">{{

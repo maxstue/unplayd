@@ -36,6 +36,9 @@ type Library interface {
 	Overview(ctx context.Context, userID string) (library.Overview, error)
 	Platforms(ctx context.Context, userID string) ([]library.Platform, error)
 	NextGame(ctx context.Context, userID, platformID, excludeGameID string) (*library.Entry, error)
+	Events(ctx context.Context, userID string, filter library.EventFilter) ([]library.Event, error)
+	LogPlayed(ctx context.Context, userID, gameID string, note *string) (library.Event, error)
+	DeleteEvent(ctx context.Context, userID, eventID string) error
 }
 
 // Authenticate verifies a bearer token and returns its user. Token failures
@@ -103,6 +106,9 @@ func NewHandler(deps Dependencies) http.Handler {
 	handle("GET /library/overview", api.libraryOverview)
 	handle("GET /library/platforms", api.libraryPlatforms)
 	handle("GET /library/next-game", api.nextGame)
+	handle("GET /library/events", api.libraryEvents)
+	handle("POST /library/events", api.logPlayed)
+	handle("DELETE /library/events/{eventId}", api.deleteLibraryEvent)
 	handle("GET /library/{gameId}", api.libraryEntry)
 	handle("PATCH /library/{gameId}", api.updateLibraryEntry)
 	handle("DELETE /library/{gameId}", api.removeFromLibrary)

@@ -33,6 +33,10 @@ var (
 // Statuses are the play states, in display order.
 var Statuses = []string{"backlog", "playing", "paused", "completed", "dropped"}
 
+// Sorts are the list orders: by when an entry was added, by title, or by
+// the latest status change. The first is the default.
+var Sorts = []string{"newest", "oldest", "title", "status_changed"}
+
 var ownerships = []string{"owned", "wishlist", "subscription"}
 
 const (
@@ -40,6 +44,8 @@ const (
 	MaxLimit = 50
 	// MaxNoteLength is the note limit in characters, as PostgreSQL counts them.
 	MaxNoteLength = 10000
+	// cursorTitleLength is how many characters of a title the title order compares.
+	cursorTitleLength = 32
 	// maxCursorLength rejects oversized cursors before decoding them.
 	maxCursorLength = 512
 	// msgUnknownGame rejects entries for games that are missing or no longer active.
@@ -60,6 +66,8 @@ type Entry struct {
 	Note      *string
 	CreatedAt time.Time
 	UpdatedAt time.Time
+	// StatusChangedAt is nil while the status has not changed since it is recorded.
+	StatusChangedAt *time.Time
 }
 
 // Game is the current catalog state of an entry's game.
@@ -108,11 +116,13 @@ type Filter struct {
 	Ownership     string
 	PlatformID    string
 	FavoritesOnly bool
-	Limit         int
-	Cursor        string
+	// Sort is one of Sorts; empty means the default.
+	Sort   string
+	Limit  int
+	Cursor string
 }
 
-// Page is one page of entries, newest first.
+// Page is one page of entries in the filter's order.
 type Page struct {
 	Entries    []Entry
 	NextCursor string
@@ -219,7 +229,7 @@ func matches(entry Entry, request AddRequest) error {
 // Update applies patch to the user's entry. A patch that sets a value on an
 // untracked game first adds the game to the wishlist; a patch that only
 // removes values fails with ErrNotFound there. updatedAt changes only when a
-// value does.
+// value does. A new status also becomes an event of the game.
 func (s *Store) Update(ctx context.Context, userID, gameID string, patch Patch) (Entry, error) {
 	gameID, err := canonicalID("gameId", gameID)
 	if err != nil {
@@ -254,6 +264,11 @@ func (s *Store) Update(ctx context.Context, userID, gameID string, patch Patch) 
 				UserID: userID, GameID: gameID, Status: next.Status, Favorite: next.Favorite, Rating: next.Rating, Note: next.Note,
 			}); err != nil {
 				return err
+			}
+			if next.Status != current.Status {
+				if err := q.InsertStatusEvent(ctx, librarydb.InsertStatusEventParams{UserID: userID, GameID: gameID, Status: next.Status}); err != nil {
+					return err
+				}
 			}
 		}
 		entry, err = get(ctx, q, userID, gameID)
@@ -348,18 +363,37 @@ func (s *Store) List(ctx context.Context, userID string, filter Filter) (Page, e
 }
 
 // cursor is the position after the last entry of a page, bound to the
-// filter that produced it.
+// filter that produced it. Title orders continue after Title, all others
+// after Time.
 type cursor struct {
-	CreatedAt     time.Time `json:"createdAt"`
-	ID            string    `json:"id"`
-	Status        string    `json:"status,omitempty"`
-	Ownership     string    `json:"ownership,omitempty"`
-	PlatformID    string    `json:"platformId,omitempty"`
-	FavoritesOnly bool      `json:"favorite,omitempty"`
+	Time          *time.Time `json:"time,omitempty"`
+	Title         *string    `json:"title,omitempty"`
+	ID            string     `json:"id"`
+	Status        string     `json:"status,omitempty"`
+	Ownership     string     `json:"ownership,omitempty"`
+	PlatformID    string     `json:"platformId,omitempty"`
+	FavoritesOnly bool       `json:"favorite,omitempty"`
+	Sort          string     `json:"sort"`
 }
 
 func (f Filter) position(last Entry) cursor {
-	return cursor{CreatedAt: last.CreatedAt, ID: last.ID, Status: f.Status, Ownership: f.Ownership, PlatformID: f.PlatformID, FavoritesOnly: f.FavoritesOnly}
+	c := cursor{ID: last.ID, Status: f.Status, Ownership: f.Ownership, PlatformID: f.PlatformID, FavoritesOnly: f.FavoritesOnly, Sort: f.Sort}
+	switch f.Sort {
+	case "title":
+		title := []rune(last.Game.Title)
+		start := string(title[:min(len(title), cursorTitleLength)])
+		c.Title = &start
+	case "status_changed":
+		// The query sorts entries without a recorded change at the epoch.
+		changed := time.Unix(0, 0).UTC()
+		if last.StatusChangedAt != nil {
+			changed = *last.StatusChangedAt
+		}
+		c.Time = &changed
+	default:
+		c.Time = &last.CreatedAt
+	}
+	return c
 }
 
 func (c cursor) encode() string {
@@ -368,7 +402,12 @@ func (c cursor) encode() string {
 }
 
 func (f *Filter) params(userID string) (librarydb.ListEntriesParams, error) {
+	if f.Sort == "" {
+		f.Sort = Sorts[0]
+	}
 	switch {
+	case !slices.Contains(Sorts, f.Sort):
+		return librarydb.ListEntriesParams{}, invalid("sort must be one of %s", strings.Join(Sorts, ", "))
 	case f.Status != "" && !slices.Contains(Statuses, f.Status):
 		return librarydb.ListEntriesParams{}, invalid("status must be one of %s", strings.Join(Statuses, ", "))
 	case f.Ownership != "" && !slices.Contains(ownerships, f.Ownership):
@@ -385,14 +424,14 @@ func (f *Filter) params(userID string) (librarydb.ListEntriesParams, error) {
 	}
 	params := librarydb.ListEntriesParams{
 		UserID: userID, Status: optional(f.Status), Ownership: optional(f.Ownership), PlatformID: optional(f.PlatformID),
-		FavoritesOnly: f.FavoritesOnly, RowLimit: int32(f.Limit + 1),
+		FavoritesOnly: f.FavoritesOnly, Sort: f.Sort, RowLimit: int32(f.Limit + 1),
 	}
 	if f.Cursor != "" {
 		after, err := f.decode()
 		if err != nil {
 			return librarydb.ListEntriesParams{}, invalid("cursor is invalid or belongs to other filters")
 		}
-		params.AfterCreatedAt, params.AfterID = &after.CreatedAt, &after.ID
+		params.AfterTime, params.AfterTitle, params.AfterID = after.Time, after.Title, &after.ID
 	}
 	return params, nil
 }
@@ -411,8 +450,12 @@ func (f Filter) decode() (cursor, error) {
 	if err := decoder.Decode(&c); err != nil {
 		return cursor{}, err
 	}
-	if c.CreatedAt.IsZero() || !uuidPattern.MatchString(c.ID) || c.Status != f.Status || c.Ownership != f.Ownership ||
-		c.PlatformID != f.PlatformID || c.FavoritesOnly != f.FavoritesOnly {
+	complete := c.Time != nil
+	if f.Sort == "title" {
+		complete = c.Title != nil
+	}
+	if !complete || !uuidPattern.MatchString(c.ID) || c.Status != f.Status || c.Ownership != f.Ownership ||
+		c.PlatformID != f.PlatformID || c.FavoritesOnly != f.FavoritesOnly || c.Sort != f.Sort {
 		return cursor{}, errors.New("cursor does not match the filter")
 	}
 	return c, nil
@@ -499,7 +542,7 @@ func newEntry(row librarydb.GetEntryRow) Entry {
 		ID:        row.ID,
 		Game:      Game{ID: row.GameID, Title: row.GameTitle, Kind: row.GameKind, CoverURL: row.GameCoverUrl, IsActive: row.GameIsActive},
 		Ownership: row.Ownership, Status: row.Status, Favorite: row.Favorite, Note: row.Note,
-		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
+		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, StatusChangedAt: row.StatusChangedAt,
 	}
 	if row.PlatformID != nil {
 		entry.Platform = &Platform{ID: *row.PlatformID, Name: deref(row.PlatformName)}

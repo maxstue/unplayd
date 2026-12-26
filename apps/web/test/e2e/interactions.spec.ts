@@ -8,6 +8,14 @@ const fixture = "http://127.0.0.1:9347/control";
 const toast = (page: Page, text: string | RegExp) =>
   page.getByRole("region", { name: /Benachrichtigungen/ }).getByText(text);
 
+/** The buttons that show and change a value on the detail page. */
+const statusButton = (page: Page, name: string) =>
+  page.getByRole("group", { name: "Spielstatus" }).getByRole("button", { name, exact: true });
+const ratingButton = (page: Page, value: number) =>
+  page.getByRole("group", { name: "Bewertung" }).getByRole("button", { name: `${value} von 10` });
+const statusTab = (page: Page, name: string) =>
+  page.getByRole("navigation", { name: "Nach Status filtern" }).getByRole("link", { name });
+
 test.beforeEach(async ({ context, request }) => {
   await request.post(`${fixture}/reset`);
   await context.addCookies([
@@ -146,14 +154,15 @@ test("a status mutation finishing after a filter change reconciles the current v
     const url = new URL(response.url());
     return url.pathname === "/api/library" && url.searchParams.get("status") === "completed";
   });
-  await page.getByLabel("Status", { exact: true }).selectOption("completed");
+  await statusTab(page, "Abgeschlossen").click();
   await expect(page).toHaveURL(/status=completed/);
   await expect((await filtered).json()).resolves.toMatchObject({ items: [] });
   await request.post(`${fixture}/release-status`);
   await expect(page.getByRole("heading", { name: "Hollow Knight", exact: true })).toBeVisible();
   await expect(page.getByLabel("Spielstatus für Hollow Knight")).toHaveValue("completed");
   await page.reload();
-  await expect(page.getByLabel("Status", { exact: true })).toHaveValue("completed");
+  await expect(statusTab(page, "Abgeschlossen")).toHaveAttribute("aria-current", "page");
+  await expect(statusTab(page, "Abgeschlossen")).toBeInViewport({ ratio: 1 });
   await expect(page.getByLabel("Spielstatus für Hollow Knight")).toHaveValue("completed");
 });
 
@@ -185,7 +194,7 @@ test("library load and removal failures allow recovery without losing the entry"
   await remove.click();
   await page.getByRole("button", { name: "Spiel entfernen", exact: true }).click();
   await expect(remove).not.toBeVisible();
-  await expect(page.getByRole("heading", { name: "Meine Bibliothek", exact: true })).toBeFocused();
+  await expect(page.getByRole("heading", { name: "Bibliothek", exact: true })).toBeFocused();
   await page.reload();
   await expect(
     page.getByRole("heading", { name: "Deine Bibliothek wartet auf das erste Spiel" }),
@@ -194,7 +203,7 @@ test("library load and removal failures allow recovery without losing the entry"
 
 test("logout clears cached ownership before another user signs in", async ({ page }) => {
   await page.goto(`/games/${knight}`);
-  await expect(page.getByText("In deiner Bibliothek", { exact: true })).toBeVisible();
+  await expect(statusButton(page, "Backlog")).toBeVisible();
   await page.getByRole("link", { name: "Konto", exact: true }).click();
   await page.getByRole("button", { name: "Abmelden" }).click();
   await expect(page).toHaveURL("http://127.0.0.1:9346/");
@@ -277,14 +286,15 @@ test("favorites from search and the library stay separate from library state", a
   );
 
   await page.goto("/library");
-  await page.getByLabel("Nur Favoriten").check();
+  const onlyFavorites = page.getByRole("button", { name: "Nur Favoriten" });
+  await onlyFavorites.click();
   await expect(page).toHaveURL(/favorite=true/);
   await expect(page.getByRole("heading", { name: "Celeste", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Hollow Knight", exact: true })).toBeHidden();
   await page.getByRole("button", { name: "Celeste als Favorit markieren" }).click();
   await expect(toast(page, "„Celeste“ aus Favoriten entfernt.")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Celeste", exact: true })).toBeHidden();
-  await page.getByLabel("Nur Favoriten").uncheck();
+  await onlyFavorites.click();
   await expect(page.getByLabel("Spielstatus für Celeste")).toHaveValue("backlog");
 });
 
@@ -292,7 +302,7 @@ test("the detail page favorites an existing entry without changing its status", 
   page,
 }) => {
   await page.goto(`/games/${knight}`);
-  await expect(page.getByText("In deiner Bibliothek")).toBeVisible();
+  await expect(statusButton(page, "Backlog")).toBeVisible();
   const favorite = page.getByRole("button", { name: "Favorit" });
   await favorite.click();
   await expect(favorite).toHaveAttribute("aria-pressed", "true");
@@ -313,9 +323,8 @@ test("ratings and notes are saved in the detail view and notes render as plain t
     throw new Error("A note must never execute as HTML");
   });
   await page.goto(`/games/${knight}`);
-  await expect(page.getByText("In deiner Bibliothek")).toBeVisible();
-  const rating = page.getByLabel("Bewertung (1–10)");
-  await rating.selectOption("8");
+  await expect(statusButton(page, "Backlog")).toBeVisible();
+  await ratingButton(page, 8).click();
   await expect(toast(page, "Bewertung gespeichert.")).toBeVisible();
   const text = '<img src=x onerror="alert(1)"> Zweiter Durchlauf mit allen Fähigkeiten';
   const note = page.getByLabel("Persönliche Notiz");
@@ -324,7 +333,7 @@ test("ratings and notes are saved in the detail view and notes render as plain t
   await page.getByRole("button", { name: "Notiz speichern" }).click();
   await expect(toast(page, "Notiz gespeichert.")).toBeVisible();
   await page.reload();
-  await expect(page.getByLabel("Bewertung (1–10)")).toHaveValue("8");
+  await expect(ratingButton(page, 8)).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByLabel("Persönliche Notiz")).toHaveValue(text);
   await expect(page.locator("img[src=x]")).toHaveCount(0);
   const state = await (await request.get(`${fixture}/state`)).json();
@@ -335,7 +344,7 @@ test("ratings and notes are saved in the detail view and notes render as plain t
   await page.getByRole("button", { name: "Notiz löschen" }).click();
   await expect(toast(page, "Notiz gelöscht.")).toBeVisible();
   await expect(page.getByLabel("Persönliche Notiz")).toHaveValue("");
-  await page.getByLabel("Bewertung (1–10)").selectOption("");
+  await page.getByRole("button", { name: "Bewertung entfernen" }).click();
   await expect(toast(page, "Bewertung entfernt.")).toBeVisible();
   const cleared = await (await request.get(`${fixture}/state`)).json();
   expect(cleared.libraries.alice).toContainEqual(
@@ -348,11 +357,11 @@ test("the first rating adds a missing game to the library as wishlist backlog", 
   request,
 }) => {
   await page.goto(`/games/${celeste}`);
-  await expect(page.getByText("Bewertung und Notiz fügen das Spiel")).toBeVisible();
-  await page.getByLabel("Bewertung (1–10)").selectOption("6");
-  await expect(page.getByRole("heading", { name: "In deiner Bibliothek" })).toBeVisible();
+  await expect(page.getByText("Favorit, Bewertung und Notiz fügen das Spiel")).toBeVisible();
+  await ratingButton(page, 6).click();
+  await expect(statusButton(page, "Backlog")).toBeVisible();
   await expect(toast(page, "Bewertung gespeichert.")).toBeVisible();
-  await expect(page.getByLabel("Bewertung (1–10)")).toHaveValue("6");
+  await expect(ratingButton(page, 6)).toHaveAttribute("aria-pressed", "true");
   const state = await (await request.get(`${fixture}/state`)).json();
   expect(state.libraries.alice).toContainEqual(
     expect.objectContaining({ ownership: "wishlist", status: "backlog", rating: 6 }),
@@ -363,10 +372,10 @@ test("an unsaved note survives the first rating that adds the game", async ({ pa
   await page.goto(`/games/${celeste}`);
   const note = page.getByLabel("Persönliche Notiz");
   await note.fill("Ungespeicherter Entwurf");
-  await page.getByLabel("Bewertung (1–10)").selectOption("6");
-  await expect(page.getByRole("heading", { name: "In deiner Bibliothek" })).toBeVisible();
+  await ratingButton(page, 6).click();
+  await expect(statusButton(page, "Backlog")).toBeVisible();
   await expect(toast(page, "Bewertung gespeichert.")).toBeVisible();
-  await expect(page.getByLabel("Bewertung (1–10)")).toHaveValue("6");
+  await expect(ratingButton(page, 6)).toHaveAttribute("aria-pressed", "true");
   await expect(note).toHaveValue("Ungespeicherter Entwurf");
   await page.getByRole("button", { name: "Favorit" }).click();
   await expect(page.getByRole("button", { name: "Favorit" })).toHaveAttribute(
@@ -404,7 +413,7 @@ test("drawing the next game never changes state until the game is explicitly sta
   expect((await knightState()).status).toBe("backlog");
 
   await page.getByRole("button", { name: "Jetzt spielen" }).click();
-  await expect(page.getByRole("link", { name: "Zum Dashboard" })).toBeFocused();
+  await expect(page.getByRole("link", { name: "Zur Übersicht" })).toBeFocused();
   await expect(
     card.getByText("Viel Spaß! Das Spiel steht jetzt auf „Spiele ich gerade“."),
   ).toBeVisible();
@@ -532,7 +541,7 @@ test("status confirmations show one toast over the layout that closes manually a
   await close.focus();
   await page.keyboard.press("Enter");
   await expect(toasts).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Meine Bibliothek", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Bibliothek", exact: true })).toBeVisible();
 
   // Closing by keyboard keeps focus in the toast region, which pauses timers until focus moves on.
   await select.focus();
@@ -562,7 +571,7 @@ test("a confirmed change is still reported after leaving the page", async ({ pag
     .poll(async () => (await (await request.get(`${fixture}/state`)).json()).statusPending)
     .toBe(true);
   // Navigate inside the app: a full reload would drop the pending write.
-  await page.getByRole("link", { name: "Dashboard", exact: true }).click();
+  await page.getByRole("link", { name: "Übersicht", exact: true }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
   await request.post(`${fixture}/release-status`);
   await expect(toast(page, "„Hollow Knight“: Abgeschlossen gespeichert.")).toBeVisible();
@@ -576,33 +585,37 @@ const knightEntry = async (request: import("@playwright/test").APIRequestContext
     }[]
   ).find((item) => item.gameId === knight);
 
-test("the detail page changes, completes and removes a library game", async ({ page, request }) => {
+const startKnight = (request: import("@playwright/test").APIRequestContext) =>
+  request.patch(`http://127.0.0.1:9347/library/${knight}`, {
+    headers: { authorization: "Bearer alice" },
+    data: { status: "playing" },
+  });
+
+test("the detail page changes the status and removes a library game", async ({ page, request }) => {
   await page.goto(`/games/${knight}?returnTo=/library`);
-  const status = page.getByLabel("Spielstatus");
-  await expect(status).toHaveValue("backlog");
-  await status.selectOption("playing");
+  await expect(statusButton(page, "Backlog")).toHaveAttribute("aria-pressed", "true");
+  await statusButton(page, "Spiele ich gerade").click();
   await expect(toast(page, "„Hollow Knight“: Spiele ich gerade gespeichert.")).toBeVisible();
   expect((await knightEntry(request))?.status).toBe("playing");
 
   // A failed write shows the new status at once and restores the previous one.
   await request.post(`${fixture}/config`, { data: { failStatus: true } });
-  const complete = page.getByRole("button", { name: "Hollow Knight abschließen" });
-  await complete.click();
+  const completed = statusButton(page, "Abgeschlossen");
+  await completed.click();
   await expect(
     toast(
       page,
       "„Hollow Knight“: Die Änderung konnte nicht gespeichert werden. Bitte versuche es erneut.",
     ),
   ).toBeVisible();
-  await expect(status).toHaveValue("playing");
-  await expect(complete).toBeVisible();
+  await expect(completed).toHaveAttribute("aria-pressed", "false");
+  await expect(statusButton(page, "Spiele ich gerade")).toHaveAttribute("aria-pressed", "true");
 
   await request.post(`${fixture}/config`, { data: { failStatus: false } });
-  await complete.focus();
+  await completed.focus();
   await page.keyboard.press("Enter");
-  await expect(status).toHaveValue("completed");
-  await expect(complete).toBeHidden();
-  await expect(status).toBeFocused();
+  await expect(completed).toHaveAttribute("aria-pressed", "true");
+  await expect(completed).toBeFocused();
   await expect(toast(page, "„Hollow Knight“: Abgeschlossen gespeichert.")).toBeVisible();
   expect((await knightEntry(request))?.status).toBe("completed");
 
@@ -633,13 +646,13 @@ test("the detail page takes the library entry from the game response", async ({ 
     .getByRole("link", { name: /Hollow Knight/ })
     .first()
     .click();
-  await expect(page.getByLabel("Spielstatus", { exact: true })).toHaveValue("backlog");
+  await expect(statusButton(page, "Backlog")).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "Aus Bibliothek entfernen" }).click();
   await page.getByRole("button", { name: "Spiel entfernen", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Zu deiner Bibliothek hinzufügen" }),
   ).toBeVisible();
-  expect(reads.filter((url) => url.endsWith(knight))).toEqual([]);
+  expect(reads.filter((url) => url.endsWith(`/${knight}`))).toEqual([]);
 });
 
 test("the detail page blocks removal while a personal-data write is pending", async ({ page }) => {
@@ -657,7 +670,7 @@ test("the detail page blocks removal while a personal-data write is pending", as
   await page.goto(`/games/${knight}`);
   const remove = page.getByRole("button", { name: "Aus Bibliothek entfernen" });
   await expect(remove).toBeEnabled();
-  await page.getByLabel("Bewertung (1–10)").selectOption("8");
+  await ratingButton(page, 8).click();
   await expect.poll(() => Boolean(release)).toBe(true);
   await expect(remove).toBeDisabled();
   release?.();
@@ -671,17 +684,20 @@ test("library cards complete a game with a quick action", async ({ page, request
   await expect(select).toHaveValue("backlog");
   const complete = page.getByRole("button", { name: "Hollow Knight abschließen" });
   if (testInfo.project.name === "mobile-chromium") {
-    // Touch devices cannot hover, so the action is always shown.
-    await expect(complete).toHaveCSS("opacity", "1");
-  } else {
-    await expect(complete).toHaveCSS("opacity", "0");
-    await page.locator("article", { has: select }).hover();
-    await expect(complete).toHaveCSS("opacity", "1");
-    await page.mouse.move(0, 0);
-    await expect(complete).toHaveCSS("opacity", "0");
-    await complete.focus();
-    await expect(complete).toHaveCSS("opacity", "1");
+    // Three covers share a phone's width, so the status below the cover is the way there.
+    await expect(complete).toBeHidden();
+    await select.selectOption("completed");
+    await expect(toast(page, "„Hollow Knight“: Abgeschlossen gespeichert.")).toBeVisible();
+    expect((await knightEntry(request))?.status).toBe("completed");
+    return;
   }
+  await expect(complete).toHaveCSS("opacity", "0");
+  await page.locator("article", { has: select }).hover();
+  await expect(complete).toHaveCSS("opacity", "1");
+  await page.mouse.move(0, 0);
+  await expect(complete).toHaveCSS("opacity", "0");
+  await complete.focus();
+  await expect(complete).toHaveCSS("opacity", "1");
   await complete.click();
   await expect(toast(page, "„Hollow Knight“: Abgeschlossen gespeichert.")).toBeVisible();
   await expect(select).toHaveValue("completed");
@@ -690,21 +706,14 @@ test("library cards complete a game with a quick action", async ({ page, request
   expect((await knightEntry(request))?.status).toBe("completed");
 });
 
-test("dashboard cards complete a game optimistically and roll back failures", async ({
+test("the overview completes a running game optimistically and rolls back failures", async ({
   page,
   request,
-}, testInfo) => {
+}) => {
+  await startKnight(request);
   await page.goto("/dashboard");
-  const backlog = page.getByRole("region", { name: "Aus deinem Backlog" });
-  const complete = backlog.getByRole("button", { name: "Hollow Knight abschließen" });
-  await expect(complete).toBeAttached();
-  if (testInfo.project.name === "mobile-chromium") {
-    await expect(complete).toHaveCSS("opacity", "1");
-  } else {
-    await expect(complete).toHaveCSS("opacity", "0");
-    await backlog.getByRole("listitem").first().hover();
-    await expect(complete).toHaveCSS("opacity", "1");
-  }
+  await expect(page.getByRole("heading", { name: "Hollow Knight", level: 1 })).toBeVisible();
+  const complete = page.getByRole("button", { name: "Hollow Knight abschließen" });
 
   await request.post(`${fixture}/config`, { data: { failStatus: true } });
   await complete.click();
@@ -715,15 +724,69 @@ test("dashboard cards complete a game optimistically and roll back failures", as
     ),
   ).toBeVisible();
   await expect(complete).toBeVisible();
-  expect((await knightEntry(request))?.status).toBe("backlog");
+  expect((await knightEntry(request))?.status).toBe("playing");
 
   await request.post(`${fixture}/config`, { data: { failStatus: false } });
   await complete.click();
   await expect(toast(page, "„Hollow Knight“: Abgeschlossen gespeichert.")).toBeVisible();
-  await expect(backlog.getByRole("heading", { name: "Hollow Knight" })).toBeHidden();
-  await expect(backlog.getByRole("heading", { name: "Aus deinem Backlog" })).toBeFocused();
-  await expect(page.getByRole("link", { name: /^1 Abgeschlossen/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Gerade läuft nichts." })).toBeFocused();
   expect((await knightEntry(request))?.status).toBe("completed");
+});
+
+test("the overview pauses a running game and picks it up again", async ({ page, request }) => {
+  await startKnight(request);
+  await page.goto("/dashboard");
+  await page.getByRole("button", { name: "Hollow Knight pausieren" }).click();
+  const paused = page.getByRole("region", { name: "Liegt gerade" });
+  await expect(paused.getByRole("link", { name: /Hollow Knight/ })).toBeVisible();
+  await paused.getByRole("button", { name: "Hollow Knight weiterspielen" }).click();
+  await expect(paused).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Hollow Knight", level: 1 })).toBeVisible();
+  expect((await knightEntry(request))?.status).toBe("playing");
+});
+
+test("a logged evening shows on the overview, in the diary and on the game page", async ({
+  page,
+  request,
+}) => {
+  await startKnight(request);
+  await page.goto("/dashboard");
+  const note = "Endlich an den Mantis Lords vorbei.";
+  await page.getByLabel("Ein Satz zu Hollow Knight").fill(note);
+  await page.getByRole("button", { name: "Eintragen" }).click();
+  await expect(toast(page, "„Hollow Knight“: Steht im Tagebuch.")).toBeVisible();
+  await expect(page.getByLabel("Ein Satz zu Hollow Knight")).toHaveValue("");
+  await expect(page.getByRole("heading", { name: note, level: 1 })).toBeVisible();
+
+  await page.getByRole("navigation").getByRole("link", { name: "Tagebuch" }).click();
+  await expect(page).toHaveURL(/\/diary$/);
+  await expect(page.getByText("Ein Abend gespielt.")).toBeVisible();
+  const entries = page.getByRole("main").getByRole("listitem");
+  await expect(entries).toHaveCount(2);
+  await expect(entries.filter({ hasText: "Gespielt" })).toContainText(note);
+
+  await entries.first().getByRole("link", { name: "Hollow Knight" }).click();
+  const story = page.getByRole("region", { name: "Verlauf" });
+  await expect(story.getByRole("listitem").filter({ hasText: note })).toBeVisible();
+  await expect(story.getByRole("listitem").last()).toContainText("Hinzugefügt");
+  await expect(page.getByRole("link", { name: "Zurück zum Tagebuch" })).toBeVisible();
+});
+
+test("a diary entry is only deleted after a second click", async ({ page, request }) => {
+  await startKnight(request);
+  await page.goto("/diary");
+  const entries = page.getByRole("main").getByRole("listitem");
+  await expect(entries).toHaveCount(1);
+  await entries.hover();
+  await entries.getByRole("button", { name: /^Eintrag löschen/ }).click();
+  await expect(entries).toHaveCount(1);
+  await entries.getByRole("button", { name: /^Eintrag wirklich löschen/ }).click();
+  await expect(toast(page, "Eintrag gelöscht.")).toBeVisible();
+  await expect(entries).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByText("Noch steht hier nichts.")).toBeVisible();
+  // Deleting the entry leaves the game as it is.
+  expect((await knightEntry(request))?.status).toBe("playing");
 });
 
 test("a game started from the next-game draw can be completed right away", async ({
@@ -737,7 +800,7 @@ test("a game started from the next-game draw can be completed right away", async
   await expect(card.getByText("Viel Spaß!")).toBeVisible();
   await card.getByRole("button", { name: "Hollow Knight abschließen" }).click();
   await expect(card.getByText("Geschafft! Das Spiel ist jetzt abgeschlossen.")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Zum Dashboard" })).toBeFocused();
+  await expect(page.getByRole("link", { name: "Zur Übersicht" })).toBeFocused();
   await expect(
     page.getByRole("status").filter({ hasText: "„Hollow Knight“: Geschafft!" }),
   ).toBeAttached();
@@ -776,4 +839,45 @@ test("related games preserve the draft and navigation context", async ({ page })
     "/library",
   );
   await expect(section).toHaveCount(0);
+});
+
+test("a page takes its accent from the cover and drops it without one", async ({ page }) => {
+  // The provider's server is cross-origin and allows reading, like this one.
+  const coverUrl = "https://covers.example/blue.svg";
+  await page.route(coverUrl, (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      headers: { "Access-Control-Allow-Origin": "*" },
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="264" height="352"><rect width="264" height="352" fill="#1e50dc"/></svg>',
+    }),
+  );
+  await page.route(/\/api\/library\?/, async (route) => {
+    const response = await route.fetch();
+    const list = await response.json();
+    for (const { game } of list.items) {
+      game.coverUrl = coverUrl;
+    }
+    await route.fulfill({ response, json: list });
+  });
+  await page.goto("/library?status=backlog");
+  const shell = page.locator("[data-tab-bar]");
+  await expect(shell).toHaveClass(/cover-accent/);
+  const hue = await shell.evaluate((element) => element.style.getPropertyValue("--cover-hue"));
+  expect(Number(hue)).toBeGreaterThan(250);
+  expect(Number(hue)).toBeLessThan(275);
+  // Another tab loads its games anew; the accent must not fall back meanwhile.
+  await shell.evaluate((element) => {
+    new MutationObserver(() => {
+      if (!element.classList.contains("cover-accent")) {
+        element.dataset.accentLost = "";
+      }
+    }).observe(element, { attributeFilter: ["class"] });
+  });
+  await page.getByRole("link", { name: /^Alle/ }).click();
+  await expect(page).toHaveURL(/\/library$/);
+  await expect(page.locator("article").first()).toBeVisible();
+  await expect(shell).not.toHaveAttribute("data-accent-lost");
+  await page.getByRole("link", { name: "Konto", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Konto", exact: true })).toBeVisible();
+  await expect(shell).not.toHaveClass(/cover-accent/);
 });

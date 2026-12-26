@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { noteMaxLength } from "#shared/library";
+import { ratingWords } from "#shared/timeline";
 const props = defineProps<{
   rating: number | null;
   note: string | null;
@@ -31,10 +32,11 @@ const savable = computed(
 );
 const formatter = new Intl.NumberFormat("de-DE");
 
-function rate(event: Event) {
-  const value = (event.target as HTMLSelectElement).value;
-  selected.value = value ? Number(value) : null;
-  emit("rate", selected.value);
+function rate(value: number | null) {
+  if (!props.disabled) {
+    selected.value = value;
+    emit("rate", value);
+  }
 }
 function save() {
   if (!props.disabled && savable.value) {
@@ -44,14 +46,39 @@ function save() {
 </script>
 
 <template>
-  <section class="max-w-lg border-t pt-6 *:not-first:mt-5" aria-labelledby="personal-review-title">
+  <section class="*:not-first:mt-5" aria-labelledby="personal-review-title">
     <h2 id="personal-review-title">Deine Bewertung</h2>
     <div>
-      <label for="rating">Bewertung (1–10)</label>
-      <select id="rating" :value="selected ?? ''" :disabled="disabled" @change="rate($event)">
-        <option value="">Keine Bewertung</option>
-        <option v-for="value in 10" :key="value" :value="value">{{ value }} / 10</option>
-      </select>
+      <fieldset
+        class="segments grid w-full grid-cols-10 max-phone:grid-cols-5"
+        aria-label="Bewertung"
+      >
+        <button
+          v-for="value in 10"
+          :key="value"
+          type="button"
+          class="px-0"
+          :aria-pressed="selected === value"
+          :aria-disabled="disabled"
+          :aria-label="`${value} von 10, ${ratingWords[value]}`"
+          @click="rate(value)"
+        >
+          {{ value }}
+        </button>
+      </fieldset>
+      <p class="mt-2 flex min-h-11 items-center gap-4">
+        <strong v-if="selected" class="text-lg">{{ ratingWords[selected] }}</strong>
+        <span v-else class="text-sm text-muted-foreground">Noch keine Bewertung</span>
+        <button
+          v-if="selected"
+          type="button"
+          class="button-link text-muted-foreground"
+          :aria-disabled="disabled"
+          @click="rate(null)"
+        >
+          Bewertung entfernen
+        </button>
+      </p>
     </div>
     <form @submit.prevent="save()">
       <label for="note">Persönliche Notiz</label>

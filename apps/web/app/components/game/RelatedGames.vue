@@ -37,17 +37,13 @@ function select(kind: Filter) {
 </script>
 
 <template>
-  <section
-    v-if="games.length"
-    class="mt-12 border-t pt-8 *:not-first:mt-5"
-    aria-labelledby="related-title"
-  >
+  <section v-if="games.length" class="mt-14 *:not-first:mt-5" aria-labelledby="related-title">
     <h2 id="related-title">
       Editionen &amp; Zusatzinhalte <span class="text-muted-foreground">({{ games.length }})</span>
     </h2>
     <div
       v-if="games.length > limit && groups.length > 1"
-      class="flex flex-wrap gap-x-6 border-b"
+      class="flex flex-wrap gap-x-6"
       role="group"
       aria-label="Nach Typ filtern"
     >
@@ -55,7 +51,7 @@ function select(kind: Filter) {
         v-for="kind in filters"
         :key="kind"
         type="button"
-        class="-mb-px min-w-11 rounded-none border-0 border-b-3 border-transparent bg-transparent px-0.5 py-3 text-muted-foreground hover:text-foreground aria-pressed:border-current aria-pressed:text-primary"
+        class="-mb-px min-w-11 rounded-none border-0 border-b-3 border-transparent bg-transparent px-0.5 py-3 text-muted-foreground hover:text-foreground aria-pressed:border-game aria-pressed:text-foreground"
         :aria-pressed="selected === kind"
         @click="select(kind)"
       >

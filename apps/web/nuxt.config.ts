@@ -3,7 +3,11 @@ import tailwindcss from "@tailwindcss/vite";
 export default defineNuxtConfig({
   compatibilityDate: "2026-10-15",
   telemetry: false,
-  css: ["~/assets/main.css"],
+  css: ["@fontsource-variable/familjen-grotesk/wght.css", "~/assets/main.css"],
+  // Folders group components by subject; their names already say what they are.
+  components: [{ path: "~/components", pathPrefix: false }],
+  // Skipped by Nuxt when the user prefers reduced motion.
+  experimental: { viewTransition: true },
   vite: { plugins: [tailwindcss()] },
   app: {
     head: {
@@ -37,6 +41,7 @@ export default defineNuxtConfig({
     "/": { headers: { "Cache-Control": "no-store" } },
     "/account/**": { headers: { "Cache-Control": "no-store" } },
     "/dashboard/**": { headers: { "Cache-Control": "no-store" } },
+    "/diary/**": { headers: { "Cache-Control": "no-store" } },
     "/library/**": { headers: { "Cache-Control": "no-store" } },
     "/next-game/**": { headers: { "Cache-Control": "no-store" } },
     "/games/**": { headers: { "Cache-Control": "no-store" } },

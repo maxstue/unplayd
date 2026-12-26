@@ -32,16 +32,17 @@ type libraryGameDTO struct {
 type libraryEntryDTO struct {
 	ID string `json:"id"`
 	// Game is left out where the entry is embedded in a game response.
-	Game      *libraryGameDTO `json:"game,omitempty"`
-	GameID    string          `json:"gameId"`
-	Platform  *platformDTO    `json:"platform"`
-	Ownership string          `json:"ownership"`
-	Status    string          `json:"status"`
-	Favorite  bool            `json:"favorite"`
-	Rating    *int            `json:"rating"`
-	Note      *string         `json:"note"`
-	CreatedAt time.Time       `json:"createdAt"`
-	UpdatedAt time.Time       `json:"updatedAt"`
+	Game            *libraryGameDTO `json:"game,omitempty"`
+	GameID          string          `json:"gameId"`
+	Platform        *platformDTO    `json:"platform"`
+	Ownership       string          `json:"ownership"`
+	Status          string          `json:"status"`
+	Favorite        bool            `json:"favorite"`
+	Rating          *int            `json:"rating"`
+	Note            *string         `json:"note"`
+	CreatedAt       time.Time       `json:"createdAt"`
+	UpdatedAt       time.Time       `json:"updatedAt"`
+	StatusChangedAt *time.Time      `json:"statusChangedAt"`
 }
 
 type libraryPageDTO struct {
@@ -118,15 +119,15 @@ func (a api) listLibrary(w http.ResponseWriter, r *http.Request) {
 }
 
 func parseLibraryFilter(rawQuery string) (library.Filter, string) {
-	values, message := singleValues(rawQuery, "status", "ownership", "platformId", "favorite", "limit", "cursor")
+	values, message := singleValues(rawQuery, "status", "ownership", "platformId", "favorite", "sort", "limit", "cursor")
 	if message != "" {
 		return library.Filter{}, message
 	}
 	filter := library.Filter{
 		Status: values.Get("status"), Ownership: values.Get("ownership"), PlatformID: values.Get("platformId"),
-		Cursor: values.Get("cursor"), Limit: defaultLibraryLimit,
+		Sort: values.Get("sort"), Cursor: values.Get("cursor"), Limit: defaultLibraryLimit,
 	}
-	for _, name := range []string{"status", "ownership", "platformId", "cursor"} {
+	for _, name := range []string{"status", "ownership", "platformId", "sort", "cursor"} {
 		if values.Has(name) && values.Get(name) == "" {
 			return library.Filter{}, name + " must not be empty."
 		}
@@ -295,6 +296,7 @@ func newLibraryEntryDTO(entry library.Entry, withGame bool) libraryEntryDTO {
 	dto := libraryEntryDTO{
 		ID: entry.ID, GameID: entry.Game.ID, Ownership: entry.Ownership, Status: entry.Status, Favorite: entry.Favorite,
 		Rating: entry.Rating, Note: entry.Note, CreatedAt: entry.CreatedAt, UpdatedAt: entry.UpdatedAt,
+		StatusChangedAt: entry.StatusChangedAt,
 	}
 	if withGame {
 		game := libraryGameDTO(entry.Game)

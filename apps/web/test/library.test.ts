@@ -6,6 +6,7 @@ import type { Notifier } from "../app/utils/notifier";
 import {
   libraryFilters,
   libraryReturnPath,
+  timeSort,
   type LibraryFilters,
   type LibraryPageView,
 } from "../shared/library";
@@ -28,6 +29,7 @@ function fixture(): LibraryPageView {
         ownership: "owned",
         createdAt: "2026-01-01T00:00:00Z",
         updatedAt: "2026-01-01T00:00:00Z",
+        statusChangedAt: null,
       },
     ],
     nextCursor: "next",
@@ -284,6 +286,10 @@ it("validates URL filters and permits only local library return destinations", (
   ).toEqual({});
   const path = `/library?status=playing&platformId=${platformId}&cursor=opaque%2B%2F%3D`;
   expect(libraryReturnPath(path)).toBe(path);
+  expect(libraryFilters({ sort: "title" })).toEqual({ sort: "title" });
+  expect(libraryFilters({ sort: "rating" })).toEqual({});
+  expect(libraryReturnPath("/diary?year=2025")).toBe("/diary?year=2025");
+  expect(libraryReturnPath("/diary/../sign-in")).toBeNull();
   expect(libraryReturnPath("/dashboard")).toBe("/dashboard");
   expect(libraryReturnPath("/next-game?platformId=x")).toBe("/next-game?platformId=x");
   for (const value of [
@@ -311,4 +317,11 @@ it("waits for hydration before requesting the interactive list", async () => {
   await Promise.resolve();
   expect(list).toHaveBeenCalledTimes(1);
   expect(flow.page.value?.items).toHaveLength(1);
+});
+
+it("orders each status by the time that matters for it", () => {
+  expect(timeSort("backlog")).toBe("oldest");
+  expect(timeSort("completed")).toBe("status_changed");
+  expect(timeSort("playing")).toBe("newest");
+  expect(timeSort(undefined)).toBe("newest");
 });

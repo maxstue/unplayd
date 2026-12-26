@@ -1,41 +1,91 @@
 @import "tailwindcss" source("../");
 
-/* Values follow shadcn/ui: a second set of these variables is all another color scheme needs. */
+/* Values follow shadcn/ui. Dark is the default; the light set below replaces what differs. */
 :root {
   color-scheme: dark;
-  --background: #18181b;
-  --foreground: #f4f4f5;
-  --card: #202023;
-  --card-foreground: #f4f4f5;
-  --popover: #202023;
-  --popover-foreground: #f4f4f5;
-  --primary: #a8a2ff;
-  --primary-foreground: #18181b;
-  --secondary: #202023;
-  --secondary-foreground: #f4f4f5;
-  --muted: #343438;
-  --muted-foreground: #a1a1aa;
+  --background: #101010;
+  --foreground: #fafafa;
+  --card: #181818;
+  --card-foreground: #fafafa;
+  --popover: #181818;
+  --popover-foreground: #fafafa;
+  --primary: #fafafa;
+  --primary-foreground: #171717;
+  --secondary: transparent;
+  --secondary-foreground: #fafafa;
+  --muted: #232323;
+  --muted-foreground: #a3a3a3;
   /* Hover surface, not the brand color. */
-  --accent: #343438;
-  --accent-foreground: #f4f4f5;
-  --destructive: #fca5a5;
-  --border: #343438;
-  --input: #343438;
-  --ring: #a8a2ff;
-  --radius: 0.4rem;
+  --accent: #232323;
+  --accent-foreground: #fafafa;
+  --destructive: #ff8a8a;
+  --border: #303030;
+  --input: #6b6b6b;
+  --ring: #fafafa;
+  --radius: 0.5rem;
 
-  /* Additions to the shadcn/ui set. */
+  /* Additions to the shadcn/ui set. `game` is orange only where no cover sets it. */
+  --game: #ff6b3d;
+  --game-fill: #ff6b3d;
+  --game-fill-foreground: #111;
+  /* Secondary text on top of a stage. */
+  --stage-foreground: #dedede;
+  --shelf: #3a3a3a;
   --destructive-solid: #c93c45;
   --destructive-solid-border: #f2646d;
   --destructive-solid-foreground: #fff;
-  --border-strong: #55545f;
+  --border-strong: #4a4a4a;
   --overlay: rgb(0 0 0 / 48%);
-  --glow: color-mix(in srgb, var(--primary) 14%, transparent);
   --confetti-gold: #fcd34d;
   --confetti-pink: #f0abfc;
-  --die-shine: #bdb8ff;
-  --die-edge: #7d76d8;
+  --die-shine: #ff9470;
+  --die-edge: #d9481c;
   --die-shadow: #000;
+  --stage-opacity: 0.34;
+  --stage-brightness: 1;
+  --shadow-color: rgb(0 0 0 / 45%);
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+    --background: #fff;
+    --foreground: #0a0a0a;
+    --card: #fff;
+    --card-foreground: #0a0a0a;
+    --popover: #fff;
+    --popover-foreground: #0a0a0a;
+    --primary: #171717;
+    --primary-foreground: #fafafa;
+    --secondary-foreground: #0a0a0a;
+    --muted: #f4f4f4;
+    --muted-foreground: #5f5f5f;
+    --accent: #f4f4f4;
+    --accent-foreground: #0a0a0a;
+    --destructive: #c01818;
+    --border: #e2e2e2;
+    --input: #8c8c8c;
+    --ring: #0a0a0a;
+    --game: #c7532f;
+    --stage-foreground: #383838;
+    --shelf: #d2d2d2;
+    --border-strong: #cfcfcf;
+    --overlay: rgb(0 0 0 / 32%);
+    --die-shadow: #8c8c8c;
+    --stage-opacity: 0.32;
+    --stage-brightness: 1.45;
+    --shadow-color: rgb(0 0 0 / 20%);
+  }
+}
+
+/* `game` colors taken from a cover (`useCoverAccent`); a fixed lightness keeps them readable. */
+.cover-accent {
+  --game: oklch(0.72 var(--cover-chroma) var(--cover-hue));
+  --game-fill: oklch(0.72 var(--cover-chroma) var(--cover-hue));
+  --die-shine: oklch(0.8 var(--cover-chroma) var(--cover-hue));
+  --die-edge: oklch(0.58 var(--cover-chroma) var(--cover-hue));
+  @media (prefers-color-scheme: light) {
+    --game: oklch(0.55 var(--cover-chroma) var(--cover-hue));
+  }
 }
 
 @theme inline {
@@ -56,6 +106,12 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-game: var(--game);
+  --color-game-fill: var(--game-fill);
+  --color-game-fill-foreground: var(--game-fill-foreground);
+  --color-stage-foreground: var(--stage-foreground);
+  --color-shelf: var(--shelf);
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-confetti-gold: var(--confetti-gold);
@@ -72,7 +128,7 @@
 }
 
 @theme {
-  --font-sans: Inter, system-ui, sans-serif;
+  --font-sans: "Familjen Grotesk Variable", system-ui, sans-serif;
 
   /* Sizes set no line height; `leading-*` does where text needs one. */
   --text-*: initial;
@@ -86,10 +142,15 @@
   --text-xl: 1.5rem;
   --text-2xl: 1.75rem;
   --text-3xl: 1.875rem;
+  --text-note: clamp(1.1875rem, 2.1vw, 1.75rem);
+  --text-heading: clamp(1.625rem, 3.2vw, 2.625rem);
+  --text-title: clamp(2.375rem, 6.2vw, 5.25rem);
+  --text-display: clamp(3.25rem, 9.4vw, 8rem);
+  --text-year: clamp(4.5rem, 15vw, 11rem);
   --leading-snug: 1.4;
   --leading-relaxed: 1.6;
-  --font-weight-label: 550;
-  --font-weight-strong: 650;
+  --font-weight-label: 500;
+  --font-weight-strong: 600;
 
   /* One pixel above the last width of the smaller layout, so `max-phone` still includes 600px. */
   --breakpoint-*: initial;
@@ -100,9 +161,10 @@
   --breakpoint-laptop: 1001px;
 
   --shadow-*: initial;
-  --shadow-popover: 0 12px 28px rgb(0 0 0 / 33%);
-  --shadow-toast: 0 8px 24px rgb(0 0 0 / 35%);
-  --shadow-dialog: 0 20px 80px rgb(0 0 0 / 53%);
+  --shadow-cover: 0 14px 34px var(--shadow-color);
+  --shadow-popover: 0 20px 60px var(--shadow-color);
+  --shadow-toast: 0 20px 60px var(--shadow-color);
+  --shadow-dialog: 0 20px 60px var(--shadow-color);
 
   --ease-in: ease-in;
   --ease-out: ease-out;
@@ -203,15 +265,17 @@
     outline-offset: 4px;
   }
   h1 {
-    font-size: clamp(1.8rem, 3vw, 2rem);
-    font-weight: 650;
-    line-height: 1.2;
-    letter-spacing: -0.035em;
+    font-size: var(--text-heading);
+    font-weight: 600;
+    line-height: 1.05;
+    letter-spacing: -0.045em;
+    text-wrap: balance;
   }
   h2 {
-    font-size: 1.125rem;
-    font-weight: 650;
-    letter-spacing: -0.02em;
+    font-size: 1.375rem;
+    font-weight: 600;
+    line-height: 1.2;
+    letter-spacing: -0.03em;
   }
   h3 {
     font-size: 0.9375rem;
@@ -230,7 +294,8 @@
     display: block;
     margin-bottom: 0.5rem;
     font-size: 0.875rem;
-    font-weight: 550;
+    font-weight: 400;
+    color: var(--muted-foreground);
   }
   input,
   select,
@@ -240,11 +305,15 @@
     padding: 0.7rem;
     border: 1px solid var(--input);
     border-radius: var(--radius);
-    background: var(--card);
+    background: color-mix(in srgb, var(--background) 60%, transparent);
     color: var(--foreground);
   }
+  option {
+    background: var(--card);
+  }
   ::placeholder {
-    color: revert;
+    color: var(--muted-foreground);
+    opacity: 1;
   }
 }
 
@@ -259,23 +328,32 @@
     background: var(--primary);
     color: var(--primary-foreground);
     font-size: 0.875rem;
-    font-weight: 650;
+    font-weight: 500;
     text-align: center;
     text-decoration: none;
     cursor: pointer;
   }
   button:hover,
   .button:hover {
-    filter: brightness(1.08);
+    opacity: 0.88;
   }
   button:disabled {
     opacity: 0.6;
     cursor: default;
   }
-  .button-secondary {
-    border-color: var(--border);
+  .button-secondary,
+  .button-ghost {
+    border-color: var(--border-strong);
     background: var(--secondary);
     color: var(--secondary-foreground);
+  }
+  .button-ghost {
+    border-color: transparent;
+  }
+  .button-secondary:hover,
+  .button-ghost:hover {
+    background: color-mix(in srgb, var(--foreground) 9%, transparent);
+    opacity: 1;
   }
   .button-danger {
     border-color: var(--destructive-solid-border);
@@ -301,17 +379,94 @@
     width: 34px;
     min-height: 34px;
     padding: 0.4rem;
-    border-color: color-mix(in srgb, var(--foreground) 20%, transparent);
-    border-radius: calc(var(--radius) - 0.05rem);
-    background: color-mix(in srgb, var(--background) 90%, transparent);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--background) 86%, transparent);
     color: var(--foreground);
   }
 
   .page-width {
-    width: min(100% - 3rem, 74rem);
+    width: min(100% - 3rem, 70rem);
     margin-inline: auto;
     @variant max-phone {
       width: calc(100% - 2rem);
+    }
+  }
+  /* Covers stand on a line that runs through neighbors without a gap and fades after the last. */
+  .shelf {
+    padding: 0.5rem 0.5rem 3px;
+    background: linear-gradient(var(--shelf), var(--shelf)) bottom / 100% 3px no-repeat;
+  }
+  li:last-child .shelf {
+    background-image: linear-gradient(90deg, var(--shelf) 35%, transparent);
+  }
+  .shelf-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(clamp(7rem, 15vw, 10.75rem), 1fr));
+    row-gap: 1.75rem;
+    margin-inline: -0.5rem;
+    @variant max-phone {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+  /* A choice among a few options: buttons with aria-pressed. */
+  .segments {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 2px;
+    min-width: 0;
+    max-width: 100%;
+    padding: 3px;
+    border-radius: calc(var(--radius) + 3px);
+    background: color-mix(in srgb, var(--foreground) 8%, transparent);
+    > * {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 38px;
+      margin: 0;
+      padding: 0 0.75rem;
+      border: 0;
+      border-radius: var(--radius);
+      background: transparent;
+      color: var(--foreground);
+      font-size: 0.875rem;
+      font-weight: 500;
+    }
+    > [aria-pressed="true"] {
+      background: var(--foreground);
+      color: var(--background);
+    }
+  }
+  .hairline {
+    background: linear-gradient(90deg, var(--border) 45%, transparent) top / 100% 1px no-repeat;
+  }
+  /* Fades content out under the header and above the tab bar instead of cutting it off. */
+  .app-header::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 -2rem;
+    z-index: -1;
+    background: linear-gradient(var(--background) 45%, transparent);
+    pointer-events: none;
+    /* Only once the page scrolls; without room to scroll it stays out of the way. */
+    @supports (animation-timeline: scroll()) {
+      opacity: 0;
+      animation: header-fade linear both;
+      animation-timeline: scroll();
+      animation-range: 0 5rem;
+    }
+    @variant max-tablet {
+      content: none;
+    }
+  }
+  .app-tabs::before {
+    @variant max-tablet {
+      content: "";
+      position: absolute;
+      inset: auto 0 100%;
+      height: 2.25rem;
+      background: linear-gradient(transparent, var(--background));
+      pointer-events: none;
     }
   }
   .game-grid {
@@ -331,23 +486,6 @@
     @variant max-phone {
       font-size: 0.75rem;
     }
-  }
-  .panel {
-    min-width: 0;
-    padding: 1.25rem;
-    border: 1px solid var(--border);
-    border-radius: calc(var(--radius) + 0.2rem);
-    background: var(--card);
-    @variant max-phone {
-      padding: 1rem;
-    }
-  }
-  .panel-state {
-    max-width: 34rem;
-    padding-block: 1.5rem;
-    color: var(--muted-foreground);
-    font-size: 0.875rem;
-    line-height: 1.65;
   }
   .state-message {
     max-width: 42rem;
@@ -399,5 +537,33 @@
         flex: 1;
       }
     }
+  }
+}
+
+/* Changes between pages: the page crossfades, a cover travels to its place on the next page. */
+::view-transition-group(*) {
+  animation-duration: 380ms;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+::view-transition-old(page) {
+  animation: page-out 120ms ease-in both;
+}
+::view-transition-new(page) {
+  animation: page-in 380ms cubic-bezier(0.2, 0.8, 0.2, 1) 80ms both;
+}
+@keyframes header-fade {
+  to {
+    opacity: 1;
+  }
+}
+@keyframes page-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(1rem);
   }
 }

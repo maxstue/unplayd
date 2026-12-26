@@ -1,0 +1,84 @@
+<script setup lang="ts">
+import type { LibraryEntryView } from "#shared/library";
+import {
+  capitalize,
+  daysBetween,
+  duration,
+  dayKey,
+  countEvenings,
+  evenings,
+  waiting,
+  type LibraryEventView,
+} from "#shared/timeline";
+/** The story of one library game, from the day it was added to its latest event. */
+const props = defineProps<{ entry: LibraryEntryView; events: LibraryEventView[]; now: Date }>();
+const emit = defineEmits<{ remove: [event: LibraryEventView] }>();
+const added = computed(() => new Date(props.entry.createdAt));
+/** Pauses shorter than this are part of playing and not worth a line. */
+const noticeableDays = 21;
+/** Each event with the noticeable time that passed until the next one, or until now. */
+const steps = computed(() => {
+  const times = props.events.map(({ occurredAt }) => new Date(occurredAt));
+  const waits = ["backlog", "paused"].includes(props.entry.status);
+  return [...props.events, null].map((event, index) => {
+    const from = times[index] ?? added.value;
+    const until = times[index - 1] ?? (waits ? props.now : undefined);
+    const gap = until && daysBetween(from, until) >= noticeableDays;
+    const inBacklog = !event || event.kind === "backlog";
+    const length = gap ? capitalize(duration(from, until)) : "";
+    return {
+      event,
+      gap: length && `${length} ${inBacklog ? "im Backlog" : "Pause"}${index ? "" : ", bis heute"}`,
+    };
+  });
+});
+const count = computed(() => countEvenings(props.events));
+const summary = computed(() => {
+  if (props.entry.status === "backlog" && !count.value) {
+    return waiting(added.value, props.now);
+  }
+  const first = props.events.findLast(({ kind }) => kind !== "backlog");
+  const last = props.events[0];
+  if (!first || !last) {
+    return "";
+  }
+  const [from, to] = [new Date(first.occurredAt), new Date(last.occurredAt)];
+  const span =
+    dayKey(from) === dayKey(to) || daysBetween(from, to) < noticeableDays
+      ? ""
+      : ` in ${duration(from, to, true)}`;
+  return `${capitalize(evenings(count.value))}${span}.`;
+});
+</script>
+
+<template>
+  <section aria-labelledby="timeline-title">
+    <h2 id="timeline-title">Verlauf</h2>
+    <p v-if="summary" class="mt-1 mb-3 text-muted-foreground">{{ summary }}</p>
+    <ol>
+      <template v-for="{ event, gap } in steps" :key="event?.id ?? 'added'">
+        <li
+          v-if="gap"
+          class="ml-4 border-l-2 border-dashed border-border-strong py-5 pl-[clamp(3.75rem,6vw,5.75rem)] text-sm text-muted-foreground"
+        >
+          {{ gap }}
+        </li>
+        <TimelineEvent v-if="event" :event="event" within-game @remove="emit('remove', event)" />
+        <li
+          v-else
+          class="hairline grid grid-cols-[clamp(4rem,7vw,5.25rem)_minmax(0,1fr)] gap-x-[clamp(0.75rem,2vw,1.5rem)] py-4"
+        >
+          <time :datetime="entry.createdAt" class="leading-none">
+            <span class="block text-heading font-strong tracking-tighter">{{
+              added.getDate()
+            }}</span>
+            <span class="text-sm text-muted-foreground">{{
+              added.toLocaleDateString("de", { month: "short", year: "numeric" })
+            }}</span>
+          </time>
+          <p class="font-strong">Hinzugefügt</p>
+        </li>
+      </template>
+    </ol>
+  </section>
+</template>

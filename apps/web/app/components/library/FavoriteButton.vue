@@ -16,7 +16,7 @@ function toggle() {
   <button
     type="button"
     class="motion-safe:[transition:color_300ms_ease,opacity_150ms_ease]"
-    :class="active ? 'text-primary' : 'enabled:hover:text-primary'"
+    :class="active ? 'text-game' : 'enabled:hover:text-game'"
     :aria-label="label ? undefined : `${title} als Favorit markieren`"
     :aria-pressed="active"
     :disabled="disabled"

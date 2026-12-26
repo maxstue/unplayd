@@ -91,7 +91,7 @@ const cubeRotation = computed(() => {
   padding: 14%;
   border: 1px solid var(--die-edge);
   border-radius: 10%;
-  background: linear-gradient(135deg, var(--die-shine), var(--primary));
+  background: linear-gradient(135deg, var(--die-shine), var(--game-fill));
   backface-visibility: hidden;
   transform: rotateX(var(--face-x)) rotateY(var(--face-y)) translateZ(calc(var(--die-size) / 2));
 }
@@ -99,7 +99,7 @@ const cubeRotation = computed(() => {
   width: 62%;
   aspect-ratio: 1;
   border-radius: 50%;
-  background: var(--primary-foreground);
+  background: var(--game-fill-foreground);
 }
 /* Pips fill the corners first: top left, bottom right, top right, bottom left, then the sides. */
 .die-pip:nth-child(1) {

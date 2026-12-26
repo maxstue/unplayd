@@ -7,6 +7,7 @@ export interface AnalyticsEvents {
   game_added: { source: "form" | "favorite" | "review" };
   status_changed: { status: PlayStatus };
   next_game_used: { found: boolean };
+  evening_logged: { note: boolean };
   account_deleted: Record<string, never>;
 }
 export type Track = <Name extends keyof AnalyticsEvents>(

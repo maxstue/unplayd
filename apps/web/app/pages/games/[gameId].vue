@@ -2,10 +2,10 @@
 import type { GameDetailView } from "#shared/catalog";
 import {
   libraryReturnPath,
-  ownershipLabels,
   statusLabels,
   type LibraryEntryView,
   type LibraryPatch,
+  type Ownership,
   type PlayStatus,
 } from "#shared/library";
 definePageMeta({ middleware: "auth", key: (route) => route.params.gameId as string });
@@ -37,8 +37,8 @@ const entry = computed<LibraryEntryView | null>({
   },
 });
 const knownEntries = useKnownEntries();
-const ownership = ref<keyof typeof ownershipLabels>("owned");
-const platformId = ref("");
+const ownership = ref<Ownership>("owned");
+const platformId = ref<string | null>(null);
 const saving = ref(false);
 const saveError = ref("");
 const personalSaving = ref(false);
@@ -58,10 +58,14 @@ watch(
   },
   { immediate: true },
 );
+const review = useTemplateRef<{ dirty: boolean }>("review");
+const { userId } = useAuth();
+// Signing out must always leave the page.
+const { asking, settle } = useLeaveGuard(() => !!userId.value && !!review.value?.dirty);
 useHead({ title: () => `${detail.value?.game.title ?? "Spieldetails"} · Unplayd` });
 
 /**
- * Writes favorite, rating or note. Without an entry, the first write adds the game to the wishlist
+ * Writes everything but the status. Without an entry, the first write adds the game to the wishlist
  * in the backlog; the API answers with the saved entry either way.
  */
 async function writePersonal(change: Omit<LibraryPatch, "status">) {
@@ -123,6 +127,43 @@ async function saveNote(note: string | null) {
   } else {
     reviewError.value = "Die Notiz konnte nicht gespeichert werden. Bitte versuche es erneut.";
   }
+}
+
+/** The game's platforms, and the entry's own if the catalog no longer lists it. */
+const platformOptions = computed(() => {
+  const platforms = detail.value?.game.platforms ?? [];
+  const own = entry.value?.platform;
+  return own && !platforms.some((platform) => platform.id === own.id)
+    ? [...platforms, own]
+    : platforms;
+});
+
+/** Shows the new ownership or platform immediately and restores the previous one on failure. */
+async function changeCopy(change: Pick<LibraryPatch, "ownership" | "platformId">) {
+  const before = entry.value;
+  if (!before || entryBusy.value) {
+    return;
+  }
+  entry.value = {
+    ...before,
+    ownership: change.ownership ?? before.ownership,
+    platform:
+      change.platformId === undefined
+        ? before.platform
+        : (platformOptions.value.find((platform) => platform.id === change.platformId) ?? null),
+  };
+  if (await writePersonal(change)) {
+    notify.success(change.ownership ? "Besitz gespeichert." : "Plattform gespeichert.", toastKey);
+    return;
+  }
+  // Restore only these fields; a status saved meanwhile stays.
+  if (entry.value) {
+    entry.value = { ...entry.value, ownership: before.ownership, platform: before.platform };
+  }
+  notify.error(
+    `${quotedTitle()}: Die Änderung konnte nicht gespeichert werden. Bitte versuche es erneut.`,
+    toastKey,
+  );
 }
 
 const statusSaving = ref(false);
@@ -208,7 +249,7 @@ async function addToLibrary() {
   try {
     entry.value = await $fetch<LibraryEntryView>("/api/library", {
       method: "POST",
-      body: { gameId: id, ownership: ownership.value, platformId: platformId.value || null },
+      body: { gameId: id, ownership: ownership.value, platformId: platformId.value },
     });
     knownEntries.value[id] = true;
     track("game_added", { source: "form" });
@@ -295,10 +336,18 @@ async function addToLibrary() {
         <div class="col-start-2 min-w-0 *:not-first:mt-6 max-phone:col-start-1">
           <div v-if="entry" class="notice" :aria-busy="statusSaving || removing">
             <h2 class="mb-[0.4rem] text-primary">In deiner Bibliothek</h2>
-            <p class="text-sm text-muted-foreground">
-              {{ ownershipLabels[entry.ownership] }} ·
-              {{ entry.platform?.name ?? "Ohne Plattformzuordnung" }}
-            </p>
+            <div
+              class="mt-4 grid max-w-lg grid-cols-2 gap-3 max-phone:grid-cols-1 [&_label]:mb-[0.4rem] [&_label]:text-compact"
+            >
+              <OwnershipFields
+                :ownership="entry.ownership"
+                :platform-id="entry.platform?.id ?? null"
+                :platforms="platformOptions"
+                :disabled="entryBusy"
+                @update:ownership="changeCopy({ ownership: $event })"
+                @update:platform-id="changeCopy({ platformId: $event })"
+              />
+            </div>
             <div class="mt-4 flex flex-wrap items-end gap-3">
               <div class="max-w-64 grow basis-48 max-phone:max-w-none max-phone:basis-full">
                 <label class="mb-[0.4rem] text-compact" for="entry-status">Spielstatus</label>
@@ -354,27 +403,12 @@ async function addToLibrary() {
             @submit.prevent="addToLibrary()"
           >
             <h2>Zu deiner Bibliothek hinzufügen</h2>
-            <div>
-              <label for="ownership">Besitz</label
-              ><select id="ownership" v-model="ownership" :disabled="saving">
-                <option value="owned">In Besitz</option>
-                <option value="wishlist">Wunschliste</option>
-                <option value="subscription">Abonnement</option>
-              </select>
-            </div>
-            <div>
-              <label for="platform">Plattform</label
-              ><select id="platform" v-model="platformId" :disabled="saving">
-                <option value="">Keine Plattform auswählen</option>
-                <option
-                  v-for="platform in detail.game.platforms"
-                  :key="platform.id"
-                  :value="platform.id"
-                >
-                  {{ platform.name }}
-                </option>
-              </select>
-            </div>
+            <OwnershipFields
+              v-model:ownership="ownership"
+              v-model:platform-id="platformId"
+              :platforms="detail.game.platforms"
+              :disabled="saving"
+            />
             <button type="submit" class="max-phone:w-full" :disabled="saving">
               {{ saving ? "Wird hinzugefügt …" : "Zur Bibliothek hinzufügen" }}
             </button>
@@ -382,6 +416,7 @@ async function addToLibrary() {
           <p v-if="saveError" role="alert" class="text-destructive">{{ saveError }}</p>
           <PersonalReview
             v-if="canWritePersonal"
+            ref="review"
             :rating="entry?.rating ?? null"
             :note="entry?.note ?? null"
             :disabled="entryBusy || saving"
@@ -397,5 +432,6 @@ async function addToLibrary() {
       <RelatedGames :groups="detail.children" :return-to="returnTo ?? undefined" />
     </template>
     <RemoveGameDialog :entry="removeTarget" @cancel="cancelRemove()" @confirm="remove()" />
+    <UnsavedNoteDialog :open="asking" @stay="settle(false)" @leave="settle(true)" />
   </section>
 </template>

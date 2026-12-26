@@ -580,7 +580,7 @@
     "/library/next-game": {
       "get": {
         "operationId": "nextGame",
-        "summary": "Draw a random backlog game",
+        "summary": "Draw a random backlog game that is not on the wishlist",
         "parameters": [
           {
             "$ref": "#/components/parameters/RequestId"
@@ -677,7 +677,7 @@
       },
       "patch": {
         "operationId": "updateLibraryEntry",
-        "summary": "Change status, favorite, rating or note",
+        "summary": "Change ownership, platform, status, favorite, rating or note",
         "parameters": [
           {
             "$ref": "#/components/parameters/RequestId"
@@ -1311,8 +1311,17 @@
         "type": "object",
         "additionalProperties": false,
         "minProperties": 1,
-        "description": "Absent fields stay unchanged; null removes rating or note. Setting a value on an untracked active game first adds it to the wishlist; a patch that only removes values answers 404 there.",
+        "description": "Absent fields stay unchanged; null removes platform, rating or note. Setting a value on an untracked active game first adds it to the wishlist; a patch that only removes values answers 404 there.",
         "properties": {
+          "ownership": {
+            "$ref": "#/components/schemas/Ownership"
+          },
+          "platformId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Must be one of the game's platforms.",
+            "nullable": true
+          },
           "status": {
             "$ref": "#/components/schemas/PlayStatus"
           },

@@ -44,6 +44,10 @@ const (
 	maxCursorLength = 512
 	// msgUnknownGame rejects entries for games that are missing or no longer active.
 	msgUnknownGame = "game is unknown or inactive"
+	// msgOwnership rejects unknown ownerships.
+	msgOwnership = "ownership must be one of %s"
+	// msgPlatformUnavailable rejects platforms the game is not on.
+	msgPlatformUnavailable = "platform is not available for this game"
 )
 
 var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
@@ -87,12 +91,14 @@ type Change[T any] struct {
 // To returns a change that sets value.
 func To[T any](value T) Change[T] { return Change[T]{Set: true, Value: &value} }
 
-// Patch changes an entry's personal values.
+// Patch changes an entry's values.
 type Patch struct {
-	Status   Change[string]
-	Favorite Change[bool]
-	Rating   Change[int]
-	Note     Change[string]
+	Ownership  Change[string]
+	PlatformID Change[string]
+	Status     Change[string]
+	Favorite   Change[bool]
+	Rating     Change[int]
+	Note       Change[string]
 }
 
 // AddRequest adds a game to the library.
@@ -161,15 +167,11 @@ func (s *Store) Add(ctx context.Context, userID string, request AddRequest) (ent
 	if request.GameID, err = canonicalID("gameId", request.GameID); err != nil {
 		return Entry{}, false, err
 	}
-	if request.PlatformID != nil {
-		id, err := canonicalID("platformId", *request.PlatformID)
-		if err != nil {
-			return Entry{}, false, err
-		}
-		request.PlatformID = &id
+	if request.PlatformID, err = canonicalPlatform(request.PlatformID); err != nil {
+		return Entry{}, false, err
 	}
 	if !slices.Contains(ownerships, request.Ownership) {
-		return Entry{}, false, invalid("ownership must be one of %s", strings.Join(ownerships, ", "))
+		return Entry{}, false, invalid(msgOwnership, strings.Join(ownerships, ", "))
 	}
 	if entry, err := get(ctx, s.q, userID, request.GameID); !errors.Is(err, ErrNotFound) {
 		if err != nil {
@@ -184,7 +186,7 @@ func (s *Store) Add(ctx context.Context, userID string, request AddRequest) (ent
 	case err != nil:
 		return Entry{}, false, err
 	case !available.PlatformAvailable:
-		return Entry{}, false, invalid("platform is not available for this game")
+		return Entry{}, false, invalid(msgPlatformUnavailable)
 	}
 	inserted, err := s.q.InsertEntry(ctx, librarydb.InsertEntryParams{
 		UserID: userID, GameID: request.GameID, PlatformID: request.PlatformID, Ownership: request.Ownership,
@@ -228,6 +230,9 @@ func (s *Store) Update(ctx context.Context, userID, gameID string, patch Patch) 
 	if err := patch.validate(); err != nil {
 		return Entry{}, err
 	}
+	if patch.PlatformID.Value, err = canonicalPlatform(patch.PlatformID.Value); err != nil {
+		return Entry{}, err
+	}
 	var entry Entry
 	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
@@ -250,8 +255,12 @@ func (s *Store) Update(ctx context.Context, userID, gameID string, patch Patch) 
 			return err
 		}
 		if next := patch.apply(current); !sameValues(next, current) {
+			if err := checkPlatformChange(ctx, q, gameID, current.PlatformID, next.PlatformID); err != nil {
+				return err
+			}
 			if err := q.UpdateEntry(ctx, librarydb.UpdateEntryParams{
-				UserID: userID, GameID: gameID, Status: next.Status, Favorite: next.Favorite, Rating: next.Rating, Note: next.Note,
+				UserID: userID, GameID: gameID, Ownership: next.Ownership, PlatformID: next.PlatformID,
+				Status: next.Status, Favorite: next.Favorite, Rating: next.Rating, Note: next.Note,
 			}); err != nil {
 				return err
 			}
@@ -262,10 +271,28 @@ func (s *Store) Update(ctx context.Context, userID, gameID string, patch Patch) 
 	return entry, err
 }
 
+// checkPlatformChange rejects a new platform the game is not on. An unchanged
+// platform stays valid when the catalog no longer lists it.
+func checkPlatformChange(ctx context.Context, q *librarydb.Queries, gameID string, current, next *string) error {
+	if next == nil || equal(next, current) {
+		return nil
+	}
+	available, err := q.GameAvailability(ctx, librarydb.GameAvailabilityParams{GameID: gameID, PlatformID: next})
+	if err != nil {
+		return err
+	}
+	if !available.PlatformAvailable {
+		return invalid(msgPlatformUnavailable)
+	}
+	return nil
+}
+
 func (p Patch) validate() error {
 	switch {
-	case !p.Status.Set && !p.Favorite.Set && !p.Rating.Set && !p.Note.Set:
-		return invalid("at least one of status, favorite, rating or note is required")
+	case !p.Ownership.Set && !p.PlatformID.Set && !p.Status.Set && !p.Favorite.Set && !p.Rating.Set && !p.Note.Set:
+		return invalid("at least one of ownership, platformId, status, favorite, rating or note is required")
+	case p.Ownership.Set && (p.Ownership.Value == nil || !slices.Contains(ownerships, *p.Ownership.Value)):
+		return invalid(msgOwnership, strings.Join(ownerships, ", "))
 	case p.Status.Set && (p.Status.Value == nil || !slices.Contains(Statuses, *p.Status.Value)):
 		return invalid("status must be one of %s", strings.Join(Statuses, ", "))
 	case p.Favorite.Set && p.Favorite.Value == nil:
@@ -288,11 +315,18 @@ func validNote(note string) bool {
 // setsValue reports whether the patch stores something, as opposed to only
 // removing values.
 func (p Patch) setsValue() bool {
-	return p.Status.Set || p.Favorite.Value != nil && *p.Favorite.Value || p.Rating.Value != nil || p.Note.Value != nil
+	return p.Ownership.Set || p.PlatformID.Value != nil || p.Status.Set ||
+		p.Favorite.Value != nil && *p.Favorite.Value || p.Rating.Value != nil || p.Note.Value != nil
 }
 
 func (p Patch) apply(current librarydb.LockEntryRow) librarydb.LockEntryRow {
 	next := current
+	if p.Ownership.Set {
+		next.Ownership = *p.Ownership.Value
+	}
+	if p.PlatformID.Set {
+		next.PlatformID = p.PlatformID.Value
+	}
 	if p.Status.Set {
 		next.Status = *p.Status.Value
 	}
@@ -313,7 +347,8 @@ func (p Patch) apply(current librarydb.LockEntryRow) librarydb.LockEntryRow {
 }
 
 func sameValues(a, b librarydb.LockEntryRow) bool {
-	return a.Status == b.Status && a.Favorite == b.Favorite && equal(a.Rating, b.Rating) && equal(a.Note, b.Note)
+	return a.Ownership == b.Ownership && equal(a.PlatformID, b.PlatformID) && a.Status == b.Status && a.Favorite == b.Favorite &&
+		equal(a.Rating, b.Rating) && equal(a.Note, b.Note)
 }
 
 // Delete removes the user's entry for gameID. Removing an untracked game succeeds.
@@ -372,7 +407,7 @@ func (f *Filter) params(userID string) (librarydb.ListEntriesParams, error) {
 	case f.Status != "" && !slices.Contains(Statuses, f.Status):
 		return librarydb.ListEntriesParams{}, invalid("status must be one of %s", strings.Join(Statuses, ", "))
 	case f.Ownership != "" && !slices.Contains(ownerships, f.Ownership):
-		return librarydb.ListEntriesParams{}, invalid("ownership must be one of %s", strings.Join(ownerships, ", "))
+		return librarydb.ListEntriesParams{}, invalid(msgOwnership, strings.Join(ownerships, ", "))
 	case f.Limit < 1 || f.Limit > MaxLimit:
 		return librarydb.ListEntriesParams{}, invalid("limit must be from 1 to %d", MaxLimit)
 	}
@@ -465,8 +500,8 @@ func (s *Store) Platforms(ctx context.Context, userID string) ([]Platform, error
 	return platforms, nil
 }
 
-// NextGame draws a random backlog entry, optionally on one platform. The
-// excluded game, usually the previous draw, is drawn only when it is the
+// NextGame draws a random backlog entry that is not on the wishlist,
+// optionally on one platform. The excluded game, usually the previous draw, is drawn only when it is the
 // sole candidate. Without candidates it returns nil.
 func (s *Store) NextGame(ctx context.Context, userID, platformID, excludeGameID string) (*Entry, error) {
 	params := librarydb.NextGameParams{UserID: userID}
@@ -517,6 +552,15 @@ func canonicalID(name, id string) (string, error) {
 		return "", invalid("%s must be a UUID", name)
 	}
 	return strings.ToLower(id), nil
+}
+
+// canonicalPlatform is canonicalID for an optional platform ID.
+func canonicalPlatform(id *string) (*string, error) {
+	if id == nil {
+		return nil, nil
+	}
+	canonical, err := canonicalID("platformId", *id)
+	return &canonical, err
 }
 
 func invalid(format string, args ...any) error {

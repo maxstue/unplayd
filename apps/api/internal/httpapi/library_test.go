@@ -203,6 +203,15 @@ func (f *routeFixture) testLibraryWrites(t *testing.T, game, add string) {
 	if removed.Rating != nil || removed.Note != nil || removed.Status != "playing" || !removed.Favorite {
 		t.Fatalf("removed = %+v", removed)
 	}
+	pc := entry.Platform.ID
+	wished := decode[libraryEntryDTO](t, f.send(f.token, http.MethodPatch, "/library/"+game, `{"ownership":"wishlist","platformId":null}`))
+	if wished.Ownership != "wishlist" || wished.Platform != nil || !wished.Favorite {
+		t.Fatalf("wished = %+v", wished)
+	}
+	bought := decode[libraryEntryDTO](t, f.send(f.token, http.MethodPatch, "/library/"+game, `{"ownership":"owned","platformId":"`+pc+`"}`))
+	if bought.Ownership != "owned" || bought.Platform == nil || bought.Platform.ID != pc {
+		t.Fatalf("bought = %+v", bought)
+	}
 }
 
 // testEntryVisibility checks that search and detail carry the caller's entry, and only theirs.
@@ -257,6 +266,8 @@ func (f *routeFixture) testLibraryValidation(t *testing.T, game, add string) {
 		{http.MethodPatch, "/library/" + game, `{"rating":7.5}`},
 		{http.MethodPatch, "/library/" + game, `{"rating":11}`},
 		{http.MethodPatch, "/library/" + game, `{"favorite":null}`},
+		{http.MethodPatch, "/library/" + game, `{"ownership":null}`},
+		{http.MethodPatch, "/library/" + game, `{"platformId":"00000000-0000-4000-8000-000000000000"}`},
 		{http.MethodPatch, "/library/" + game, `{"note":"x","extra":1}`},
 		{http.MethodPatch, "/library/bad", `{"favorite":true}`},
 		{http.MethodDelete, "/library/1-1-1-1-1", ``},

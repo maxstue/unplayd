@@ -71,6 +71,7 @@ let pendingSearch = false;
 let pendingStoredSearch = false;
 let holdStatus = false;
 let failStatus = false;
+let failCopy = false;
 let releaseStatus: (() => void) | undefined;
 function reset() {
   releaseStatus?.();
@@ -83,6 +84,7 @@ function reset() {
   pendingStoredSearch = false;
   holdStatus = false;
   failStatus = false;
+  failCopy = false;
 }
 reset();
 
@@ -121,6 +123,7 @@ async function control(path: string, request: IncomingMessage, response: ServerR
         ? config.pendingStoredSearch
         : pendingStoredSearch;
     failStatus = typeof config.failStatus === "boolean" ? config.failStatus : failStatus;
+    failCopy = typeof config.failCopy === "boolean" ? config.failCopy : failCopy;
     holdStatus = typeof config.holdStatus === "boolean" ? config.holdStatus : holdStatus;
   } else if (path === "/control/state") {
     return json(response, { statusPending: Boolean(releaseStatus), libraries });
@@ -195,6 +198,7 @@ async function library(
     const candidates = entries.filter(
       (item) =>
         item.status === "backlog" &&
+        item.ownership !== "wishlist" &&
         (!has("platformId") || item.platformId === param("platformId")),
     );
     const drawn =
@@ -232,6 +236,9 @@ async function library(
       }
       selected = stored(gameId, "wishlist");
       entries.push(selected);
+    }
+    if (failCopy && ("ownership" in input || "platformId" in input)) {
+      return fail(response, 503);
     }
     if ("status" in input) {
       if (holdStatus) {

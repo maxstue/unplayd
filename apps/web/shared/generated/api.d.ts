@@ -184,7 +184,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Draw a random backlog game */
+        /** Draw a random backlog game that is not on the wishlist */
         get: operations["nextGame"];
         put?: never;
         post?: never;
@@ -209,7 +209,7 @@ export interface paths {
         delete: operations["removeFromLibrary"];
         options?: never;
         head?: never;
-        /** Change status, favorite, rating or note */
+        /** Change ownership, platform, status, favorite, rating or note */
         patch: operations["updateLibraryEntry"];
         trace?: never;
     };
@@ -406,8 +406,14 @@ export interface components {
              */
             platformId?: string | null;
         };
-        /** @description Absent fields stay unchanged; null removes rating or note. Setting a value on an untracked active game first adds it to the wishlist; a patch that only removes values answers 404 there. */
+        /** @description Absent fields stay unchanged; null removes platform, rating or note. Setting a value on an untracked active game first adds it to the wishlist; a patch that only removes values answers 404 there. */
         LibraryEntryPatch: {
+            ownership?: components["schemas"]["Ownership"];
+            /**
+             * Format: uuid
+             * @description Must be one of the game's platforms.
+             */
+            platformId?: string | null;
             status?: components["schemas"]["PlayStatus"];
             favorite?: boolean;
             rating?: number | null;

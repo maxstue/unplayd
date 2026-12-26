@@ -91,18 +91,13 @@ async function toggleFavorite(hit: SearchHit) {
     favoritePending.value = null;
   }
 }
-useHead({ title: "Spiele entdecken · Unplayd" });
+useHead({ title: () => (enabled.value ? "Suche · Unplayd" : "Unplayd") });
 </script>
 
 <template>
   <section aria-labelledby="discover-title">
-    <div class="mb-8">
-      <h1 id="discover-title">Finde dein nächstes Spiel.</h1>
-      <p class="mt-[0.6rem] leading-relaxed text-muted-foreground">
-        Entdecke Spiele und mach sie zu deiner Sammlung.
-      </p>
-    </div>
     <template v-if="enabled">
+      <h1 id="discover-title" class="sr-only">Suche</h1>
       <GameSearchField
         :query="query"
         :enabled="enabled"
@@ -114,7 +109,7 @@ useHead({ title: "Spiele entdecken · Unplayd" });
         aria-labelledby="results-title"
         :aria-busy="status === 'loading' || loadingMore"
       >
-        <div class="mb-6 border-b pb-4">
+        <div class="mb-6">
           <h2 id="results-title" class="wrap-anywhere">
             {{ query ? `Suchergebnisse für „${query}“` : "Suchergebnisse" }}
           </h2>
@@ -186,12 +181,6 @@ useHead({ title: "Spiele entdecken · Unplayd" });
       </section>
     </template>
     <output v-else-if="!isLoaded" class="state-message">Unplayd wird geladen …</output>
-    <div v-else class="state-message">
-      <p>Melde dich an, um Spiele zu suchen und deine eigene Bibliothek aufzubauen.</p>
-      <NuxtLink class="button mt-4 inline-block" to="/sign-in">Anmelden</NuxtLink>
-      <NuxtLink class="button button-secondary mt-4 inline-block" to="/sign-up"
-        >Konto erstellen</NuxtLink
-      >
-    </div>
+    <LandingHero v-else />
   </section>
 </template>

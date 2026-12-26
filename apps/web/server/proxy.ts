@@ -27,6 +27,8 @@ const routes: [RegExp, readonly string[]][] = [
   [new RegExp(`^games/${uuid}$`), ["GET"]],
   [/^library$/, ["GET", "POST"]],
   [/^library\/(?:overview|platforms|next-game)$/, ["GET"]],
+  [/^library\/events$/, ["GET", "POST"]],
+  [new RegExp(`^library/events/${uuid}$`), ["DELETE"]],
   [new RegExp(`^library/${uuid}$`), ["GET", "PATCH", "DELETE"]],
 ];
 const maxBodyBytes = 64 * 1024;

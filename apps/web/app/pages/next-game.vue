@@ -4,9 +4,11 @@ import {
   libraryFilters,
   ownershipLabels,
   platformLabel,
+  type LibraryPageView,
   type LibraryPlatforms,
   type NextGameView,
 } from "#shared/library";
+import { inWords, waiting } from "#shared/timeline";
 import type { NextGameTransport } from "~/composables/useNextGame";
 definePageMeta({ middleware: "auth" });
 useHead({ title: "Nächstes Spiel · Unplayd" });
@@ -54,6 +56,36 @@ const {
   error: platformsError,
   refresh: refreshPlatforms,
 } = useLazyFetch<LibraryPlatforms>("/api/library/platforms");
+// The page's first shelf of the backlog, longest waiting first. Decorative, so it may be missing.
+const { data: backlog, refresh: refreshBacklog } = useLazyFetch<LibraryPageView>("/api/library", {
+  query: computed(() => ({
+    status: "backlog",
+    sort: "oldest",
+    limit: 24,
+    platformId: platformId.value,
+  })),
+});
+// What was finished while the drawn game waited.
+const { events: since } = useTimeline(
+  computed(() => (entry.value ? { from: entry.value.createdAt } : null)),
+  useTimelineApi(),
+);
+const waitingText = computed(() => {
+  if (!entry.value) {
+    return "";
+  }
+  const finished = new Set(
+    since.value?.filter(({ kind }) => kind === "completed").map(({ game }) => game.id),
+  );
+  finished.delete(entry.value.gameId);
+  const others = finished.size === 1 ? "ein anderes" : `${inWords(finished.size)} andere`;
+  return [
+    waiting(new Date(entry.value.createdAt), new Date()),
+    finished.size && `Seitdem hast du ${others} geschafft.`,
+  ]
+    .filter(Boolean)
+    .join(" ");
+});
 const emptyState = computed(() =>
   platformId.value
     ? {
@@ -89,6 +121,8 @@ const announcement = computed(() => {
   }
   return onlyCandidate.value ? `${title}: ${onlyCandidateText}` : `${title} gewürfelt.`;
 });
+const addedMonth = (createdAt: string) =>
+  new Date(createdAt).toLocaleDateString("de", { month: "short", year: "numeric" });
 function selectPlatform(value: string) {
   return router.replace({ path: "/next-game", query: { platformId: value || undefined } });
 }
@@ -109,6 +143,7 @@ async function completeGame() {
 }
 async function startGame() {
   await start();
+  void refreshBacklog();
   await nextTick();
   if (!document.activeElement || document.activeElement === document.body) {
     (started.value
@@ -120,18 +155,12 @@ async function startGame() {
 </script>
 
 <template>
-  <section data-dense>
-    <div
-      class="mb-8 flex flex-wrap items-end justify-between gap-x-8 gap-y-6 max-phablet:mb-5 max-phablet:gap-5"
-    >
-      <div>
-        <h1>Was spielst du als Nächstes?</h1>
-        <p class="mt-[0.6rem] leading-relaxed text-muted-foreground">
-          Lass den Würfel entscheiden. Dein Status ändert sich erst, wenn du startest.
-        </p>
-      </div>
-      <div class="basis-72 max-phablet:basis-full">
-        <label for="next-game-platform">Plattform</label
+  <section>
+    <GameStage :src="entry?.game.coverUrl" />
+    <div class="mb-8 flex flex-wrap items-end justify-between gap-x-8 gap-y-5">
+      <h1>Was spielst du als Nächstes?</h1>
+      <div class="basis-60 max-phone:basis-full">
+        <label class="sr-only" for="next-game-platform">Plattform</label
         ><select
           id="next-game-platform"
           :value="platformId ?? ''"
@@ -161,11 +190,11 @@ async function startGame() {
          it where space is tight. The clip contains the confetti sideways only, so the die may still
          hop over the upper edge. -->
     <div
-      class="grid content-center overflow-x-clip rounded-3xl border bg-card px-6 py-8 max-phablet:p-4"
+      class="grid content-center overflow-x-clip py-8 max-phablet:py-4"
       :class="[
         entry
-          ? 'min-h-108 grid-cols-[auto_minmax(0,1fr)] items-center gap-8 bg-[radial-gradient(circle_at_8rem_50%,var(--glow),transparent_22rem)] text-start [--die-size:6.5rem] max-stage:min-h-0 max-stage:grid-cols-1 max-stage:content-start max-stage:gap-5 max-stage:bg-[radial-gradient(circle_at_4rem_3rem,var(--glow),transparent_14rem)] max-stage:[--die-size:3rem]'
-          : 'min-h-108 justify-items-center gap-6 bg-[radial-gradient(circle_at_50%_35%,var(--glow),transparent_60%)] text-center [--die-size:8rem] max-phablet:min-h-68 max-phablet:gap-3',
+          ? 'min-h-108 grid-cols-[auto_minmax(0,1fr)] items-center gap-10 text-start [--die-size:6.5rem] max-stage:min-h-0 max-stage:grid-cols-1 max-stage:content-start max-stage:gap-5 max-stage:[--die-size:3rem]'
+          : 'min-h-108 justify-items-center gap-6 text-center [--die-size:8rem] max-phablet:min-h-68 max-phablet:gap-3',
         // Leaves room for the way out of an empty backlog.
         entry === null && 'max-phablet:[--die-size:4rem]',
         entry === undefined && 'max-phablet:[--die-size:6.5rem]',
@@ -191,11 +220,11 @@ async function startGame() {
         />
         <!-- Once there is a result, its own action leads and rolling again steps back. -->
         <span
-          class="min-w-44 rounded-[2rem] border px-5 py-[0.8rem] text-md"
+          class="min-w-44 rounded-lg border px-5 py-3 text-md"
           :class="
             entry === undefined
               ? 'border-transparent bg-primary text-primary-foreground'
-              : 'bg-background text-foreground can-hover:group-[:hover:enabled]/dice:border-primary'
+              : 'border-border-strong text-foreground can-hover:group-[:hover:enabled]/dice:border-foreground'
           "
         >
           {{ entry ? "Nochmal würfeln" : "Würfeln" }}
@@ -212,7 +241,11 @@ async function startGame() {
           Es konnte gerade kein Spiel gewürfelt werden. Versuch es einfach noch einmal.
         </p>
         <p v-else-if="entry === undefined" class="max-w-104 leading-relaxed text-muted-foreground">
-          {{ drawing ? rollingText : "Würfle, so oft du willst." }}
+          {{
+            drawing
+              ? rollingText
+              : "Der Würfel sucht ein Spiel aus deinem Backlog aus. Nichts ändert sich, bis du startest."
+          }}
         </p>
 
         <div v-if="entry === null">
@@ -227,7 +260,7 @@ async function startGame() {
         <article
           v-else-if="entry"
           :key="entry.gameId"
-          class="relative grid max-w-184 grid-cols-[minmax(9rem,13rem)_minmax(0,1fr)] items-center gap-7 aria-busy:opacity-45 motion-safe:animate-reveal-game motion-safe:transition-opacity motion-safe:duration-200 max-phablet:grid-cols-[6.5rem_minmax(0,1fr)] max-phablet:items-start max-phablet:gap-4"
+          class="relative grid grid-cols-[minmax(9rem,15rem)_minmax(0,1fr)] items-center gap-[clamp(1.125rem,3vw,2.5rem)] aria-busy:opacity-45 motion-safe:animate-reveal-game motion-safe:transition-opacity motion-safe:duration-200 max-phablet:grid-cols-[6.5rem_minmax(0,1fr)] max-phablet:items-start max-phablet:gap-4"
           :aria-busy="drawing || starting || completing"
           aria-labelledby="next-game-title"
         >
@@ -239,27 +272,36 @@ async function startGame() {
             <span
               v-for="piece in 14"
               :key="piece"
-              class="absolute size-2 rotate-[calc(var(--piece)*1turn/14)] animate-confetti rounded-[0.1rem] bg-primary opacity-0 even:[--reach:8rem] even:[animation-duration:0.7s] nth-[3n]:rounded-full nth-[3n]:bg-confetti-gold nth-[3n+1]:bg-confetti-pink"
+              class="absolute size-2 rotate-[calc(var(--piece)*1turn/14)] animate-confetti rounded-[0.1rem] bg-game opacity-0 even:[--reach:8rem] even:[animation-duration:0.7s] nth-[3n]:rounded-full nth-[3n]:bg-confetti-gold nth-[3n+1]:bg-confetti-pink"
               :style="{ '--piece': piece }"
             />
           </span>
-          <GameCover :src="entry.game.coverUrl" :title="entry.game.title" />
+          <GameCover
+            :src="entry.game.coverUrl"
+            :title="entry.game.title"
+            variant="hero"
+            :travels="entry.gameId"
+          />
           <div class="*:not-first:mt-3">
-            <p class="text-xs font-strong tracking-[0.08em] text-primary uppercase">
+            <p class="text-sm text-stage-foreground">
               {{ completed ? "Abgeschlossen" : started ? "Jetzt aktiv" : "Der Würfel sagt" }}
             </p>
-            <h2 id="next-game-title" class="text-[clamp(1.4rem,2.5vw,1.75rem)] tracking-[-0.03em]">
+            <h2
+              id="next-game-title"
+              class="text-[clamp(1.75rem,5vw,3.75rem)] leading-none tracking-tighter wrap-anywhere"
+            >
               {{ entry.game.title }}
             </h2>
-            <p class="text-muted-foreground">
+            <p class="text-note/snug font-medium">{{ waitingText }}</p>
+            <p class="text-stage-foreground">
               {{ ownershipLabels[entry.ownership] }} · {{ platformLabel(entry) }}
             </p>
             <p v-if="!entry.game.isActive" class="pb-3 text-xs/normal text-muted-foreground">
               Im Katalog nicht mehr verfügbar.
             </p>
             <p v-if="onlyCandidate" class="notice">{{ onlyCandidateText }}</p>
-            <p v-if="completed" class="font-semibold text-primary">{{ completedText }}</p>
-            <p v-else-if="started" class="font-semibold text-primary">{{ startedText }}</p>
+            <p v-if="completed" class="font-semibold">{{ completedText }}</p>
+            <p v-else-if="started" class="font-semibold">{{ startedText }}</p>
             <p v-if="startError" role="alert" class="text-destructive">{{ startError }}</p>
             <div class="flex flex-wrap gap-3 pt-2 max-phablet:*:flex-1">
               <button
@@ -273,7 +315,7 @@ async function startGame() {
               </button>
               <template v-else>
                 <NuxtLink ref="dashboardLink" to="/dashboard" class="button"
-                  >Zum Dashboard</NuxtLink
+                  >Zur Übersicht</NuxtLink
                 >
                 <CompleteButton
                   v-if="started"
@@ -297,5 +339,27 @@ async function startGame() {
         </article>
       </div>
     </div>
+    <section v-if="backlog?.items.length" class="mt-10" aria-labelledby="backlog-title">
+      <h2 id="backlog-title">So lange warten sie</h2>
+      <p class="mt-1 mb-4 text-stage-foreground">
+        Links wartet am längsten. Die Chance ist für alle gleich.
+      </p>
+      <ul class="relative -mx-4 flex overflow-x-auto px-4 pb-2">
+        <li v-for="item in backlog.items" :key="item.gameId" class="w-26 flex-none max-phone:w-22">
+          <NuxtLink
+            :to="{ path: `/games/${item.gameId}`, query: { returnTo: route.fullPath } }"
+            class="block text-center text-compact text-stage-foreground no-underline"
+          >
+            <span class="shelf block"
+              ><GameCover :src="item.game.coverUrl" :title="item.game.title" variant="shelf"
+            /></span>
+            <span class="sr-only">{{ item.game.title }}, hinzugefügt </span>
+            <time class="mt-1.5 block" :datetime="item.createdAt">{{
+              addedMonth(item.createdAt)
+            }}</time>
+          </NuxtLink>
+        </li>
+      </ul>
+    </section>
   </section>
 </template>

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { components } from "../../shared/generated/api";
 
@@ -45,6 +46,7 @@ function stored(gameId: string, ownership: Stored["ownership"] = "owned"): Store
     note: null,
     createdAt: "2026-01-01T00:00:00Z",
     updatedAt: "2026-01-01T00:00:00Z",
+    statusChangedAt: null,
   };
 }
 function view({ platformId, ...entry }: Stored): Schemas["LibraryEntry"] {
@@ -63,7 +65,23 @@ function embedded(entry: Stored | undefined) {
   return rest;
 }
 
+type Event = Schemas["LibraryEvent"];
 let libraries: Record<string, Stored[]>;
+let events: Record<string, Event[]>;
+/** Records an event of a library game, as the API does for status changes and logged evenings. */
+function record(user: string, entry: Stored, kind: Event["kind"], note: string | null = null) {
+  const { game } = view(entry);
+  const event: Event = {
+    id: randomUUID(),
+    game,
+    kind,
+    note,
+    rating: entry.rating,
+    occurredAt: new Date().toISOString(),
+  };
+  events[user]!.unshift(event);
+  return event;
+}
 let failLibrary = false;
 let failDelete = false;
 let inactive = false;
@@ -76,6 +94,7 @@ function reset() {
   releaseStatus?.();
   releaseStatus = undefined;
   libraries = { alice: [stored(knight)], bob: [stored(celeste)] };
+  events = { alice: [], bob: [] };
   failLibrary = false;
   failDelete = false;
   inactive = false;
@@ -170,6 +189,33 @@ function catalogRoute(path: string, url: URL, response: ServerResponse, entries:
       : [];
   return json(response, { game: found, children, libraryEntry: byGame(found.id) });
 }
+async function timeline(
+  path: string,
+  url: URL,
+  request: IncomingMessage,
+  response: ServerResponse,
+  user: string,
+) {
+  if (request.method === "POST") {
+    const { gameId, note } = await body(request);
+    const entry = libraries[user]!.find((item) => item.gameId === gameId);
+    return entry
+      ? json(response, record(user, entry, "played", note as string | null), 201)
+      : fail(response, 404);
+  }
+  if (request.method === "DELETE") {
+    events[user] = events[user]!.filter(({ id }) => path !== `/library/events/${id}`);
+    return json(response, null, 204);
+  }
+  const [gameId, from, to] = ["gameId", "from", "to"].map((name) => url.searchParams.get(name));
+  const items = events[user]!.filter(
+    ({ game, occurredAt }) =>
+      (!gameId || game.id === gameId) &&
+      (!from || new Date(occurredAt) >= new Date(from)) &&
+      (!to || new Date(occurredAt) < new Date(to)),
+  );
+  return json(response, { items });
+}
 async function library(
   path: string,
   url: URL,
@@ -243,7 +289,12 @@ async function library(
         return fail(response, 503);
       }
     }
+    const statusChanged = "status" in input && input.status !== selected.status;
     Object.assign(selected, input);
+    if (statusChanged) {
+      selected.statusChangedAt = new Date().toISOString();
+      record(user, selected, selected.status);
+    }
     return json(response, view(selected));
   }
   if (request.method === "DELETE") {
@@ -251,6 +302,7 @@ async function library(
       return fail(response, 503);
     }
     libraries[user] = entries.filter((item) => item !== selected);
+    events[user] = events[user]!.filter(({ game }) => game.id !== gameId);
     return json(response, null, 204);
   }
   return selected ? json(response, view(selected)) : fail(response, 404);
@@ -278,6 +330,9 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
   }
   if (path.startsWith("/games")) {
     return catalogRoute(path, url, response, libraries[user]);
+  }
+  if (path.startsWith("/library/events")) {
+    return timeline(path, url, request, response, user);
   }
   return library(path, url, request, response, user);
 }

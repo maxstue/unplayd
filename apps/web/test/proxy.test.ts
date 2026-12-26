@@ -153,6 +153,19 @@ describe("forwarding", () => {
     expect(fetcher.mock.calls[1]![1]).toMatchObject({ method: "DELETE", body: undefined });
   });
 
+  it("forwards reading, logging and removing library events", async () => {
+    fetcher.mockImplementation(async () => Response.json({ items: [] }));
+    const body = JSON.stringify({ gameId, note: null });
+    await send(`/api/library/events?gameId=${gameId}`);
+    await send("/api/library/events", { method: "POST", body });
+    await send(`/api/library/events/${gameId}`, { method: "DELETE" });
+    expect(fetcher.mock.calls.map(([url, init]) => [init!.method, url])).toEqual([
+      ["GET", `${config.apiUrl}/library/events?gameId=${gameId}`],
+      ["POST", `${config.apiUrl}/library/events`],
+      ["DELETE", `${config.apiUrl}/library/events/${gameId}`],
+    ]);
+  });
+
   it("sends each request with its own session's token", async () => {
     fetcher.mockImplementation(async () => Response.json({}));
     await Promise.all([
@@ -198,6 +211,7 @@ describe("guards", () => {
     "/api/health/ready",
     "/api/games/batch",
     "/api/games/not-a-uuid",
+    "/api/library/events/not-a-uuid",
     `/api/library/${gameId}/status`,
     "/api/library/..%2Fme",
     "/api/library%2Foverview",

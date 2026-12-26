@@ -1,26 +1,23 @@
 <script setup lang="ts">
-import type { LibraryPageView, LibraryOverview } from "#shared/library";
+import type { LibraryEntryView, LibraryPageView, PlayStatus } from "#shared/library";
+import { addDays, ago, daysBetween, duration, latestByGame } from "#shared/timeline";
 definePageMeta({ middleware: "auth" });
-useHead({ title: "Dashboard · Unplayd" });
-const {
-  data: overview,
-  error: overviewError,
-  refresh: refreshOverview,
-} = useLazyFetch<LibraryOverview>("/api/library/overview");
-const requestFetch = useRequestFetch();
+useHead({ title: "Übersicht · Unplayd" });
 const notify = useNotify();
 const saveStatus = useSaveStatus();
-// Start the sections after hydration, as in the library; SSR renders their loading state.
+// Start after hydration, as in the library: dates depend on the browser's time zone.
 const enabled = ref(false);
+const now = ref(new Date());
 onMounted(() => {
+  now.value = new Date();
   enabled.value = true;
 });
-function section(status: "playing" | "backlog", limit: number) {
+function section(status: "playing" | "paused") {
   return useLibrary(
     computed(() => ({ status })),
     {
       list: (query, signal) =>
-        requestFetch<LibraryPageView>("/api/library", { query: { ...query, limit }, signal }),
+        $fetch<LibraryPageView>("/api/library", { query: { ...query, limit: 24 }, signal }),
       status: saveStatus,
       favorite: (id, favorite) =>
         $fetch(`/api/library/${id}`, { method: "PATCH", body: { favorite } }),
@@ -30,189 +27,211 @@ function section(status: "playing" | "backlog", limit: number) {
     notify,
   );
 }
-const playing = section("playing", 3);
-const backlog = section("backlog", 6);
+const playing = section("playing");
+const paused = section("paused");
+// One year and a week back, so the same days last year are included.
+const timeline = useTimeline(
+  computed(() => (enabled.value ? { from: addDays(now.value, -372).toISOString() } : null)),
+  useTimelineApi(),
+  notify,
+);
 const busy = computed(
   () =>
-    !!(playing.pending.value || backlog.pending.value) ||
-    playing.refreshing.value ||
-    backlog.refreshing.value,
+    timeline.saving.value ||
+    [playing, paused].some(({ pending, refreshing }) => pending.value || refreshing.value),
 );
-async function complete(list: typeof playing, gameId: string) {
-  if (await list.mutate(gameId, { status: "completed" })) {
-    void refreshOverview();
+const events = computed(() => timeline.events.value ?? []);
+const latest = computed(() => latestByGame(events.value));
+const latestNotes = computed(() => latestByGame(events.value.filter(({ note }) => note)));
+const lastTime = (entry: LibraryEntryView) =>
+  new Date(latest.value[entry.gameId]?.occurredAt ?? entry.statusChangedAt ?? entry.createdAt);
+const byLastTime = (entries: LibraryEntryView[] = []) =>
+  entries.toSorted((a, b) => lastTime(b).getTime() - lastTime(a).getTime());
+const running = computed(() => byLastTime(playing.page.value?.items));
+const resting = computed(() => byLastTime(paused.page.value?.items));
+const first = computed(() => running.value[0]);
+const firstNote = computed(() => first.value && latestNotes.value[first.value.gameId]?.note);
+/** When a game was last touched, or nothing while no event is recorded. */
+function lastPlayed(entry: LibraryEntryView, prefix: string) {
+  return latest.value[entry.gameId] ? `${prefix} ${ago(lastTime(entry), now.value)}` : "";
+}
+const lastYear = computed(() => {
+  const sameDay = addDays(now.value, -365);
+  return events.value.find(
+    ({ kind, occurredAt }) =>
+      kind !== "backlog" && Math.abs(daysBetween(new Date(occurredAt), sameDay)) <= 7,
+  );
+});
+const loading = computed(() => playing.loading.value || paused.loading.value);
+const failed = computed(() => playing.failed.value || paused.failed.value);
+function retry() {
+  void playing.refresh();
+  void paused.refresh();
+}
+const heading = useTemplateRef<HTMLHeadingElement>("heading");
+async function change(list: typeof playing, entry: LibraryEntryView, status: PlayStatus) {
+  if (!(await list.mutate(entry.gameId, { status }))) {
+    return;
+  }
+  await Promise.all([(list === playing ? paused : playing).refresh(), timeline.refresh()]);
+  await nextTick();
+  // The game has moved and its buttons with it, so focus returns to the top.
+  if (!document.activeElement || document.activeElement === document.body) {
+    heading.value?.focus({ preventScroll: true });
   }
 }
-const panelLink =
-  "flex min-h-11 items-center justify-between border-b px-2 py-[0.65rem] text-compact font-medium text-foreground no-underline first:rounded-[0.3rem] first:border first:border-primary/20 first:bg-primary/7 first:text-primary last:border-b-0";
-const summary = computed(() => [
-  {
-    label: "Spiele insgesamt",
-    count: overview.value?.total,
-    status: undefined,
-    icon: "collection",
-  },
-  {
-    label: "Gerade aktiv",
-    count: overview.value?.statuses.playing,
-    status: "playing",
-    icon: "play",
-  },
-  {
-    label: "Im Backlog",
-    count: overview.value?.statuses.backlog,
-    status: "backlog",
-    icon: "bookmark",
-  },
-  {
-    label: "Abgeschlossen",
-    count: overview.value?.statuses.completed,
-    status: "completed",
-    icon: "check",
-  },
-]);
 </script>
 
 <template>
-  <section class="grid gap-5" data-dense>
-    <div class="flex items-center justify-between gap-4 max-phone:flex-wrap max-phone:items-start">
-      <div>
-        <h1 class="text-2xl max-phone:text-xl">Dein Dashboard</h1>
-        <p class="mt-[0.4rem] text-md text-muted-foreground max-phone:text-compact">
-          Deine Sammlung. Dein nächstes Abenteuer.
-        </p>
-      </div>
-      <NuxtLink
-        to="/"
-        class="button inline-flex flex-none items-center gap-2 max-phone:min-h-10 max-phone:text-xs"
-        ><svg
-          class="size-5 flex-none"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.7"
-          aria-hidden="true"
-        >
-          <path d="M12 5v14M5 12h14" />
-        </svg>
-        Spiel hinzufügen</NuxtLink
-      >
+  <div class="grid gap-12 *:min-w-0">
+    <GameStage v-if="!loading" :src="first?.game.coverUrl" />
+    <template v-if="loading">
+      <h1 class="sr-only">Übersicht</h1>
+      <output class="state-message">Spiele werden geladen …</output>
+    </template>
+    <div v-else-if="failed" role="alert" class="state-message">
+      <h1 class="mb-3 text-foreground">Übersicht nicht verfügbar</h1>
+      <p>Deine Spiele konnten nicht geladen werden.</p>
+      <button type="button" class="mt-4" @click="retry()">Erneut versuchen</button>
     </div>
-    <div v-if="overviewError" class="notice" role="alert">
-      Die Übersicht ist gerade nicht verfügbar.
-      <button type="button" class="button-link" @click="refreshOverview()">Erneut versuchen</button>
-    </div>
-    <nav
-      v-else
-      class="grid grid-cols-4 rounded-xl border bg-card max-tablet:grid-cols-2"
-      aria-label="Deine Sammlung nach Status"
-    >
-      <NuxtLink
-        v-for="item in summary"
-        :key="item.label"
-        :to="{ path: '/library', query: { status: item.status } }"
-        class="flex min-h-15.5 items-center gap-[0.8rem] px-5 py-4 text-compact font-medium text-foreground no-underline not-first:border-l hover:bg-foreground/2 max-tablet:min-h-14.5 max-tablet:gap-[0.55rem] max-tablet:p-[0.8rem] max-tablet:text-xs max-tablet:nth-3:border-l-0 max-tablet:nth-[n+3]:border-t"
+    <template v-else>
+      <header
+        v-if="first"
+        class="grid grid-cols-[clamp(7rem,21vw,15rem)_minmax(0,1fr)] items-center gap-x-[clamp(1.125rem,4.4vw,3.5rem)] gap-y-4 tablet:pt-6"
       >
-        <svg
-          class="size-5 flex-none text-primary"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.7"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <path
-            v-if="item.icon === 'collection'"
-            d="m12 3 9 5-9 5-9-5 9-5ZM3 12l9 5 9-5M3 16l9 5 9-5"
+        <NuxtLink
+          :to="{ path: `/games/${first.gameId}`, query: { returnTo: '/dashboard' } }"
+          class="transition-transform duration-250 tablet:row-span-2 can-hover:hover:-translate-y-1"
+          :aria-label="`${first.game.title} öffnen`"
+          ><GameCover
+            :src="first.game.coverUrl"
+            :title="first.game.title"
+            variant="hero"
+            :travels="first.gameId"
+        /></NuxtLink>
+        <div class="tablet:self-end">
+          <p v-if="firstNote || latest[first.gameId]" class="mb-2.5 text-stage-foreground">
+            {{
+              firstNote
+                ? `${first.game.title}, ${lastPlayed(first, "zuletzt")}`
+                : lastPlayed(first, "Zuletzt")
+            }}
+          </p>
+          <h1
+            ref="heading"
+            class="text-[clamp(1.5625rem,4.7vw,3.75rem)] wrap-anywhere focus:outline-none"
+            tabindex="-1"
+          >
+            {{ firstNote ?? first.game.title }}
+          </h1>
+        </div>
+        <div class="flex flex-wrap gap-2 max-tablet:col-span-full tablet:self-start">
+          <CompleteButton
+            class="button-secondary"
+            :title="first.game.title"
+            label="Abschließen"
+            :disabled="busy"
+            @complete="change(playing, first, 'completed')"
           />
-          <path v-else-if="item.icon === 'play'" d="m8 4 12 8-12 8V4Z" />
-          <path v-else-if="item.icon === 'bookmark'" d="M6 4h12v17l-6-4-6 4V4Z" />
-          <path v-else d="m5 12 4 4L19 6" /></svg
-        ><span
-          ><strong class="mr-[0.35rem] text-[1.1rem] font-strong">{{ item.count ?? "—" }}</strong>
-          {{ item.label }}</span
+          <button
+            type="button"
+            class="button-ghost"
+            :disabled="busy"
+            :aria-label="`${first.game.title} pausieren`"
+            @click="change(playing, first, 'paused')"
+          >
+            Pausieren
+          </button>
+        </div>
+      </header>
+      <header v-else class="grid justify-items-start gap-5 tablet:pt-10">
+        <h1
+          ref="heading"
+          class="text-title leading-[0.94] tracking-[-0.055em] focus:outline-none"
+          tabindex="-1"
         >
-      </NuxtLink>
-    </nav>
-    <div class="grid grid-cols-[minmax(0,2fr)_minmax(250px,1fr)] gap-5 max-tablet:grid-cols-1">
-      <DashboardGameSection
-        title="Weiterspielen"
-        :page="playing.page.value"
-        :pending="playing.loading.value"
-        :failed="playing.failed.value"
-        status="playing"
-        compact
-        :busy="busy"
-        :saving="playing.pending.value"
-        @retry="playing.refresh()"
-        @complete="complete(playing, $event.gameId)"
-      />
-      <aside class="panel" aria-labelledby="collection-title">
-        <h2 id="collection-title" class="text-[1.0625rem]">Deine Bibliothek</h2>
-        <p class="mt-[0.65rem] text-compact/relaxed text-muted-foreground max-tablet:max-w-120">
-          Alles, was du spielst. Und alles, was noch auf dich wartet.
+          Gerade läuft nichts.
+        </h1>
+        <p class="text-lg text-stage-foreground">
+          Lass den Würfel ran oder nimm wieder auf, was noch liegt.
         </p>
-        <nav class="mt-4" aria-label="Bibliothek entdecken">
-          <NuxtLink to="/library" :class="panelLink"
-            >Alle Spiele
-            <svg
-              class="size-5 flex-none"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.7"
-              aria-hidden="true"
-            >
-              <path d="m9 5 7 7-7 7" /></svg></NuxtLink
-          ><NuxtLink :to="{ path: '/library', query: { status: 'paused' } }" :class="panelLink"
-            >Pausiert
-            <span v-if="overview" class="text-muted-foreground">{{
-              overview.statuses.paused
-            }}</span></NuxtLink
-          ><NuxtLink :to="{ path: '/library', query: { status: 'completed' } }" :class="panelLink"
-            >Abgeschlossen
-            <span v-if="overview" class="text-muted-foreground">{{
-              overview.statuses.completed
-            }}</span></NuxtLink
-          ><NuxtLink to="/next-game" :class="panelLink"
-            >Nächstes Spiel würfeln
-            <svg
-              class="size-5 flex-none"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.7"
-              aria-hidden="true"
-            >
-              <path d="m9 5 7 7-7 7" /></svg></NuxtLink
-          ><NuxtLink to="/" :class="panelLink"
-            >Spiele entdecken
-            <svg
-              class="size-5 flex-none"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.7"
-              aria-hidden="true"
-            >
-              <path d="m9 5 7 7-7 7" /></svg
-          ></NuxtLink>
-        </nav>
-      </aside>
-    </div>
-    <DashboardGameSection
-      title="Aus deinem Backlog"
-      subtitle="Dein nächstes Abenteuer wartet schon."
-      :page="backlog.page.value"
-      :pending="backlog.loading.value"
-      :failed="backlog.failed.value"
-      status="backlog"
-      :busy="busy"
-      :saving="backlog.pending.value"
-      @retry="backlog.refresh()"
-      @complete="complete(backlog, $event.gameId)"
-    />
-  </section>
+        <NuxtLink to="/next-game" class="button inline-flex items-center gap-2"
+          ><AppIcon name="die" />Nächstes Spiel würfeln</NuxtLink
+        >
+      </header>
+
+      <PlayedToday v-if="running.length" :entries="running" :disabled="busy" :log="timeline.log" />
+
+      <section aria-labelledby="recent-title">
+        <div class="mb-3 flex items-center justify-between gap-4">
+          <h2 id="recent-title">Letzte Wochen</h2>
+          <NuxtLink to="/diary" class="button button-ghost -mr-4">Tagebuch</NuxtLink>
+        </div>
+        <div v-if="timeline.failed.value" role="alert" class="text-muted-foreground">
+          <p>Die letzten Wochen konnten nicht geladen werden.</p>
+          <button type="button" class="button-secondary mt-3" @click="timeline.refresh()">
+            Erneut versuchen
+          </button>
+        </div>
+        <RecentDays v-else :events="events" :now="now" />
+      </section>
+
+      <section v-if="running.length > 1" aria-labelledby="running-title">
+        <h2 id="running-title" class="mb-3">Läuft auch</h2>
+        <LibraryEntryRow
+          v-for="entry in running.slice(1)"
+          :key="entry.gameId"
+          :entry="entry"
+          :meta="lastPlayed(entry, 'Zuletzt') || 'Spiele ich gerade'"
+          :note="latestNotes[entry.gameId]?.note"
+          return-to="/dashboard"
+        >
+          <CompleteButton
+            class="button-secondary"
+            :title="entry.game.title"
+            label="Abschließen"
+            :disabled="busy"
+            @complete="change(playing, entry, 'completed')"
+          />
+        </LibraryEntryRow>
+      </section>
+
+      <section v-if="resting.length" aria-labelledby="paused-title">
+        <h2 id="paused-title" class="mb-3">Liegt gerade</h2>
+        <LibraryEntryRow
+          v-for="entry in resting"
+          :key="entry.gameId"
+          :entry="entry"
+          :meta="
+            entry.statusChangedAt
+              ? `Liegt seit ${duration(new Date(entry.statusChangedAt), now, true)}`
+              : 'Pausiert'
+          "
+          :note="latestNotes[entry.gameId]?.note"
+          return-to="/dashboard"
+        >
+          <button
+            type="button"
+            class="button-secondary"
+            :disabled="busy"
+            :aria-label="`${entry.game.title} weiterspielen`"
+            @click="change(paused, entry, 'playing')"
+          >
+            Weiterspielen
+          </button>
+        </LibraryEntryRow>
+      </section>
+
+      <section v-if="lastYear" aria-labelledby="last-year-title">
+        <h2 id="last-year-title" class="mb-3">Vor einem Jahr um diese Zeit</h2>
+        <ul>
+          <TimelineEvent
+            :event="lastYear"
+            return-to="/dashboard"
+            @remove="timeline.remove(lastYear)"
+          />
+        </ul>
+      </section>
+    </template>
+  </div>
 </template>

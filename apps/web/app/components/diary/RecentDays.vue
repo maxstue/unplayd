@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { addDays, dayKey, type LibraryEventView } from "#shared/timeline";
+import { addDays, dayKey } from "#shared/dates";
+import { isEvening, type LibraryEventView } from "#shared/timeline";
 /** The last four weeks as a shelf, two on phones; decorative next to the diary itself. */
 const props = defineProps<{ events: LibraryEventView[]; now: Date }>();
 const days = computed(() =>
   Array.from({ length: 28 }, (_, index) => {
     const date = addDays(props.now, index - 27);
     const events = props.events.filter(
-      ({ kind, occurredAt }) => kind !== "backlog" && dayKey(new Date(occurredAt)) === dayKey(date),
+      (event) => isEvening(event) && dayKey(new Date(event.occurredAt)) === dayKey(date),
     );
     const games = [...new Map(events.map(({ game }) => [game.id, game])).values()];
     return { date, games, today: index === 27 };

@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { noteMaxLength } from "#shared/library";
-import { ratingWords } from "#shared/timeline";
+import { noteMaxLength, ratingWords } from "#shared/library";
 const props = defineProps<{
   rating: number | null;
   note: string | null;

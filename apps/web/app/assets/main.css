@@ -129,7 +129,6 @@
   --text-base: 1rem;
   --text-lg: 1.125rem;
   --text-xl: 1.5rem;
-  --text-2xl: 1.75rem;
   --text-3xl: 1.875rem;
   --text-note: clamp(1.1875rem, 2.1vw, 1.75rem);
   --text-heading: clamp(1.625rem, 3.2vw, 2.625rem);
@@ -147,7 +146,6 @@
   --breakpoint-phablet: 641px;
   --breakpoint-tablet: 701px;
   --breakpoint-stage: 897px;
-  --breakpoint-laptop: 1001px;
 
   --shadow-*: initial;
   --shadow-cover: 0 14px 34px var(--shadow-color);

@@ -15,7 +15,7 @@ onBeforeUnmount(() => clearTimeout(timer));
 
 <template>
   <div>
-    <GameStage />
+    <PageBackground />
     <div
       class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-12 py-[clamp(2rem,9vh,7rem)] max-tablet:grid-cols-1 max-tablet:gap-10"
     >

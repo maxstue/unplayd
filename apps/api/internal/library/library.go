@@ -452,7 +452,8 @@ func (f Filter) decode() (cursor, error) {
 	}
 	complete := c.Time != nil
 	if f.Sort == "title" {
-		complete = c.Title != nil
+		// PostgreSQL rejects NUL, which only a forged cursor contains.
+		complete = c.Title != nil && !strings.ContainsRune(*c.Title, 0)
 	}
 	if !complete || !uuidPattern.MatchString(c.ID) || c.Status != f.Status || c.Ownership != f.Ownership ||
 		c.PlatformID != f.PlatformID || c.FavoritesOnly != f.FavoritesOnly || c.Sort != f.Sort {

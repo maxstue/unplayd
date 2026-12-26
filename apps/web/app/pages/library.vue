@@ -9,7 +9,8 @@ import {
   type LibraryPlatforms,
   type PlayStatus,
 } from "#shared/library";
-import { capitalize, duration, groupRuns, inWords } from "#shared/timeline";
+import { capitalize, duration, inWords } from "#shared/dates";
+import { groupRuns } from "#shared/timeline";
 definePageMeta({ middleware: "auth" });
 useHead({ title: "Bibliothek · Unplayd" });
 const route = useRoute();
@@ -80,17 +81,22 @@ async function changeStatus(id: string, status: PlayStatus) {
     void refreshOverview();
   }
 }
+const tabOrder: (PlayStatus | undefined)[] = [
+  undefined,
+  "playing",
+  "backlog",
+  "paused",
+  "completed",
+  "dropped",
+];
 /** Tabs keep the chosen order and filters but start at the first page. */
 const tabs = computed(() =>
-  [undefined, "playing", "backlog", "paused", "completed", "dropped"].map((value) => {
-    const status = value as PlayStatus | undefined;
-    return {
-      status,
-      label: status ? statusLabels[status] : "Alle",
-      count: status ? overview.value?.statuses[status] : overview.value?.total,
-      to: { path: "/library", query: { ...filters.value, status, cursor: undefined } },
-    };
-  }),
+  tabOrder.map((status) => ({
+    status,
+    label: status ? statusLabels[status] : "Alle",
+    count: status ? overview.value?.statuses[status] : overview.value?.total,
+    to: { path: "/library", query: { ...filters.value, status, cursor: undefined } },
+  })),
 );
 const statusNav = useTemplateRef<HTMLElement>("statusNav");
 // The tabs scroll sideways on phones, so the current one may start out of sight.
@@ -155,7 +161,7 @@ function filter(key: "platformId" | "favorite" | "sort", value?: string) {
 
 <template>
   <section>
-    <GameStage :loading="loading" :src="page?.items[0]?.game.coverUrl" />
+    <PageBackground :loading="loading" :src="page?.items[0]?.game.coverUrl" />
     <h1 ref="heading" class="sr-only" tabindex="-1">Bibliothek</h1>
     <nav
       ref="statusNav"

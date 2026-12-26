@@ -93,7 +93,7 @@ watch(
       Im Katalog nicht mehr verfügbar
     </p>
     <label class="sr-only" :for="`status-${entry.gameId}`"
-      >Spielstatus <span class="sr-only">für {{ entry.game.title }}</span></label
+      >Spielstatus für {{ entry.game.title }}</label
     >
     <select
       :id="`status-${entry.gameId}`"

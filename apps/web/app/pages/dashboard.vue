@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { LibraryEntryView, LibraryPageView, PlayStatus } from "#shared/library";
-import { addDays, ago, daysBetween, duration, latestByGame } from "#shared/timeline";
+import { addDays, ago, daysBetween, duration } from "#shared/dates";
+import { isEvening, latestByGame } from "#shared/timeline";
 definePageMeta({ middleware: "auth" });
 useHead({ title: "Übersicht · Unplayd" });
 const notify = useNotify();
@@ -58,8 +59,7 @@ function lastPlayed(entry: LibraryEntryView, prefix: string) {
 const lastYear = computed(() => {
   const sameDay = addDays(now.value, -365);
   return events.value.find(
-    ({ kind, occurredAt }) =>
-      kind !== "backlog" && Math.abs(daysBetween(new Date(occurredAt), sameDay)) <= 7,
+    (event) => isEvening(event) && Math.abs(daysBetween(new Date(event.occurredAt), sameDay)) <= 7,
   );
 });
 const loading = computed(() => playing.loading.value || paused.loading.value);
@@ -84,7 +84,7 @@ async function change(list: typeof playing, entry: LibraryEntryView, status: Pla
 
 <template>
   <div class="grid gap-12 *:min-w-0">
-    <GameStage :loading="loading" :src="(first ?? resting[0])?.game.coverUrl" />
+    <PageBackground :loading="loading" :src="(first ?? resting[0])?.game.coverUrl" />
     <template v-if="loading">
       <h1 class="sr-only">Übersicht</h1>
       <output class="state-message">Spiele werden geladen …</output>
@@ -178,48 +178,52 @@ async function change(list: typeof playing, entry: LibraryEntryView, status: Pla
 
       <section v-if="running.length > 1" aria-labelledby="running-title">
         <h2 id="running-title" class="mb-3">Läuft auch</h2>
-        <LibraryEntryRow
-          v-for="entry in running.slice(1)"
-          :key="entry.gameId"
-          :entry="entry"
-          :meta="lastPlayed(entry, 'Zuletzt') || 'Spiele ich gerade'"
-          :note="latestNotes[entry.gameId]?.note"
-          return-to="/dashboard"
-        >
-          <CompleteButton
-            class="button-secondary"
-            :title="entry.game.title"
-            label="Abschließen"
-            :disabled="busy"
-            @complete="change(playing, entry, 'completed')"
-          />
-        </LibraryEntryRow>
+        <ul>
+          <LibraryEntryRow
+            v-for="entry in running.slice(1)"
+            :key="entry.gameId"
+            :entry="entry"
+            :meta="lastPlayed(entry, 'Zuletzt') || 'Spiele ich gerade'"
+            :note="latestNotes[entry.gameId]?.note"
+            return-to="/dashboard"
+          >
+            <CompleteButton
+              class="button-secondary"
+              :title="entry.game.title"
+              label="Abschließen"
+              :disabled="busy"
+              @complete="change(playing, entry, 'completed')"
+            />
+          </LibraryEntryRow>
+        </ul>
       </section>
 
       <section v-if="resting.length" aria-labelledby="paused-title">
         <h2 id="paused-title" class="mb-3">Liegt gerade</h2>
-        <LibraryEntryRow
-          v-for="entry in resting"
-          :key="entry.gameId"
-          :entry="entry"
-          :meta="
-            entry.statusChangedAt
-              ? `Liegt seit ${duration(new Date(entry.statusChangedAt), now, true)}`
-              : 'Pausiert'
-          "
-          :note="latestNotes[entry.gameId]?.note"
-          return-to="/dashboard"
-        >
-          <button
-            type="button"
-            class="button-secondary"
-            :disabled="busy"
-            :aria-label="`${entry.game.title} weiterspielen`"
-            @click="change(paused, entry, 'playing')"
+        <ul>
+          <LibraryEntryRow
+            v-for="entry in resting"
+            :key="entry.gameId"
+            :entry="entry"
+            :meta="
+              entry.statusChangedAt
+                ? `Liegt seit ${duration(new Date(entry.statusChangedAt), now, true)}`
+                : 'Pausiert'
+            "
+            :note="latestNotes[entry.gameId]?.note"
+            return-to="/dashboard"
           >
-            Weiterspielen
-          </button>
-        </LibraryEntryRow>
+            <button
+              type="button"
+              class="button-secondary"
+              :disabled="busy"
+              :aria-label="`${entry.game.title} weiterspielen`"
+              @click="change(paused, entry, 'playing')"
+            >
+              Weiterspielen
+            </button>
+          </LibraryEntryRow>
+        </ul>
       </section>
 
       <section v-if="lastYear" aria-labelledby="last-year-title">

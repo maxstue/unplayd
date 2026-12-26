@@ -3,12 +3,12 @@ import type { GameDetailView } from "#shared/catalog";
 import {
   libraryReturnPath,
   ownershipLabels,
+  ratingWords,
   statusLabels,
   type LibraryEntryView,
   type LibraryPatch,
   type PlayStatus,
 } from "#shared/library";
-import { ratingWords } from "#shared/timeline";
 definePageMeta({ middleware: "auth", key: (route) => route.params.gameId as string });
 const route = useRoute();
 const returnTo = computed(() => libraryReturnPath(route.query.returnTo));
@@ -231,7 +231,7 @@ async function addToLibrary() {
 
 <template>
   <section>
-    <GameStage :loading="!detail && !error" :src="detail?.game.coverUrl" />
+    <PageBackground :loading="!detail && !error" :src="detail?.game.coverUrl" />
     <NuxtLink
       :to="returnTo ?? { path: '/', query: { query: route.query.query } }"
       class="mb-6 inline-block py-2 text-sm text-stage-foreground"

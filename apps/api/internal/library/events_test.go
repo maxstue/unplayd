@@ -1,6 +1,7 @@
 package library_test
 
 import (
+	"encoding/base64"
 	"errors"
 	"slices"
 	"strings"
@@ -148,6 +149,10 @@ func TestListSortsAndPagesInEveryOrder(t *testing.T) {
 	page, err := f.store.List(t.Context(), f.user, library.Filter{Sort: "title", Limit: 1})
 	if err != nil {
 		t.Fatal(err)
+	}
+	forged := base64.RawURLEncoding.EncodeToString([]byte(`{"title":"\u0000","id":"` + games[0] + `","sort":"title"}`))
+	if _, err := f.store.List(t.Context(), f.user, library.Filter{Sort: "title", Limit: 1, Cursor: forged}); !errors.Is(err, library.ErrInvalid) {
+		t.Errorf("forged title cursor = %v", err)
 	}
 	for _, sort := range []string{"oldest", "unknown"} {
 		if _, err := f.store.List(t.Context(), f.user, library.Filter{Sort: sort, Limit: 1, Cursor: page.NextCursor}); !errors.Is(err, library.ErrInvalid) {

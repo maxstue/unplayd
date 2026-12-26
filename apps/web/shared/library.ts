@@ -9,6 +9,20 @@ export const statusLabels = {
   completed: "Abgeschlossen",
   dropped: "Abgebrochen",
 } satisfies Record<PlayStatus, string>;
+/** What a rating means in words; the index is the rating. */
+export const ratingWords = [
+  "",
+  "Zeit zurück, bitte",
+  "Nein",
+  "Eher nicht",
+  "Zäh",
+  "Ging so",
+  "Ganz nett",
+  "Gut",
+  "Richtig gut",
+  "Bleibt hängen",
+  "Für immer",
+] as const;
 /** Maximum note length in Unicode code points, matching the API. */
 export const noteMaxLength = 10_000;
 export const ownershipLabels = {

@@ -8,7 +8,8 @@ import {
   type LibraryPlatforms,
   type NextGameView,
 } from "#shared/library";
-import { inWords, waiting } from "#shared/timeline";
+import { inWords } from "#shared/dates";
+import { waiting } from "#shared/timeline";
 import type { NextGameTransport } from "~/composables/useNextGame";
 definePageMeta({ middleware: "auth" });
 useHead({ title: "Nächstes Spiel · Unplayd" });
@@ -156,7 +157,7 @@ async function startGame() {
 
 <template>
   <section>
-    <GameStage :src="entry?.game.coverUrl" />
+    <PageBackground :src="entry?.game.coverUrl" />
     <div class="mb-8 flex flex-wrap items-end justify-between gap-x-8 gap-y-5">
       <h1>Was spielst du als Nächstes?</h1>
       <div class="basis-60 max-phone:basis-full">

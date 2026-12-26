@@ -5,7 +5,7 @@ defineProps<{ entry: LibraryEntryView; meta: string; note?: string | null; retur
 </script>
 
 <template>
-  <div class="hairline flex items-center justify-between gap-4 py-3">
+  <li class="hairline flex items-center justify-between gap-4 py-3">
     <NuxtLink
       :to="{ path: `/games/${entry.gameId}`, query: { returnTo } }"
       class="group/row flex min-w-0 flex-1 items-start gap-4 leading-snug text-foreground no-underline"
@@ -26,5 +26,5 @@ defineProps<{ entry: LibraryEntryView; meta: string; note?: string | null; retur
       </span>
     </NuxtLink>
     <slot />
-  </div>
+  </li>
 </template>

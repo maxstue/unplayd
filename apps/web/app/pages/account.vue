@@ -71,7 +71,7 @@ async function confirmDelete() {
 
 <template>
   <div class="mx-auto w-full max-w-176 [&_input:focus-visible]:outline-offset-0">
-    <GameStage />
+    <PageBackground />
     <h1 class="mb-6">Konto</h1>
     <div class="border-t">
       <section

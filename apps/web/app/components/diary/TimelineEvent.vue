@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { eventLabels, ratingWords, type LibraryEventView } from "#shared/timeline";
+import { ratingWords } from "#shared/library";
+import { eventLabels, type LibraryEventView } from "#shared/timeline";
 /** One event. A finished game gets room in the diary; on its own page the game is not repeated. */
 const props = defineProps<{ event: LibraryEventView; withinGame?: boolean; returnTo?: string }>();
 const emit = defineEmits<{ remove: [] }>();

@@ -1,14 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { effectScope, nextTick, ref } from "vue";
 import { useTimeline, type TimelineTransport } from "../app/composables/useTimeline";
+import { addDays, ago, capitalize, dayKey, daysBetween, duration } from "../shared/dates";
 import {
-  addDays,
-  ago,
-  capitalize,
   countEvenings,
-  dayKey,
-  daysBetween,
-  duration,
   evenings,
   groupRuns,
   latestByGame,
@@ -42,7 +37,8 @@ describe("time in words", () => {
   });
 
   it.each([
-    ["2026-05-10", "2026-05-10", "ein Tag", "einem Tag"],
+    ["2026-05-10", "2026-05-10", "ein Tag", "heute"],
+    ["2026-05-09", "2026-05-10", "ein Tag", "einem Tag"],
     ["2026-05-07", "2026-05-10", "drei Tage", "drei Tagen"],
     ["2026-04-19", "2026-05-10", "drei Wochen", "drei Wochen"],
     ["2026-02-10", "2026-05-10", "drei Monate", "drei Monaten"],
@@ -67,8 +63,10 @@ describe("time in words", () => {
 });
 
 describe("events", () => {
-  it("counts days with play once and ignores moves to the backlog", () => {
+  it("counts days with play once and ignores tidying up", () => {
     const events = [
+      event("6", "2026-05-12", "dropped"),
+      event("5", "2026-05-11", "paused"),
       event("4", "2026-05-10", "backlog"),
       event("3", "2026-05-09", "completed"),
       event("2", "2026-05-09"),

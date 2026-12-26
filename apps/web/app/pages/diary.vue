@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { capitalize, countEvenings, evenings, groupRuns, inWords } from "#shared/timeline";
+import { capitalize, inWords } from "#shared/dates";
+import { countEvenings, evenings, groupRuns } from "#shared/timeline";
 definePageMeta({ middleware: "auth" });
 useHead({ title: "Tagebuch · Unplayd" });
 const route = useRoute();
@@ -55,7 +56,7 @@ const yearLink = (value: number) => ({
 
 <template>
   <div>
-    <GameStage :loading="!events && !failed" :src="events?.[0]?.game.coverUrl" />
+    <PageBackground :loading="!events && !failed" :src="events?.[0]?.game.coverUrl" />
     <header class="flex flex-wrap items-end justify-between gap-x-10 gap-y-4 tablet:pt-6">
       <div class="flex items-end gap-1">
         <h1 class="-ml-1 pr-2 text-year leading-[0.8] font-strong tracking-[-0.07em]">

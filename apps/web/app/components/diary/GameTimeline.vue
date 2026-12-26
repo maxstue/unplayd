@@ -1,12 +1,10 @@
 <script setup lang="ts">
 import type { LibraryEntryView } from "#shared/library";
+import { capitalize, daysBetween, duration } from "#shared/dates";
 import {
-  capitalize,
-  daysBetween,
-  duration,
-  dayKey,
   countEvenings,
   evenings,
+  isEvening,
   waiting,
   type LibraryEventView,
 } from "#shared/timeline";
@@ -37,16 +35,13 @@ const summary = computed(() => {
   if (props.entry.status === "backlog" && !count.value) {
     return waiting(added.value, props.now);
   }
-  const first = props.events.findLast(({ kind }) => kind !== "backlog");
-  const last = props.events[0];
+  const first = props.events.findLast(isEvening);
+  const last = props.events.find(isEvening);
   if (!first || !last) {
     return "";
   }
   const [from, to] = [new Date(first.occurredAt), new Date(last.occurredAt)];
-  const span =
-    dayKey(from) === dayKey(to) || daysBetween(from, to) < noticeableDays
-      ? ""
-      : ` in ${duration(from, to, true)}`;
+  const span = daysBetween(from, to) < noticeableDays ? "" : ` in ${duration(from, to, true)}`;
   return `${capitalize(evenings(count.value))}${span}.`;
 });
 </script>

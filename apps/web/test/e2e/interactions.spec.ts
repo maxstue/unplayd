@@ -840,3 +840,30 @@ test("related games preserve the draft and navigation context", async ({ page })
   );
   await expect(section).toHaveCount(0);
 });
+
+test("every page has one background, and a list takes the cover of its first game", async ({
+  page,
+}) => {
+  const coverUrl = "https://covers.example/first.svg";
+  await page.route(coverUrl, (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="264" height="352"/>',
+    }),
+  );
+  await page.route(/\/api\/library\?/, async (route) => {
+    const response = await route.fetch();
+    const list = await response.json();
+    for (const { game } of list.items.slice(0, 1)) {
+      game.coverUrl = coverUrl;
+    }
+    await route.fulfill({ response, json: list });
+  });
+  const stage = page.locator("[data-stage]");
+  for (const path of ["/dashboard", "/next-game", "/diary", "/", "/account"]) {
+    await page.goto(path);
+    await expect(stage).toHaveCount(1);
+  }
+  await page.goto("/library");
+  await expect(stage.locator("img")).toHaveAttribute("src", coverUrl);
+});

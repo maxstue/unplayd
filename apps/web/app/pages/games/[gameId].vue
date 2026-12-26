@@ -231,6 +231,7 @@ async function addToLibrary() {
 
 <template>
   <section>
+    <GameStage :loading="!detail && !error" :src="detail?.game.coverUrl" />
     <NuxtLink
       :to="returnTo ?? { path: '/', query: { query: route.query.query } }"
       class="mb-6 inline-block py-2 text-sm text-stage-foreground"
@@ -255,7 +256,6 @@ async function addToLibrary() {
       </button>
     </div>
     <template v-else-if="detail">
-      <GameStage :src="detail.game.coverUrl" />
       <header
         class="grid grid-cols-[clamp(7rem,21vw,15rem)_minmax(0,1fr)] items-end gap-x-[clamp(1.125rem,4.4vw,3.5rem)] gap-y-6"
       >

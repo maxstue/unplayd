@@ -145,6 +145,7 @@ watch(step, async () => {
     class="mx-auto mt-4 mb-12 w-full max-w-104 max-phone:mt-0 max-phone:mb-4"
     aria-labelledby="auth-title"
   >
+    <GameStage />
     <NuxtLink to="/" class="mb-11 inline-block text-compact text-muted-foreground max-phone:mb-8"
       >Zurück zu den Spielen</NuxtLink
     >

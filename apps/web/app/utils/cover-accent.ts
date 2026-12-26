@@ -45,7 +45,7 @@ export function coverAccent(pixels: ArrayLike<number>): CoverAccent {
     bin.a += a * weight;
     bin.b += b * weight;
   }
-  const top = bins.reduce((best, bin) => (bin.weight > best.weight ? bin : best));
+  const top = bins.reduce((best, bin) => (bin.weight > best.weight ? bin : best), bins[0]!);
   if (!top.weight) {
     return { chroma: 0, hue: 0 };
   }

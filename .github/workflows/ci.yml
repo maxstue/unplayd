@@ -8,7 +8,8 @@ permissions:
   contents: read
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # Never stop a running deployment.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   repository:
     name: Repository and contracts
@@ -133,3 +134,40 @@ jobs:
                    github.event_name == 'pull_request' &&
                    github.event.pull_request.head.repo.full_name != github.repository)) }}
         run: test "$CHECKS_PASSED" = true
+
+  deploy-web:
+    name: Deploy Web
+    needs: quality
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # PostHog trusts only jobs in this environment. It also holds RAILWAY_TOKEN.
+    environment: production
+    permissions:
+      contents: read
+      id-token: write # lets hog get an OIDC token for PostHog
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1
+        with:
+          node-version: 24.24.0
+          cache: true
+          run-install: false
+      - run: vp install --frozen-lockfile
+      - name: Set up hog
+        id: hog
+        uses: PostHog/setup-hog@e31a1c5c2685a85f04962b72063ac704c4f65948 # v1.0.1
+        with:
+          version: 1.3.4
+      - name: Build and upload source maps
+        run: vp run build:web
+        env:
+          HOG_PATH: ${{ steps.hog.outputs.hog-path }}
+      - name: Deploy to Railway
+        run: |
+          tar -czf infra/web/output.tar.gz -C apps/web/.output .
+          pnpm dlx --allow-build=@railway/cli @railway/cli@5.91.2 up infra/web --path-as-root --no-gitignore --service web --ci
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}

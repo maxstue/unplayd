@@ -45,7 +45,10 @@ Der Browser sendet Ereignisse nur an die eigene Domain (`/ingest/e/`); der Nuxt-
 
 1. PostHog-Projekt in der EU-Region anlegen und „Cookieless server hash mode“ einschalten.
 2. Projekt-Token in Railway eintragen: `POSTHOG_API_KEY` (API), `NUXT_PUBLIC_POSTHOG_KEY` (Web) und `OTEL_EXPORTER_OTLP_HEADERS` (beide). Dazu `OTEL_EXPORTER_OTLP_ENDPOINT` für beide setzen.
-3. Browser-Stacktraces sind minifiziert: Sourcemaps werden nicht hochgeladen, weil Railway den dafür nötigen Schlüssel laut Doku nur als Docker-`ARG` an den Build gibt.
+3. Der CI-Job „Deploy Web“ lädt die Sourcemaps des Browsers zu PostHog hoch und bringt den fertigen Build mit `railway up` zu Railway. Dafür einmalig:
+   - In GitHub die Umgebung `production` anlegen, auf den Branch `main` beschränken und dort ein Railway-Projekt-Token als Secret `RAILWAY_TOKEN` hinterlegen.
+   - `hog ci setup --scope error_tracking:write` ausführen und die Umgebung `production` freigeben. PostHog braucht danach keinen gespeicherten Schlüssel.
+   - `railway config apply` ausführen, damit Railway Web nicht mehr selbst aus GitHub baut.
 
 ### Fehler nachverfolgen
 

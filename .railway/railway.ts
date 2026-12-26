@@ -5,6 +5,7 @@
 import {
   bucket,
   defineRailway,
+  empty,
   github,
   group,
   image,
@@ -82,23 +83,10 @@ export default defineRailway(() => {
   });
 
   const web = service("web", {
-    // The web image builds from the workspace root: it needs the root manifests and lockfile.
-    source: source(),
-    build: {
-      builder: "DOCKERFILE",
-      dockerfilePath: "apps/web/Dockerfile",
-      watchPatterns: [
-        "/apps/web/**",
-        // Web consumes the api contract (generated types in apps/web/shared/generated).
-        "/contracts/**",
-        "/package.json",
-        "/pnpm-lock.yaml",
-        "/pnpm-workspace.yaml",
-        "/.dockerignore",
-        // Copied into the web build so the frozen workspace install resolves.
-        "/apps/api/package.json",
-      ],
-    },
+    // GitHub Actions builds web, uploads its source maps to PostHog and deploys infra/web with
+    // `railway up` (job "Deploy Web"), so this service has no GitHub source.
+    source: empty(),
+    build: { builder: "DOCKERFILE", dockerfilePath: "Dockerfile" },
     deploy: { sleepApplication },
     healthcheck: "/api/health",
     env: {

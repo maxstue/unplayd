@@ -1,4 +1,8 @@
+import { execFileSync } from "node:child_process";
 import tailwindcss from "@tailwindcss/vite";
+
+// Path of PostHog's CLI. Set only by the deploy job, which uploads the browser source maps.
+const hogPath = process.env.HOG_PATH;
 
 export default defineNuxtConfig({
   compatibilityDate: "2026-10-15",
@@ -42,6 +46,19 @@ export default defineNuxtConfig({
     "/games/**": { headers: { "Cache-Control": "no-store" } },
     "/sign-in/**": { headers: { "Cache-Control": "no-store" } },
     "/sign-up/**": { headers: { "Cache-Control": "no-store" } },
+  },
+  sourcemap: hogPath ? { client: "hidden" } : undefined,
+  hooks: {
+    // Uploading also writes an ID into each browser file. Nitro records the file sizes right
+    // after this hook, so a later upload would make it serve truncated files.
+    "nitro:build:public-assets": (nitro) => {
+      if (hogPath) {
+        const { publicDir } = nitro.options.output;
+        execFileSync(hogPath, ["error-tracking", "process", publicDir, "--delete-after"], {
+          stdio: "inherit",
+        });
+      }
+    },
   },
   typescript: { strict: true },
 });

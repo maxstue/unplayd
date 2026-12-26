@@ -44,6 +44,8 @@ const (
 	maxCursorLength = 512
 	// msgUnknownGame rejects entries for games that are missing or no longer active.
 	msgUnknownGame = "game is unknown or inactive"
+	// msgOwnership rejects unknown ownerships.
+	msgOwnership = "ownership must be one of %s"
 	// msgPlatformUnavailable rejects platforms the game is not on.
 	msgPlatformUnavailable = "platform is not available for this game"
 )
@@ -165,15 +167,11 @@ func (s *Store) Add(ctx context.Context, userID string, request AddRequest) (ent
 	if request.GameID, err = canonicalID("gameId", request.GameID); err != nil {
 		return Entry{}, false, err
 	}
-	if request.PlatformID != nil {
-		id, err := canonicalID("platformId", *request.PlatformID)
-		if err != nil {
-			return Entry{}, false, err
-		}
-		request.PlatformID = &id
+	if request.PlatformID, err = canonicalPlatform(request.PlatformID); err != nil {
+		return Entry{}, false, err
 	}
 	if !slices.Contains(ownerships, request.Ownership) {
-		return Entry{}, false, invalid("ownership must be one of %s", strings.Join(ownerships, ", "))
+		return Entry{}, false, invalid(msgOwnership, strings.Join(ownerships, ", "))
 	}
 	if entry, err := get(ctx, s.q, userID, request.GameID); !errors.Is(err, ErrNotFound) {
 		if err != nil {
@@ -232,12 +230,8 @@ func (s *Store) Update(ctx context.Context, userID, gameID string, patch Patch) 
 	if err := patch.validate(); err != nil {
 		return Entry{}, err
 	}
-	if patch.PlatformID.Value != nil {
-		id, err := canonicalID("platformId", *patch.PlatformID.Value)
-		if err != nil {
-			return Entry{}, err
-		}
-		patch.PlatformID.Value = &id
+	if patch.PlatformID.Value, err = canonicalPlatform(patch.PlatformID.Value); err != nil {
+		return Entry{}, err
 	}
 	var entry Entry
 	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
@@ -261,15 +255,8 @@ func (s *Store) Update(ctx context.Context, userID, gameID string, patch Patch) 
 			return err
 		}
 		if next := patch.apply(current); !sameValues(next, current) {
-			// An unchanged platform stays valid when the catalog no longer lists it.
-			if next.PlatformID != nil && !equal(next.PlatformID, current.PlatformID) {
-				available, err := q.GameAvailability(ctx, librarydb.GameAvailabilityParams{GameID: gameID, PlatformID: next.PlatformID})
-				if err != nil {
-					return err
-				}
-				if !available.PlatformAvailable {
-					return invalid(msgPlatformUnavailable)
-				}
+			if err := checkPlatformChange(ctx, q, gameID, current.PlatformID, next.PlatformID); err != nil {
+				return err
 			}
 			if err := q.UpdateEntry(ctx, librarydb.UpdateEntryParams{
 				UserID: userID, GameID: gameID, Ownership: next.Ownership, PlatformID: next.PlatformID,
@@ -284,12 +271,28 @@ func (s *Store) Update(ctx context.Context, userID, gameID string, patch Patch) 
 	return entry, err
 }
 
+// checkPlatformChange rejects a new platform the game is not on. An unchanged
+// platform stays valid when the catalog no longer lists it.
+func checkPlatformChange(ctx context.Context, q *librarydb.Queries, gameID string, current, next *string) error {
+	if next == nil || equal(next, current) {
+		return nil
+	}
+	available, err := q.GameAvailability(ctx, librarydb.GameAvailabilityParams{GameID: gameID, PlatformID: next})
+	if err != nil {
+		return err
+	}
+	if !available.PlatformAvailable {
+		return invalid(msgPlatformUnavailable)
+	}
+	return nil
+}
+
 func (p Patch) validate() error {
 	switch {
 	case !p.Ownership.Set && !p.PlatformID.Set && !p.Status.Set && !p.Favorite.Set && !p.Rating.Set && !p.Note.Set:
 		return invalid("at least one of ownership, platformId, status, favorite, rating or note is required")
 	case p.Ownership.Set && (p.Ownership.Value == nil || !slices.Contains(ownerships, *p.Ownership.Value)):
-		return invalid("ownership must be one of %s", strings.Join(ownerships, ", "))
+		return invalid(msgOwnership, strings.Join(ownerships, ", "))
 	case p.Status.Set && (p.Status.Value == nil || !slices.Contains(Statuses, *p.Status.Value)):
 		return invalid("status must be one of %s", strings.Join(Statuses, ", "))
 	case p.Favorite.Set && p.Favorite.Value == nil:
@@ -404,7 +407,7 @@ func (f *Filter) params(userID string) (librarydb.ListEntriesParams, error) {
 	case f.Status != "" && !slices.Contains(Statuses, f.Status):
 		return librarydb.ListEntriesParams{}, invalid("status must be one of %s", strings.Join(Statuses, ", "))
 	case f.Ownership != "" && !slices.Contains(ownerships, f.Ownership):
-		return librarydb.ListEntriesParams{}, invalid("ownership must be one of %s", strings.Join(ownerships, ", "))
+		return librarydb.ListEntriesParams{}, invalid(msgOwnership, strings.Join(ownerships, ", "))
 	case f.Limit < 1 || f.Limit > MaxLimit:
 		return librarydb.ListEntriesParams{}, invalid("limit must be from 1 to %d", MaxLimit)
 	}
@@ -549,6 +552,15 @@ func canonicalID(name, id string) (string, error) {
 		return "", invalid("%s must be a UUID", name)
 	}
 	return strings.ToLower(id), nil
+}
+
+// canonicalPlatform is canonicalID for an optional platform ID.
+func canonicalPlatform(id *string) (*string, error) {
+	if id == nil {
+		return nil, nil
+	}
+	canonical, err := canonicalID("platformId", *id)
+	return &canonical, err
 }
 
 func invalid(format string, args ...any) error {

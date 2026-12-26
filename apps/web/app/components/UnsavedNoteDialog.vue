@@ -16,6 +16,7 @@ watch(
     aria-labelledby="unsaved-note-title"
     aria-describedby="unsaved-note-description"
     @cancel.prevent="emit('stay')"
+    @keydown.esc.prevent="emit('stay')"
     @click="$event.target === dialog && emit('stay')"
   >
     <div class="dialog-content">

@@ -65,6 +65,7 @@ test("records events without search terms, cookies or browser storage", async ({
   // A search counts once, and nothing is sent twice.
   expect(names().filter((name) => name === "search_performed")).toHaveLength(1);
   expect(JSON.stringify(events)).not.toContain("Hollow");
+  expect(JSON.stringify(events)).not.toContain('"value":"browser failure"');
   expect(events.every((event) => !("title" in event.properties))).toBe(true);
   expect(foreign).toEqual([]);
   expect((await context.cookies()).map((cookie) => cookie.name)).toEqual(["fixture-user"]);

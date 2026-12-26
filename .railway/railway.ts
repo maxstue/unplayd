@@ -5,6 +5,7 @@
 import {
   bucket,
   defineRailway,
+  empty,
   github,
   group,
   image,
@@ -40,7 +41,7 @@ const sleepApplication = true;
 // (github.com/maxstue/postgres-s3-backups-cleanup, as in kijk). Keep both images on the same release.
 const backupRelease = "2026.11.0";
 
-// Traces and API logs go to PostHog's EU region over OTLP. Export stays off until
+// Traces and logs of web and api go to PostHog's EU region over OTLP. Export stays off until
 // OTEL_EXPORTER_OTLP_ENDPOINT is set in Railway to https://eu.i.posthog.com/i. The headers are
 // Authorization=Bearer%20<project token>. Metrics are off: PostHog does not need them, and their
 // periodic export would keep a sleeping service awake.
@@ -82,23 +83,10 @@ export default defineRailway(() => {
   });
 
   const web = service("web", {
-    // The web image builds from the workspace root: it needs the root manifests and lockfile.
-    source: source(),
-    build: {
-      builder: "DOCKERFILE",
-      dockerfilePath: "apps/web/Dockerfile",
-      watchPatterns: [
-        "/apps/web/**",
-        // Web consumes the api contract (generated types in apps/web/shared/generated).
-        "/contracts/**",
-        "/package.json",
-        "/pnpm-lock.yaml",
-        "/pnpm-workspace.yaml",
-        "/.dockerignore",
-        // Copied into the web build so the frozen workspace install resolves.
-        "/apps/api/package.json",
-      ],
-    },
+    // GitHub Actions builds web, uploads its source maps to PostHog and deploys infra/web with
+    // `railway up` (job "Deploy Web"), so this service has no GitHub source.
+    source: empty(),
+    build: { builder: "DOCKERFILE", dockerfilePath: "Dockerfile" },
     deploy: { sleepApplication },
     healthcheck: "/api/health",
     env: {

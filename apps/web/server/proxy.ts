@@ -9,8 +9,8 @@ import {
 import { retryAfterSeconds } from "#shared/http";
 import { requireSession } from "./auth/session";
 import { readLimited } from "./body";
-import { log, safeRequestId } from "./log";
-import { startRequestSpan, type RequestSpan } from "./tracing";
+import { log } from "./log";
+import { traceHeaders } from "./tracing";
 
 export interface ApiConfig {
   appOrigin: string;
@@ -117,9 +117,8 @@ export async function abortable<T>(task: Promise<T>, signal: AbortSignal): Promi
 type Session = ReturnType<typeof requireSession>;
 type Outcome = "ok" | "timeout" | "transport" | "parsing" | "http";
 
-function report(requestId: string, startedAt: number, outcome: Outcome, status: number | null) {
-  log(outcome === "ok" ? "INFO" : "WARN", "upstream call", {
-    requestId: safeRequestId(requestId),
+function report(event: H3Event, startedAt: number, outcome: Outcome, status: number | null) {
+  log(event, outcome === "ok" ? "INFO" : "WARN", "upstream call", {
     service: "api",
     outcome,
     status,
@@ -243,21 +242,26 @@ export async function callApi(
   const config = validateApiConfig(input);
   const client = clientSignal(event);
   const signal = AbortSignal.any([client.signal, AbortSignal.timeout(config.apiTimeoutMs)]);
-  const call: UpstreamCall = { requestId, signal, clientSignal: client.signal, startedAt: 0 };
-  const span = startRequestSpan(event, requestId);
+  const call: UpstreamCall = {
+    event,
+    requestId,
+    signal,
+    clientSignal: client.signal,
+    startedAt: 0,
+  };
   try {
     const payload = await abortable(body(event, requestId), signal);
     const token = await sessionToken(auth, call);
     call.startedAt = performance.now();
     const response = await send(fetcher, config.apiUrl + target.path, call, {
       method: target.method,
-      headers: upstreamHeaders(span, token, requestId, payload),
+      headers: upstreamHeaders(event, token, requestId, payload),
       body: payload,
       redirect: "error",
       signal,
     });
     if (response.status === 204) {
-      report(requestId, call.startedAt, "ok", 204);
+      report(event, call.startedAt, "ok", 204);
       setResponseStatus(event, 204);
       return null;
     }
@@ -265,24 +269,21 @@ export async function callApi(
       throw await forwardedError(event, response, call);
     }
     const data = await readJson(response, call);
-    report(requestId, call.startedAt, "ok", response.status);
+    report(event, call.startedAt, "ok", response.status);
     setResponseStatus(event, response.status);
     return data;
   } catch (error) {
-    const failure =
-      signal.aborted && !(error instanceof Error && "statusCode" in error)
-        ? publicError(503, requestId)
-        : error;
-    span.fail(failure);
-    throw failure;
+    throw signal.aborted && !(error instanceof Error && "statusCode" in error)
+      ? publicError(503, requestId)
+      : error;
   } finally {
-    span.end();
     client.dispose();
   }
 }
 
-/** One proxied call: its request ID, abort signals and the upstream start time for logging. */
+/** One proxied call: its request and request ID, abort signals and the upstream start time for logging. */
 interface UpstreamCall {
+  event: H3Event;
   requestId: string;
   signal: AbortSignal;
   clientSignal: AbortSignal;
@@ -304,7 +305,7 @@ async function sessionToken(auth: Session, call: UpstreamCall) {
 }
 
 function upstreamHeaders(
-  span: RequestSpan,
+  event: H3Event,
   token: string,
   requestId: string,
   payload: string | undefined,
@@ -314,7 +315,7 @@ function upstreamHeaders(
     Authorization: `Bearer ${token}`,
     "X-Request-ID": requestId,
     ...(payload ? { "Content-Type": "application/json" } : {}),
-    ...span.headers,
+    ...traceHeaders(event),
   } satisfies Record<string, string>;
 }
 
@@ -330,7 +331,7 @@ async function send(
   } catch (cause) {
     if (!call.clientSignal.aborted) {
       const timeout = cause instanceof Error && cause.name === "TimeoutError";
-      report(call.requestId, call.startedAt, timeout ? "timeout" : "transport", null);
+      report(call.event, call.startedAt, timeout ? "timeout" : "transport", null);
     }
     throw publicError(503, call.requestId);
   }
@@ -341,7 +342,7 @@ async function send(
  * their body (and `Retry-After` on 503), anything else becomes a 401 or 503 without details.
  */
 async function forwardedError(event: H3Event, response: Response, call: UpstreamCall) {
-  report(call.requestId, call.startedAt, "http", response.status);
+  report(call.event, call.startedAt, "http", response.status);
   const error = passedStatuses.has(response.status) ? await errorBody(response) : undefined;
   if (!error) {
     return publicError(response.status === 401 ? 401 : 503, call.requestId);
@@ -363,7 +364,7 @@ async function readJson(response: Response, call: UpstreamCall): Promise<unknown
     return await response.json();
   } catch {
     if (!call.clientSignal.aborted) {
-      report(call.requestId, call.startedAt, "parsing", response.status);
+      report(call.event, call.startedAt, "parsing", response.status);
     }
     throw publicError(503, call.requestId);
   }

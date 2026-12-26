@@ -1,4 +1,5 @@
 import type { CaptureResult, PostHogConfig } from "posthog-js";
+import { removeExceptionMessages } from "#shared/exceptions";
 import type { PlayStatus } from "#shared/library";
 
 /** Product events and their properties. They never contain titles, search terms, notes or IDs. */
@@ -16,9 +17,10 @@ export type Track = <Name extends keyof AnalyticsEvents>(
 
 const withoutQuery = (url: string) => url.split(/[?#]/, 1)[0] ?? url;
 
-/** Cuts query strings, which can contain search terms, from every URL property of an event. */
-export function removeQueries(event: CaptureResult | null) {
+/** Removes what can hold user input: query strings of URL properties and exception messages. */
+export function removePrivateText(event: CaptureResult | null) {
   if (event) {
+    removeExceptionMessages(event.properties);
     for (const properties of [event.properties, event.$set, event.$set_once]) {
       for (const [name, value] of Object.entries(properties ?? {})) {
         if (typeof value === "string" && /^https?:\/\//.test(value)) {
@@ -55,6 +57,6 @@ export function analyticsConfig(origin: string): Partial<PostHogConfig> {
     advanced_disable_flags: true,
     // Page titles contain game titles.
     property_denylist: ["title"],
-    before_send: removeQueries,
+    before_send: removePrivateText,
   };
 }

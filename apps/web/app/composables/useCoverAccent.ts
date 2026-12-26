@@ -3,7 +3,7 @@ import { loadCoverAccent, type CoverAccent } from "../utils/cover-accent";
 
 /**
  * Colors an element after a cover: bind the result with `v-bind` and `game` colors inside the
- * element follow the cover. Until the cover is read, or without one, the outer accent stays.
+ * element follow the cover. Until the cover is read, or without one, they are gray.
  *
  * @param src - Returns the cover's URL; changes recolor the element.
  */
@@ -24,14 +24,13 @@ export function useCoverAccent(src: () => string | null | undefined) {
     },
     { immediate: true },
   );
-  return computed(() =>
-    accent.value
-      ? {
-          class: "cover-accent",
-          style: { "--cover-chroma": accent.value.chroma, "--cover-hue": accent.value.hue },
-        }
-      : {},
-  );
+  return computed(() => ({
+    class: "cover-accent",
+    style: {
+      "--cover-chroma": accent.value?.chroma ?? 0,
+      "--cover-hue": accent.value?.hue ?? 0,
+    },
+  }));
 }
 
 /** The cover behind the current page, which also colors the header. Set by `GameStage`. */

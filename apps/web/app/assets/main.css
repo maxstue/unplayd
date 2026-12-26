@@ -24,9 +24,9 @@
   --ring: #fafafa;
   --radius: 0.5rem;
 
-  /* Additions to the shadcn/ui set. `game` is orange only where no cover sets it. */
-  --game: #ff6b3d;
-  --game-fill: #ff6b3d;
+  /* Additions to the shadcn/ui set. Without a cover the `game` colors are plain grays. */
+  --cover-chroma: 0;
+  --cover-hue: 0;
   --game-fill-foreground: #111;
   /* Secondary text on top of a stage. */
   --stage-foreground: #dedede;
@@ -38,8 +38,6 @@
   --overlay: rgb(0 0 0 / 48%);
   --confetti-gold: #fcd34d;
   --confetti-pink: #f0abfc;
-  --die-shine: #ff9470;
-  --die-edge: #d9481c;
   --die-shadow: #000;
   --stage-opacity: 0.34;
   --stage-brightness: 1;
@@ -65,7 +63,6 @@
     --border: #e2e2e2;
     --input: #8c8c8c;
     --ring: #0a0a0a;
-    --game: #c7532f;
     --stage-foreground: #383838;
     --shelf: #d2d2d2;
     --border-strong: #cfcfcf;
@@ -78,6 +75,7 @@
 }
 
 /* `game` colors taken from a cover (`useCoverAccent`); a fixed lightness keeps them readable. */
+:root,
 .cover-accent {
   --game: oklch(0.72 var(--cover-chroma) var(--cover-hue));
   --game-fill: oklch(0.72 var(--cover-chroma) var(--cover-hue));

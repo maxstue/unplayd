@@ -861,17 +861,17 @@ test("a page takes its accent from the cover and drops it without one", async ({
   });
   await page.goto("/library?status=backlog");
   const shell = page.locator("[data-tab-bar]");
-  await expect(shell).toHaveClass(/cover-accent/);
+  await expect(shell).not.toHaveCSS("--cover-chroma", "0");
   const hue = await shell.evaluate((element) => element.style.getPropertyValue("--cover-hue"));
   expect(Number(hue)).toBeGreaterThan(250);
   expect(Number(hue)).toBeLessThan(275);
   // Another tab loads its games anew; the accent must not fall back meanwhile.
   await shell.evaluate((element) => {
     new MutationObserver(() => {
-      if (!element.classList.contains("cover-accent")) {
+      if (element.style.getPropertyValue("--cover-chroma") === "0") {
         element.dataset.accentLost = "";
       }
-    }).observe(element, { attributeFilter: ["class"] });
+    }).observe(element, { attributeFilter: ["style"] });
   });
   await page.getByRole("link", { name: /^Alle/ }).click();
   await expect(page).toHaveURL(/\/library$/);
@@ -879,5 +879,5 @@ test("a page takes its accent from the cover and drops it without one", async ({
   await expect(shell).not.toHaveAttribute("data-accent-lost");
   await page.getByRole("link", { name: "Konto", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Konto", exact: true })).toBeVisible();
-  await expect(shell).not.toHaveClass(/cover-accent/);
+  await expect(shell).toHaveCSS("--cover-chroma", "0");
 });

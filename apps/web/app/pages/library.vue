@@ -92,6 +92,15 @@ const tabs = computed(() =>
     };
   }),
 );
+const statusNav = useTemplateRef<HTMLElement>("statusNav");
+// The tabs scroll sideways on phones, so the current one may start out of sight.
+function showCurrentTab() {
+  statusNav.value
+    ?.querySelector("[aria-current=page]")
+    ?.scrollIntoView({ block: "nearest", inline: "center" });
+}
+onMounted(showCurrentTab);
+watch(() => filters.value.status, showCurrentTab, { flush: "post" });
 const timeLabels = { oldest: "Wartezeit", newest: "Hinzugefügt am", status_changed: "Datum" };
 const orders = computed(() => [
   { value: undefined, label: timeLabels[timeSort(filters.value.status)] },
@@ -148,6 +157,7 @@ function filter(key: "platformId" | "favorite" | "sort", value?: string) {
   <section>
     <h1 ref="heading" class="sr-only" tabindex="-1">Bibliothek</h1>
     <nav
+      ref="statusNav"
       aria-label="Nach Status filtern"
       class="-mx-4 flex scrollbar-none gap-6 overflow-x-auto px-4"
     >
@@ -164,7 +174,7 @@ function filter(key: "platformId" | "favorite" | "sort", value?: string) {
       >
     </nav>
     <div class="mt-5 mb-7 flex flex-wrap items-center gap-2">
-      <div class="segments" role="group" aria-label="Ordnen">
+      <fieldset class="segments" aria-label="Ordnen">
         <button
           v-for="order in orders"
           :key="order.label"
@@ -174,7 +184,7 @@ function filter(key: "platformId" | "favorite" | "sort", value?: string) {
         >
           {{ order.label }}
         </button>
-      </div>
+      </fieldset>
       <label class="sr-only" for="library-platform">Plattform</label>
       <select
         id="library-platform"

@@ -402,6 +402,7 @@
     display: inline-flex;
     flex-wrap: wrap;
     gap: 2px;
+    min-width: 0;
     max-width: 100%;
     padding: 3px;
     border-radius: calc(var(--radius) + 3px);

@@ -49,9 +49,8 @@ function save() {
   <section class="*:not-first:mt-5" aria-labelledby="personal-review-title">
     <h2 id="personal-review-title">Deine Bewertung</h2>
     <div>
-      <div
+      <fieldset
         class="segments grid w-full grid-cols-10 max-phone:grid-cols-5"
-        role="group"
         aria-label="Bewertung"
       >
         <button
@@ -66,7 +65,7 @@ function save() {
         >
           {{ value }}
         </button>
-      </div>
+      </fieldset>
       <p class="mt-2 flex min-h-11 items-center gap-4">
         <strong v-if="selected" class="text-lg">{{ ratingWords[selected] }}</strong>
         <span v-else class="text-sm text-muted-foreground">Noch keine Bewertung</span>

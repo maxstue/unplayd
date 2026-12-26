@@ -11,9 +11,8 @@ function select(status: PlayStatus) {
 </script>
 
 <template>
-  <div
+  <fieldset
     class="segments max-phone:grid max-phone:grid-cols-2"
-    role="group"
     aria-label="Spielstatus"
     :aria-busy="disabled"
   >
@@ -28,5 +27,5 @@ function select(status: PlayStatus) {
     >
       {{ label }}
     </button>
-  </div>
+  </fieldset>
 </template>

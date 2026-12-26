@@ -162,6 +162,7 @@ test("a status mutation finishing after a filter change reconciles the current v
   await expect(page.getByLabel("Spielstatus für Hollow Knight")).toHaveValue("completed");
   await page.reload();
   await expect(statusTab(page, "Abgeschlossen")).toHaveAttribute("aria-current", "page");
+  await expect(statusTab(page, "Abgeschlossen")).toBeInViewport({ ratio: 1 });
   await expect(page.getByLabel("Spielstatus für Hollow Knight")).toHaveValue("completed");
 });
 

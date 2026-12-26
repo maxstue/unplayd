@@ -79,13 +79,18 @@ export function useTimeline(
 
   /** Removes an event right away and restores it if the write fails. */
   async function remove(event: LibraryEventView) {
-    const before = events.value;
-    events.value = before?.filter(({ id }) => id !== event.id) ?? null;
+    const source = filters.value;
+    events.value = events.value?.filter(({ id }) => id !== event.id) ?? null;
     try {
       await transport.remove(event.id);
       notify?.success("Eintrag gelöscht.", `event:${event.id}`);
     } catch {
-      events.value = before;
+      // Put back only this event: other events or the whole period may have changed meanwhile.
+      if (filters.value === source && !events.value?.some(({ id }) => id === event.id)) {
+        events.value = [...(events.value ?? []), event].toSorted(
+          (a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt),
+        );
+      }
       notify?.error(
         "Der Eintrag konnte nicht gelöscht werden. Bitte versuche es erneut.",
         `event:${event.id}`,

@@ -169,4 +169,28 @@ describe("useTimeline", () => {
     expect(ids()).toEqual([]);
     expect(notify.success).toHaveBeenCalledOnce();
   });
+
+  it("restores only the failed removal and never into another period", async () => {
+    const { filters, transport, flow, ids } = setup();
+    const events = ["3", "2", "1"].map((id) => event(id, `2026-05-0${id}`));
+    transport.list.mockResolvedValue({ items: events });
+    await flow.refresh();
+    let fail!: (reason: Error) => void;
+    const hold = () => new Promise((_, reject) => (fail = reject));
+    transport.remove.mockImplementationOnce(hold);
+    const first = flow.remove(events[1]!);
+    await flow.remove(events[0]!);
+    fail(new Error("offline"));
+    await first;
+    expect(ids()).toEqual(["2", "1"]);
+
+    transport.remove.mockImplementationOnce(hold);
+    const second = flow.remove(events[1]!);
+    transport.list.mockResolvedValue({ items: [event("9", "2025-05-08")] });
+    filters.value = { gameId: "celeste" };
+    await vi.waitFor(() => expect(ids()).toEqual(["9"]));
+    fail(new Error("offline"));
+    await second;
+    expect(ids()).toEqual(["9"]);
+  });
 });

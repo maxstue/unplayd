@@ -58,11 +58,11 @@ const emptyState = computed(() =>
   platformId.value
     ? {
         title: "Kein Backlog-Spiel für diese Plattform",
-        hint: "Wähle eine andere Plattform oder würfle mit allen Plattformen.",
+        hint: "Wähle eine andere Plattform oder würfle mit allen Plattformen. Spiele auf der Wunschliste zählen nicht mit.",
       }
     : {
-        title: "Dein Backlog ist leer",
-        hint: "Füge Spiele mit dem Status „Backlog“ hinzu, damit hier etwas auf dich wartet.",
+        title: "Kein Spiel zum Würfeln",
+        hint: "Der Würfel zieht Backlog-Spiele, die du besitzt oder im Abo hast. Spiele auf der Wunschliste zählen nicht mit.",
       },
 );
 const rollingText = "Der Würfel rollt …";

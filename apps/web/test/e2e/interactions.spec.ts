@@ -376,6 +376,83 @@ test("an unsaved note survives the first rating that adds the game", async ({ pa
   await expect(note).toHaveValue("Ungespeicherter Entwurf");
 });
 
+test("ownership and platform change without losing rating or note", async ({ page, request }) => {
+  await page.goto(`/games/${celeste}`);
+  await page.getByLabel("Bewertung (1–10)").selectOption("9");
+  const ownership = page.getByLabel("Besitz");
+  const platform = page.getByLabel("Plattform");
+  await expect(ownership).toHaveValue("wishlist");
+  await expect(toast(page, "Bewertung gespeichert.")).toBeVisible();
+
+  await ownership.selectOption("owned");
+  await expect(toast(page, "Besitz gespeichert.")).toBeVisible();
+  await platform.selectOption({ label: "PC" });
+  await expect(toast(page, "Plattform gespeichert.")).toBeVisible();
+  await page.reload();
+  await expect(ownership).toHaveValue("owned");
+  await expect(platform.locator("option:checked")).toHaveText("PC");
+  await expect(page.getByLabel("Bewertung (1–10)")).toHaveValue("9");
+
+  await request.post(`${fixture}/config`, { data: { failCopy: true } });
+  await ownership.selectOption("subscription");
+  await expect(toast(page, /Die Änderung konnte nicht gespeichert werden/)).toBeVisible();
+  await expect(ownership).toHaveValue("owned");
+  await request.post(`${fixture}/config`, { data: { failCopy: false } });
+  await platform.selectOption("");
+  await expect(toast(page, "Plattform gespeichert.")).toBeVisible();
+  const state = await (await request.get(`${fixture}/state`)).json();
+  expect(state.libraries.alice).toContainEqual(
+    expect.objectContaining({ gameId: celeste, ownership: "owned", platformId: null, rating: 9 }),
+  );
+});
+
+test("leaving with an unsaved note asks first", async ({ page }) => {
+  await page.goto(`/games/${knight}?returnTo=/library`);
+  const note = page.getByLabel("Persönliche Notiz");
+  const dialog = page.getByRole("dialog", { name: "Notiz nicht gespeichert" });
+  await note.fill("Entwurf");
+  await page.getByRole("link", { name: "Zurück zur Bibliothek" }).click();
+  await expect(dialog.getByRole("button", { name: "Weiter bearbeiten" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(note).toHaveValue("Entwurf");
+
+  // A related game uses the same route.
+  await page.getByRole("link", { name: /Voidheart Edition/ }).click();
+  await dialog.getByRole("button", { name: "Weiter bearbeiten" }).click();
+  await expect(page).toHaveURL(new RegExp(`/games/${knight}`));
+  await expect(note).toHaveValue("Entwurf");
+
+  // Reloading shows the browser's own prompt.
+  const prompt = page.waitForEvent("dialog");
+  const reload = page.evaluate(() => location.reload());
+  expect((await prompt).type()).toBe("beforeunload");
+  await (await prompt).dismiss();
+  await reload;
+  await expect(note).toHaveValue("Entwurf");
+
+  await page.getByRole("link", { name: "Zurück zur Bibliothek" }).click();
+  await dialog.getByRole("button", { name: "Verwerfen" }).click();
+  await expect(page).toHaveURL(/\/library$/);
+
+  // A saved note does not hold anything back.
+  await page.goto(`/games/${knight}?returnTo=/library`);
+  await note.fill("Fertig");
+  await page.getByRole("button", { name: "Notiz speichern" }).click();
+  await expect(toast(page, "Notiz gespeichert.")).toBeVisible();
+  await page.getByRole("link", { name: "Zurück zur Bibliothek" }).click();
+  await expect(page).toHaveURL(/\/library$/);
+});
+
+test("the die never draws a wishlist game", async ({ page }) => {
+  await page.goto(`/games/${knight}`);
+  await page.getByLabel("Besitz").selectOption("wishlist");
+  await expect(toast(page, "Besitz gespeichert.")).toBeVisible();
+  await page.goto("/next-game");
+  await page.getByRole("button", { name: "Würfeln", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Kein Spiel zum Würfeln" })).toBeVisible();
+});
+
 test("drawing the next game never changes state until the game is explicitly started", async ({
   page,
   request,
@@ -418,7 +495,7 @@ test("drawing the next game never changes state until the game is explicitly sta
   await expect(page).toHaveURL(/\/next-game$/);
   await expect(page.getByRole("button", { name: "Würfeln", exact: true })).toBeFocused();
   await page.getByRole("button", { name: "Würfeln", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Dein Backlog ist leer" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Kein Spiel zum Würfeln" })).toBeVisible();
   await page.goto("/dashboard");
   await expect(page.getByRole("heading", { name: "Hollow Knight", exact: true })).toBeVisible();
 });
@@ -769,7 +846,8 @@ test("related games preserve the draft and navigation context", async ({ page })
   await expect(cards).toHaveCount(4);
   await editions.click();
   await cards.click();
-  await expect(page.getByRole("heading", { name: "Voidheart Edition" })).toBeVisible();
+  await page.getByRole("button", { name: "Verwerfen" }).click();
+  await expect(page.getByRole("heading", { name: "Voidheart Edition", level: 1 })).toBeVisible();
   expect(new URL(page.url()).searchParams.get("query")).toBe("knight");
   await expect(page.getByRole("link", { name: "Zurück zur Bibliothek" })).toHaveAttribute(
     "href",

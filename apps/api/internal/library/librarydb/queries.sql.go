@@ -303,7 +303,7 @@ func (q *Queries) ListEntries(ctx context.Context, arg ListEntriesParams) ([]Lis
 }
 
 const lockEntry = `-- name: LockEntry :one
-SELECT status, favorite, rating, note
+SELECT ownership, platform_id, status, favorite, rating, note
 FROM library_entries
 WHERE user_id = $1 AND game_id = $2
 FOR UPDATE
@@ -315,16 +315,20 @@ type LockEntryParams struct {
 }
 
 type LockEntryRow struct {
-	Status   string
-	Favorite bool
-	Rating   *int16
-	Note     *string
+	Ownership  string
+	PlatformID *string
+	Status     string
+	Favorite   bool
+	Rating     *int16
+	Note       *string
 }
 
 func (q *Queries) LockEntry(ctx context.Context, arg LockEntryParams) (LockEntryRow, error) {
 	row := q.db.QueryRow(ctx, lockEntry, arg.UserID, arg.GameID)
 	var i LockEntryRow
 	err := row.Scan(
+		&i.Ownership,
+		&i.PlatformID,
 		&i.Status,
 		&i.Favorite,
 		&i.Rating,
@@ -340,7 +344,7 @@ SELECT e.id, e.game_id, g.title AS game_title, g.kind AS game_kind, g.cover_url 
 FROM library_entries e
 JOIN games g ON g.id = e.game_id
 LEFT JOIN platforms p ON p.id = e.platform_id
-WHERE e.user_id = $1 AND e.status = 'backlog'
+WHERE e.user_id = $1 AND e.status = 'backlog' AND e.ownership <> 'wishlist'
   AND ($2::uuid IS NULL OR e.platform_id = $2)
 ORDER BY e.game_id IS NOT DISTINCT FROM $3::uuid, random()
 LIMIT 1
@@ -370,8 +374,8 @@ type NextGameRow struct {
 	UpdatedAt    time.Time
 }
 
-// A random backlog entry. The excluded game sorts last, so it is drawn only
-// when it is the sole candidate.
+// A random backlog entry the user can play, so none from the wishlist. The
+// excluded game sorts last, so it is drawn only when it is the sole candidate.
 func (q *Queries) NextGame(ctx context.Context, arg NextGameParams) (NextGameRow, error) {
 	row := q.db.QueryRow(ctx, nextGame, arg.UserID, arg.PlatformID, arg.ExcludeGameID)
 	var i NextGameRow
@@ -454,21 +458,26 @@ func (q *Queries) StatusCounts(ctx context.Context, userID string) ([]StatusCoun
 
 const updateEntry = `-- name: UpdateEntry :exec
 UPDATE library_entries
-SET status = $1, favorite = $2, rating = $3, note = $4, updated_at = now()
-WHERE user_id = $5 AND game_id = $6
+SET ownership = $1, platform_id = $2, status = $3, favorite = $4, rating = $5,
+    note = $6, updated_at = now()
+WHERE user_id = $7 AND game_id = $8
 `
 
 type UpdateEntryParams struct {
-	Status   string
-	Favorite bool
-	Rating   *int16
-	Note     *string
-	UserID   string
-	GameID   string
+	Ownership  string
+	PlatformID *string
+	Status     string
+	Favorite   bool
+	Rating     *int16
+	Note       *string
+	UserID     string
+	GameID     string
 }
 
 func (q *Queries) UpdateEntry(ctx context.Context, arg UpdateEntryParams) error {
 	_, err := q.db.Exec(ctx, updateEntry,
+		arg.Ownership,
+		arg.PlatformID,
 		arg.Status,
 		arg.Favorite,
 		arg.Rating,

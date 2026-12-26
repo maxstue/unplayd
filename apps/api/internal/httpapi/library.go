@@ -58,10 +58,12 @@ type addLibraryEntryDTO struct {
 // patchLibraryEntryDTO tells an absent field from an explicit null, which
 // removes the value.
 type patchLibraryEntryDTO struct {
-	Status   nullable[string] `json:"status"`
-	Favorite nullable[bool]   `json:"favorite"`
-	Rating   nullable[int]    `json:"rating"`
-	Note     nullable[string] `json:"note"`
+	Ownership  nullable[string] `json:"ownership"`
+	PlatformID nullable[string] `json:"platformId"`
+	Status     nullable[string] `json:"status"`
+	Favorite   nullable[bool]   `json:"favorite"`
+	Rating     nullable[int]    `json:"rating"`
+	Note       nullable[string] `json:"note"`
 }
 
 type nullable[T any] struct{ library.Change[T] }
@@ -181,7 +183,10 @@ func (a api) updateLibraryEntry(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, http.StatusBadRequest, "invalid_request", message)
 		return
 	}
-	patch := library.Patch{Status: body.Status.Change, Favorite: body.Favorite.Change, Rating: body.Rating.Change, Note: body.Note.Change}
+	patch := library.Patch{
+		Ownership: body.Ownership.Change, PlatformID: body.PlatformID.Change, Status: body.Status.Change,
+		Favorite: body.Favorite.Change, Rating: body.Rating.Change, Note: body.Note.Change,
+	}
 	entry, err := a.library.Update(r.Context(), currentUser(r).ID, r.PathValue("gameId"), patch)
 	if err != nil {
 		a.fail(w, r, err)

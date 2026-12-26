@@ -2,6 +2,7 @@ import type { components } from "./generated/api";
 
 type Schemas = components["schemas"];
 export type PlayStatus = Schemas["PlayStatus"];
+export type Ownership = Schemas["Ownership"];
 export const statusLabels = {
   backlog: "Backlog",
   playing: "Spiele ich gerade",
@@ -15,15 +16,15 @@ export const ownershipLabels = {
   owned: "In Besitz",
   wishlist: "Wunschliste",
   subscription: "Abonnement",
-} satisfies Record<Schemas["Ownership"], string>;
+} satisfies Record<Ownership, string>;
 /** A library entry with the current catalog state of its game. */
 export type LibraryEntryView = Schemas["LibraryEntry"];
 export type LibraryPageView = Schemas["LibraryPage"];
-/** A random backlog draw; `entry` is `null` when no backlog entry matches the filter. */
+/** A random backlog draw; `entry` is `null` when no backlog entry outside the wishlist matches. */
 export type NextGameView = Schemas["NextGame"];
 export type LibraryOverview = Schemas["LibraryOverview"];
 export type LibraryPlatforms = Schemas["LibraryPlatforms"];
-/** Fields a PATCH changes; `null` removes a rating or note. */
+/** Fields a PATCH changes; `null` removes a platform, rating or note. */
 export type LibraryPatch = Schemas["LibraryEntryPatch"];
 export interface LibraryFilters {
   status?: PlayStatus;

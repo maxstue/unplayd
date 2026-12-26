@@ -29,6 +29,9 @@ const tooLong = computed(() => length.value > noteMaxLength);
 const savable = computed(
   () => !tooLong.value && draft.value.trim() !== "" && draft.value !== props.note,
 );
+/** Whether leaving now would lose edits to the note. */
+const dirty = computed(() => draft.value.trim() !== (props.note ?? "").trim());
+defineExpose({ dirty });
 const formatter = new Intl.NumberFormat("de-DE");
 
 function rate(event: Event) {

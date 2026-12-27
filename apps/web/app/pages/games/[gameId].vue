@@ -2,6 +2,8 @@
 import type { GameDetailView } from "#shared/catalog";
 import {
   libraryReturnPath,
+  ownershipLabels,
+  ratingWords,
   statusLabels,
   type LibraryEntryView,
   type LibraryPatch,
@@ -18,7 +20,10 @@ const backLabel = computed(() => {
   if (returnTo.value.startsWith("/next-game")) {
     return "Zurück zur Spielauswahl";
   }
-  return returnTo.value.startsWith("/library") ? "Zurück zur Bibliothek" : "Zurück zum Dashboard";
+  if (returnTo.value.startsWith("/diary")) {
+    return "Zurück zum Tagebuch";
+  }
+  return returnTo.value.startsWith("/library") ? "Zurück zur Bibliothek" : "Zurück zur Übersicht";
 });
 const id = route.params.gameId as string;
 const { data: detail, status, error, refresh } = useLazyFetch<GameDetailView>(`/api/games/${id}`);
@@ -36,6 +41,17 @@ const entry = computed<LibraryEntryView | null>({
     writtenEntry.value = value;
   },
 });
+// Start after hydration: the days of a timeline depend on the browser's time zone.
+const now = ref<Date>();
+onMounted(() => {
+  now.value = new Date();
+});
+const inLibrary = computed(() => !!entry.value);
+const timeline = useTimeline(
+  computed(() => (now.value && inLibrary.value ? { gameId: id } : null)),
+  useTimelineApi(),
+  useNotify(),
+);
 const knownEntries = useKnownEntries();
 const ownership = ref<Ownership>("owned");
 const platformId = ref<string | null>(null);
@@ -113,6 +129,8 @@ async function rate(rating: number | null) {
   reviewError.value = "";
   const saved = await writePersonal({ rating });
   if (saved) {
+    // The finished game shows its rating in the timeline.
+    void timeline.refresh();
     notify.success(rating === null ? "Bewertung entfernt." : "Bewertung gespeichert.", toastKey);
   } else {
     reviewError.value = "Die Bewertung konnte nicht gespeichert werden. Bitte versuche es erneut.";
@@ -169,7 +187,6 @@ async function changeCopy(change: Pick<LibraryPatch, "ownership" | "platformId">
 const statusSaving = ref(false);
 const removeTarget = ref<LibraryEntryView | null>(null);
 const removing = ref(false);
-const statusSelect = useTemplateRef<HTMLSelectElement>("statusSelect");
 const removeButton = useTemplateRef<HTMLButtonElement>("removeButton");
 const titleHeading = useTemplateRef<HTMLHeadingElement>("titleHeading");
 const entryBusy = computed(() => statusSaving.value || removing.value || personalSaving.value);
@@ -184,6 +201,7 @@ async function changeStatus(status: PlayStatus) {
   entry.value = { ...before, status };
   try {
     await saveStatus(id, status);
+    void timeline.refresh();
     notify.success(`${quotedTitle()}: ${statusLabels[status]} gespeichert.`, toastKey);
   } catch {
     // Restore only the status; personal data saved meanwhile stays.
@@ -196,15 +214,6 @@ async function changeStatus(status: PlayStatus) {
     );
   } finally {
     statusSaving.value = false;
-  }
-}
-
-async function complete() {
-  await changeStatus("completed");
-  // The quick action disappears once the game is completed, so focus moves to the status.
-  await nextTick();
-  if (!document.activeElement || document.activeElement === document.body) {
-    statusSelect.value?.focus();
   }
 }
 
@@ -264,9 +273,10 @@ async function addToLibrary() {
 
 <template>
   <section>
+    <PageBackground :loading="!detail && !error" :src="detail?.game.coverUrl" />
     <NuxtLink
       :to="returnTo ?? { path: '/', query: { query: route.query.query } }"
-      class="mb-8 inline-block text-sm"
+      class="mb-6 inline-block py-2 text-sm text-stage-foreground"
       >{{ backLabel }}</NuxtLink
     >
     <output v-if="status === 'pending'" class="state-message">
@@ -288,148 +298,142 @@ async function addToLibrary() {
       </button>
     </div>
     <template v-else-if="detail">
-      <div
-        class="grid grid-cols-[240px_minmax(0,1fr)] items-start gap-x-12 gap-y-4 max-phone:grid-cols-1 max-phone:gap-7"
+      <header
+        class="grid grid-cols-[clamp(7rem,21vw,15rem)_minmax(0,1fr)] items-end gap-x-[clamp(1.125rem,4.4vw,3.5rem)] gap-y-6"
       >
-        <header
-          class="contents max-phone:grid max-phone:grid-cols-[28%_minmax(0,1fr)] max-phone:gap-4"
-        >
-          <div class="row-span-2 row-start-1">
-            <GameCover :src="detail.game.coverUrl" :title="detail.game.title" />
-          </div>
-          <div class="*:not-first:mt-3">
-            <NuxtLink
-              v-if="detail.game.parent"
-              :to="{
-                path: `/games/${detail.game.parent.id}`,
-                query: { query: route.query.query, returnTo: returnTo ?? undefined },
-              }"
-              >Hauptspiel: {{ detail.game.parent.title }}</NuxtLink
-            >
-            <h1 ref="titleHeading" class="wrap-anywhere max-phone:text-xl" tabindex="-1">
-              {{ detail.game.title }}
-            </h1>
-            <p class="text-md leading-[1.7] text-muted-foreground">
-              {{
-                detail.game.platforms.map((platform) => platform.name).join(" · ") ||
-                "Keine Plattformangabe"
-              }}
-            </p>
-            <p v-if="!detail.game.isActive" class="notice">
-              Dieses Spiel ist im Katalog nicht mehr aktiv und kann nicht hinzugefügt werden.
-            </p>
-            <div v-if="canWritePersonal" class="mb-4">
-              <FavoriteButton
-                class="button-secondary inline-flex items-center gap-2"
-                :active="!!entry?.favorite"
-                :title="detail.game.title"
-                label="Favorit"
-                :disabled="entryBusy || saving"
-                @toggle="toggleFavorite()"
-              />
-              <p v-if="!entry" class="mt-[0.4rem] text-compact text-muted-foreground">
-                Fügt das Spiel als Wunschliste im Backlog zu deiner Bibliothek hinzu.
-              </p>
-            </div>
-          </div>
-        </header>
-        <div class="col-start-2 min-w-0 *:not-first:mt-6 max-phone:col-start-1">
-          <div v-if="entry" class="notice" :aria-busy="statusSaving || removing">
-            <h2 class="mb-[0.4rem] text-primary">In deiner Bibliothek</h2>
-            <div
-              class="mt-4 grid max-w-lg grid-cols-2 gap-3 max-phone:grid-cols-1 [&_label]:mb-[0.4rem] [&_label]:text-compact"
-            >
-              <OwnershipFields
-                :ownership="entry.ownership"
-                :platform-id="entry.platform?.id ?? null"
-                :platforms="platformOptions"
-                :disabled="entryBusy"
-                @update:ownership="changeCopy({ ownership: $event })"
-                @update:platform-id="changeCopy({ platformId: $event })"
-              />
-            </div>
-            <div class="mt-4 flex flex-wrap items-end gap-3">
-              <div class="max-w-64 grow basis-48 max-phone:max-w-none max-phone:basis-full">
-                <label class="mb-[0.4rem] text-compact" for="entry-status">Spielstatus</label>
-                <div class="relative">
-                  <select
-                    id="entry-status"
-                    ref="statusSelect"
-                    class="appearance-none pr-[1.8rem]"
-                    :value="entry.status"
-                    :disabled="statusSaving || removing"
-                    @change="changeStatus(($event.target as HTMLSelectElement).value as PlayStatus)"
-                  >
-                    <option v-for="(label, value) in statusLabels" :key="value" :value="value">
-                      {{ label }}
-                    </option>
-                  </select>
-                  <svg
-                    class="pointer-events-none absolute top-1/2 right-2 size-4 -translate-y-1/2 text-muted-foreground"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.7"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="m7 10 5 5 5-5" />
-                  </svg>
-                </div>
-              </div>
-              <CompleteButton
-                v-if="entry.status !== 'completed'"
-                class="flex-none max-phone:flex-auto"
-                :title="detail.game.title"
-                label="Abschließen"
-                :disabled="statusSaving || removing"
-                @complete="complete()"
-              />
-              <button
-                ref="removeButton"
-                type="button"
-                class="button-secondary flex-none max-phone:flex-auto"
-                :disabled="entryBusy"
-                @click="removeTarget = entry"
-              >
-                {{ removing ? "Wird entfernt …" : "Aus Bibliothek entfernen" }}
-              </button>
-            </div>
-          </div>
-          <form
-            v-else-if="detail.game.isActive"
-            class="max-w-lg border-t pt-6 *:not-first:mt-5"
-            @submit.prevent="addToLibrary()"
+        <GameCover
+          :src="detail.game.coverUrl"
+          :title="detail.game.title"
+          variant="hero"
+          :travels="id"
+        />
+        <div class="grid justify-items-start gap-3">
+          <NuxtLink
+            v-if="detail.game.parent"
+            class="text-sm"
+            :to="{
+              path: `/games/${detail.game.parent.id}`,
+              query: { query: route.query.query, returnTo: returnTo ?? undefined },
+            }"
+            >Hauptspiel: {{ detail.game.parent.title }}</NuxtLink
           >
-            <h2>Zu deiner Bibliothek hinzufügen</h2>
-            <OwnershipFields
-              v-model:ownership="ownership"
-              v-model:platform-id="platformId"
-              :platforms="detail.game.platforms"
-              :disabled="saving"
-            />
-            <button type="submit" class="max-phone:w-full" :disabled="saving">
-              {{ saving ? "Wird hinzugefügt …" : "Zur Bibliothek hinzufügen" }}
-            </button>
-          </form>
-          <p v-if="saveError" role="alert" class="text-destructive">{{ saveError }}</p>
-          <PersonalReview
-            v-if="canWritePersonal"
-            ref="review"
-            :rating="entry?.rating ?? null"
-            :note="entry?.note ?? null"
-            :disabled="entryBusy || saving"
-            :error="reviewError"
-            @rate="rate($event)"
-            @note="saveNote($event)"
-          />
-          <p v-if="canWritePersonal && !entry" class="text-muted-foreground">
-            Bewertung und Notiz fügen das Spiel als Wunschliste im Backlog hinzu.
+          <h1
+            ref="titleHeading"
+            class="text-[clamp(1.75rem,6.2vw,5.25rem)] leading-[0.94] tracking-[-0.055em] wrap-anywhere focus:outline-none"
+            tabindex="-1"
+          >
+            {{ detail.game.title }}
+          </h1>
+          <p class="leading-snug text-stage-foreground">
+            {{
+              entry
+                ? `${ownershipLabels[entry.ownership]} · ${entry.platform?.name ?? "Ohne Plattformzuordnung"}`
+                : detail.game.platforms.map((platform) => platform.name).join(" · ") ||
+                  "Keine Plattformangabe"
+            }}
+          </p>
+          <p v-if="entry?.rating" class="text-note/snug font-medium">
+            {{ entry.rating }}, {{ ratingWords[entry.rating] }}
           </p>
         </div>
+      </header>
+      <p v-if="!detail.game.isActive" class="notice mt-6">
+        Dieses Spiel ist im Katalog nicht mehr aktiv und kann nicht hinzugefügt werden.
+      </p>
+      <div v-if="canWritePersonal" class="mt-8 flex flex-wrap items-center gap-3">
+        <StatusPicker
+          v-if="entry"
+          :status="entry.status"
+          :disabled="statusSaving || removing"
+          @change="changeStatus($event)"
+        />
+        <FavoriteButton
+          class="button-secondary inline-flex items-center gap-2"
+          :active="!!entry?.favorite"
+          :title="detail.game.title"
+          label="Favorit"
+          :disabled="entryBusy || saving"
+          @toggle="toggleFavorite()"
+        />
+        <p v-if="!entry" class="basis-full text-compact text-muted-foreground">
+          Favorit, Bewertung und Notiz fügen das Spiel als Wunschliste im Backlog zu deiner
+          Bibliothek hinzu.
+        </p>
+      </div>
+      <div v-if="entry" class="mt-6 grid max-w-lg grid-cols-2 gap-3 max-phone:grid-cols-1">
+        <OwnershipFields
+          :ownership="entry.ownership"
+          :platform-id="entry.platform?.id ?? null"
+          :platforms="platformOptions"
+          :disabled="entryBusy"
+          @update:ownership="changeCopy({ ownership: $event })"
+          @update:platform-id="changeCopy({ platformId: $event })"
+        />
+      </div>
+      <PlayedToday
+        v-if="entry?.status === 'playing'"
+        class="mt-12"
+        :entries="[entry]"
+        :disabled="timeline.saving.value || entryBusy"
+        :log="timeline.log"
+      />
+      <div class="mt-12 grid grid-cols-2 items-start gap-x-14 gap-y-12 max-stage:grid-cols-1">
+        <template v-if="entry">
+          <div v-if="timeline.failed.value" role="alert">
+            <h2>Verlauf</h2>
+            <p class="mt-1 mb-3 text-muted-foreground">Der Verlauf konnte nicht geladen werden.</p>
+            <button type="button" class="button-secondary" @click="timeline.refresh()">
+              Erneut versuchen
+            </button>
+          </div>
+          <GameTimeline
+            v-else-if="timeline.events.value && now"
+            :entry="entry"
+            :events="timeline.events.value"
+            :now="now"
+            @remove="timeline.remove($event)"
+          />
+          <output v-else class="text-muted-foreground">Verlauf wird geladen …</output>
+        </template>
+        <form
+          v-else-if="detail.game.isActive"
+          class="*:not-first:mt-5"
+          @submit.prevent="addToLibrary()"
+        >
+          <h2>Zu deiner Bibliothek hinzufügen</h2>
+          <OwnershipFields
+            v-model:ownership="ownership"
+            v-model:platform-id="platformId"
+            :platforms="detail.game.platforms"
+            :disabled="saving"
+          />
+          <button type="submit" class="max-phone:w-full" :disabled="saving">
+            {{ saving ? "Wird hinzugefügt …" : "Zur Bibliothek hinzufügen" }}
+          </button>
+          <p v-if="saveError" role="alert" class="text-destructive">{{ saveError }}</p>
+        </form>
+        <PersonalReview
+          v-if="canWritePersonal"
+          ref="review"
+          :rating="entry?.rating ?? null"
+          :note="entry?.note ?? null"
+          :disabled="entryBusy || saving"
+          :error="reviewError"
+          @rate="rate($event)"
+          @note="saveNote($event)"
+        />
       </div>
       <RelatedGames :groups="detail.children" :return-to="returnTo ?? undefined" />
+      <button
+        v-if="entry"
+        ref="removeButton"
+        type="button"
+        class="button-ghost mt-12 -ml-4 text-destructive"
+        :disabled="entryBusy"
+        @click="removeTarget = entry"
+      >
+        {{ removing ? "Wird entfernt …" : "Aus Bibliothek entfernen" }}
+      </button>
     </template>
     <RemoveGameDialog :entry="removeTarget" @cancel="cancelRemove()" @confirm="remove()" />
     <UnsavedNoteDialog :open="asking" @stay="settle(false)" @leave="settle(true)" />

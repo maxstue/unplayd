@@ -1,0 +1,29 @@
+<script setup lang="ts">
+const icons = {
+  home: "M4 11 12 4l8 7v9h-5v-6H9v6H4z",
+  shelf: "M5 4v16M10 4v16M14 5l5 15M3 20h18",
+  die: "M7.5 4h9A3.5 3.5 0 0 1 20 7.5v9a3.5 3.5 0 0 1-3.5 3.5h-9A3.5 3.5 0 0 1 4 16.5v-9A3.5 3.5 0 0 1 7.5 4ZM8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01",
+  diary: "M6 4h13v16H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM8 4v16M12 9h4",
+  search: "M11 4.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM16 16l5 5",
+  account: "M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM4 21c0-4 3.6-6 8-6s8 2 8 6",
+  back: "m15 5-7 7 7 7",
+  forward: "m9 5 7 7-7 7",
+  trash: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5",
+} as const;
+defineProps<{ name: keyof typeof icons }>();
+</script>
+
+<template>
+  <svg
+    class="size-5 flex-none"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="1.8"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    aria-hidden="true"
+  >
+    <path :d="icons[name]" />
+  </svg>
+</template>

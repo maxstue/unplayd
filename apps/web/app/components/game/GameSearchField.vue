@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { GameCardModel } from "../../shared/catalog";
+import type { GameCardModel } from "#shared/catalog";
 const props = defineProps<{ query: string; enabled: boolean }>();
 const emit = defineEmits<{
   search: [query: string];

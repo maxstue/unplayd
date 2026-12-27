@@ -1,20 +1,28 @@
 <script setup lang="ts">
-type Variant = "card" | "row" | "tile" | "dialog";
+type Variant = "card" | "row" | "shelf" | "hero" | "dialog";
 const props = withDefaults(
-  defineProps<{ src: string | null; title: string; variant?: Variant }>(),
-  { variant: "card" },
+  defineProps<{
+    src: string | null;
+    title: string;
+    variant?: Variant;
+    /** Lets the cover travel between pages; set the game's ID on one cover per page and game. */
+    travels?: string;
+  }>(),
+  { variant: "card", travels: undefined },
 );
 const frames: Record<Variant, string> = {
-  // The whole card keeps its hover state, including while over its action buttons.
-  card: "w-full rounded-lg border group-hover/card:outline-2 group-hover/card:outline-offset-2 group-hover/card:outline-primary",
-  row: "w-13.5 flex-none rounded-[0.3rem] border",
-  tile: "w-full",
-  dialog: "w-full rounded-lg border",
+  card: "rounded-xs",
+  row: "rounded-xs",
+  // Stands on a shelf line.
+  shelf: "rounded-t-xs",
+  hero: "rounded-xs shadow-cover",
+  dialog: "rounded-xs",
 };
 const fallbacks: Record<Variant, string> = {
   card: "p-4",
   row: "p-1 text-[0.6rem]",
-  tile: "p-4",
+  shelf: "p-1 text-2xs",
+  hero: "p-4 text-lg",
   dialog: "p-[0.3rem] text-[0.65rem]",
 };
 const failed = ref(false);
@@ -27,7 +35,11 @@ watch(
 </script>
 
 <template>
-  <div class="relative aspect-3/4 overflow-hidden bg-card" :class="frames[variant]">
+  <div
+    class="relative aspect-3/4 w-full overflow-hidden bg-muted after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:border after:border-foreground/12"
+    :class="frames[variant]"
+    :style="travels && { viewTransitionName: `cover-${travels}` }"
+  >
     <img
       v-if="src && !failed"
       :src="src"

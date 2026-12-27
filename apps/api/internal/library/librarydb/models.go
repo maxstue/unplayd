@@ -45,17 +45,27 @@ type GameRefreshJob struct {
 }
 
 type LibraryEntry struct {
+	ID              string
+	UserID          string
+	GameID          string
+	PlatformID      *string
+	Ownership       string
+	Status          string
+	Favorite        bool
+	Rating          *int16
+	Note            *string
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	StatusChangedAt *time.Time
+}
+
+type LibraryEvent struct {
 	ID         string
 	UserID     string
 	GameID     string
-	PlatformID *string
-	Ownership  string
-	Status     string
-	Favorite   bool
-	Rating     *int16
+	Kind       string
 	Note       *string
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
+	OccurredAt time.Time
 }
 
 type Platform struct {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { GameCardModel } from "../../shared/catalog";
+import type { GameCardModel } from "#shared/catalog";
 withDefaults(
   defineProps<{
     game: GameCardModel;
@@ -32,14 +32,16 @@ const route = useRoute();
       :to="{ path: `/games/${game.id}`, query: { query: route.query.query, returnTo } }"
       class="block text-inherit no-underline"
     >
-      <GameCover :src="game.coverUrl" :title="game.title"
+      <GameCover :src="game.coverUrl" :title="game.title" :travels="game.id"
         ><span
           v-if="inLibrary"
-          class="absolute inset-x-2 bottom-2 rounded-sm border bg-background p-[0.4rem] text-2xs font-strong text-primary max-phone:inset-x-[0.4rem] max-phone:text-[0.65rem]"
+          class="absolute inset-x-2 bottom-2 rounded-sm border bg-background p-[0.4rem] text-2xs font-strong text-foreground max-phone:inset-x-[0.4rem] max-phone:text-[0.65rem]"
           >In deiner Bibliothek</span
         ></GameCover
       >
-      <h3 class="mt-[0.65rem] wrap-anywhere group-hover/card:text-primary max-phone:text-sm">
+      <h3
+        class="mt-[0.65rem] wrap-anywhere underline-offset-3 group-hover/card:underline max-phone:text-sm"
+      >
         {{ game.title }}
       </h3>
       <p v-if="subtitle" class="game-meta">{{ subtitle }}</p>

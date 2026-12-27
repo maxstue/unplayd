@@ -850,10 +850,11 @@ test("the statistics count the collection and the year and lead into the library
     headers: { authorization: "Bearer alice" },
     data: { status: "completed", rating: 8 },
   });
-  await page.goto("/dashboard");
-  const collection = page.getByRole("region", { name: "Deine Sammlung" });
-  await expect(collection.getByRole("link", { name: /Abgeschlossen/ })).toContainText("1");
-  await collection.getByRole("link", { name: "Statistik" }).click();
+  await page.goto("/diary");
+  await page
+    .getByRole("navigation", { name: "Tagebuch" })
+    .getByRole("link", { name: "Statistik" })
+    .click();
   await expect(page).toHaveURL(/\/diary\/stats$/);
   await expect(
     page.getByRole("heading", { name: "Ein Spiel, und das ist geschafft.", level: 1 }),
@@ -886,6 +887,25 @@ test("the statistics count the collection and the year and lead into the library
     .getByRole("link", { name: "Abgeschlossen" })
     .click();
   await expect(page).toHaveURL(/\/library\?status=completed$/);
+});
+
+test("the overview shows what is new in games and leads there and back", async ({
+  page,
+  request,
+}) => {
+  await request.post(`${fixture}/config`, { data: { showCharts: true } });
+  await page.goto("/dashboard");
+  const recent = page.getByRole("region", { name: "Neu erschienen" });
+  await expect(recent.getByRole("listitem")).toContainText("4. Dezember");
+  await expect(
+    page.getByRole("region", { name: "Wird gerade viel gespielt" }).getByRole("link"),
+  ).toContainText("Hades II");
+  // A chart without games leaves no empty section.
+  await expect(page.getByRole("heading", { name: "Kommt bald" })).toHaveCount(0);
+  await recent.getByRole("link", { name: /Silksong/ }).click();
+  await expect(page.getByRole("heading", { name: "Hollow Knight: Silksong" })).toBeVisible();
+  await page.getByRole("link", { name: "Zurück zur Übersicht" }).click();
+  await expect(recent).toBeVisible();
 });
 
 test("a diary entry is only deleted after a second click", async ({ page, request }) => {

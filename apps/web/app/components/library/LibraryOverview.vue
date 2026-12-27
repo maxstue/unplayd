@@ -7,7 +7,7 @@ import type {
 } from "#shared/library";
 import { addDays, ago, daysBetween, duration } from "#shared/dates";
 import { isEvening, latestByGame } from "#shared/timeline";
-/** The start of the signed-in app: running and paused games and what happened lately. */
+/** The start of the signed-in app: running and paused games and what is new in games. */
 const notify = useNotify();
 const saveStatus = useSaveStatus();
 // Start after hydration, as in the library: dates depend on the browser's time zone.
@@ -32,8 +32,7 @@ function section(status: "playing" | "paused") {
     notify,
   );
 }
-const { data: overview, refresh: refreshOverview } =
-  useLazyFetch<LibraryOverview>("/api/library/overview");
+const { data: overview } = useLazyFetch<LibraryOverview>("/api/library/overview");
 const playing = section("playing");
 const paused = section("paused");
 // One year and a week back, so the same days last year are included.
@@ -79,7 +78,6 @@ async function change(list: typeof playing, entry: LibraryEntryView, status: Pla
   if (!(await list.mutate(entry.gameId, { status }))) {
     return;
   }
-  void refreshOverview();
   await Promise.all([(list === playing ? paused : playing).refresh(), timeline.refresh()]);
   await nextTick();
   // The game has moved and its buttons with it, so focus returns to the top.
@@ -173,33 +171,6 @@ async function change(list: typeof playing, entry: LibraryEntryView, status: Pla
         >
       </header>
 
-      <!-- Someone without games gets only the way to the first one. -->
-      <section v-if="overview?.total !== 0" aria-labelledby="recent-title">
-        <div class="mb-3 flex items-center justify-between gap-4">
-          <h2 id="recent-title">Letzte Wochen</h2>
-          <NuxtLink to="/diary" class="button button-ghost more-link"
-            >Tagebuch<AppIcon name="forward"
-          /></NuxtLink>
-        </div>
-        <div v-if="timeline.failed.value" role="alert" class="text-muted-foreground">
-          <p>Die letzten Wochen konnten nicht geladen werden.</p>
-          <button type="button" class="button-secondary mt-3" @click="timeline.refresh()">
-            Erneut versuchen
-          </button>
-        </div>
-        <RecentDays v-else :events="events" :now="now" />
-      </section>
-
-      <section v-if="overview?.total !== 0" aria-labelledby="collection-title">
-        <div class="mb-3 flex items-center justify-between gap-4">
-          <h2 id="collection-title">Deine Sammlung</h2>
-          <NuxtLink to="/diary/stats" class="button button-ghost more-link"
-            >Statistik<AppIcon name="forward"
-          /></NuxtLink>
-        </div>
-        <CollectionCounts :overview="overview" />
-      </section>
-
       <div
         v-if="running.length > 1 || resting.length"
         class="grid items-start gap-x-14 gap-y-10 *:min-w-0 stage:auto-cols-fr stage:grid-flow-col"
@@ -265,6 +236,8 @@ async function change(list: typeof playing, entry: LibraryEntryView, status: Pla
           />
         </ul>
       </section>
+
+      <GameCharts />
     </template>
   </div>
 </template>

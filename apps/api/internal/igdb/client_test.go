@@ -71,7 +71,7 @@ func (f *fakeIGDB) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		_, _ = fmt.Fprintf(w, `{"access_token":%q,"expires_in":3600,"token_type":"bearer"}`, issuedToken(calls))
-	case "/v4/games":
+	case "/v4/games", "/v4/popularity_primitives":
 		f.gameCalls.Add(1)
 		if r.Method != http.MethodPost || r.Header.Get("Client-ID") != f.clientID || r.Header.Get("Content-Type") != "text/plain" {
 			f.t.Errorf("unexpected IGDB request headers: %s %v", r.Method, r.Header)

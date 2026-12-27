@@ -32,7 +32,9 @@ const edition = { ...extra("Voidheart Edition", 0), kind: "edition" as const };
 const dlcs = ["Hidden Dreams", "The Grimm Troupe", "Lifeblood", "Godmaster"].map((title, index) =>
   extra(title, index + 1),
 );
-const catalog = [...games, edition, ...dlcs];
+const silksong = game("10000000-0000-4000-8000-000000000003", "Hollow Knight: Silksong");
+const hades = game("10000000-0000-4000-8000-000000000004", "Hades II");
+const catalog = [...games, silksong, hades, edition, ...dlcs];
 
 function stored(gameId: string, ownership: Stored["ownership"] = "owned"): Stored {
   return {
@@ -86,6 +88,7 @@ let failLibrary = false;
 let failDelete = false;
 let inactive = false;
 let pendingSearch = false;
+let showCharts = false;
 let pendingStoredSearch = false;
 let holdStatus = false;
 let failStatus = false;
@@ -99,6 +102,7 @@ function reset() {
   failDelete = false;
   inactive = false;
   pendingSearch = false;
+  showCharts = false;
   pendingStoredSearch = false;
   holdStatus = false;
   failStatus = false;
@@ -139,6 +143,7 @@ async function control(path: string, request: IncomingMessage, response: ServerR
       typeof config.pendingStoredSearch === "boolean"
         ? config.pendingStoredSearch
         : pendingStoredSearch;
+    showCharts = typeof config.showCharts === "boolean" ? config.showCharts : showCharts;
     failStatus = typeof config.failStatus === "boolean" ? config.failStatus : failStatus;
     holdStatus = typeof config.holdStatus === "boolean" ? config.holdStatus : holdStatus;
   } else if (path === "/control/state") {
@@ -175,6 +180,14 @@ function catalogRoute(path: string, url: URL, response: ServerResponse, entries:
       nextCursor: null,
       ...(refreshPending ? { refreshPending: true } : {}),
     });
+  }
+  if (path === "/games/charts") {
+    return json(response, {
+      recent: showCharts ? [{ game: silksong, releasedAt: "2026-12-04T00:00:00Z" }] : [],
+      upcoming: [],
+      played: showCharts ? [{ game: hades, releasedAt: null }] : [],
+      refreshPending: false,
+    } satisfies Schemas["GameCharts"]);
   }
   const found = catalog.find((item) => path === `/games/${item.id}`);
   if (!found) {

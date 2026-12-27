@@ -52,7 +52,7 @@ type Service struct {
 	logger   *slog.Logger
 	now      func() time.Time
 
-	// refreshes shares one provider refresh between requests for the same search.
+	// refreshes shares one provider refresh between requests for the same search or the charts.
 	refreshes singleflight.Group
 	// slots bounds distinct running refreshes.
 	slots chan struct{}
@@ -63,6 +63,8 @@ type Service struct {
 	mu           sync.Mutex
 	stopped      bool
 	coolingUntil time.Time
+	// chartsCoolUntil is separate, so failing charts never suspend searches.
+	chartsCoolUntil time.Time
 	// cancels holds the cancel functions of running refreshes; Stop calls them.
 	cancels map[int]context.CancelFunc
 	nextID  int
@@ -90,7 +92,7 @@ func (s *Service) Search(ctx context.Context, request SearchRequest) (SearchPage
 	}
 	var providerErr error
 	if query.after == nil {
-		if providerErr, err = s.refresh(ctx, query); err != nil {
+		if providerErr, err = s.refreshSearch(ctx, query); err != nil {
 			return SearchPage{}, err
 		}
 	}
@@ -159,15 +161,41 @@ func (s *Service) Stop() {
 // Wait blocks until running refreshes have finished.
 func (s *Service) Wait() { s.running.Wait() }
 
-// refresh brings a stale search up to date. It returns providerErr when the
-// provider could not answer in time and err for storage failures. A refresh
-// that outlasts the wait keeps running in the background, bounded by
-// RefreshTimeout, so a later request finds its result.
-func (s *Service) refresh(ctx context.Context, query localQuery) (providerErr, err error) {
+// providerRefresh is work that brings stored provider data up to date.
+type providerRefresh struct {
+	// key identifies the refresh; requests for the same key share it.
+	key string
+	// cooldown is when refreshes of this sort may run again after a failure.
+	// Service.mu guards it.
+	cooldown *time.Time
+	isFresh  func(ctx context.Context, maxAge time.Duration) (bool, error)
+	fetch    func(ctx context.Context) error
+}
+
+// refreshSearch brings a stale search up to date.
+func (s *Service) refreshSearch(ctx context.Context, query localQuery) (providerErr, err error) {
+	return s.refresh(ctx, s.searchRefresh(query))
+}
+
+func (s *Service) searchRefresh(query localQuery) providerRefresh {
+	return providerRefresh{
+		key: query.key, cooldown: &s.coolingUntil,
+		isFresh: func(ctx context.Context, maxAge time.Duration) (bool, error) {
+			return s.store.searchIsFresh(ctx, query.key, maxAge)
+		},
+		fetch: func(ctx context.Context) error { return s.fetch(ctx, query) },
+	}
+}
+
+// refresh does the work unless the stored data is fresh. It returns
+// providerErr when the provider could not answer in time and err for storage
+// failures. A refresh that outlasts the wait keeps running in the background,
+// bounded by RefreshTimeout, so a later request finds its result.
+func (s *Service) refresh(ctx context.Context, work providerRefresh) (providerErr, err error) {
 	if s.importer == nil {
 		return nil, nil
 	}
-	fresh, err := s.store.searchIsFresh(ctx, query.key, s.policy.FreshFor)
+	fresh, err := work.isFresh(ctx, s.policy.FreshFor)
 	if err != nil || fresh {
 		return nil, err
 	}
@@ -180,7 +208,7 @@ func (s *Service) refresh(ctx context.Context, query localQuery) (providerErr, e
 	}
 	s.running.Add(1)
 	s.mu.Unlock()
-	result := s.refreshes.DoChan(query.key, func() (any, error) { return nil, s.run(ctx, query) })
+	result := s.refreshes.DoChan(work.key, func() (any, error) { return nil, s.run(ctx, work) })
 	shared := make(chan singleflight.Result, 1)
 	go func() {
 		defer s.running.Done()
@@ -201,13 +229,13 @@ func (s *Service) refresh(ctx context.Context, query localQuery) (providerErr, e
 // run performs one refresh unless the service stopped, refreshes cool down
 // after a failure or every slot is taken. It outlives the request that
 // started it but keeps its trace and log context.
-func (s *Service) run(ctx context.Context, query localQuery) error {
+func (s *Service) run(ctx context.Context, work providerRefresh) error {
 	s.mu.Lock()
 	switch {
 	case s.stopped:
 		s.mu.Unlock()
 		return context.Canceled
-	case s.now().Before(s.coolingUntil):
+	case s.now().Before(*work.cooldown):
 		s.mu.Unlock()
 		return errCoolingDown
 	}
@@ -230,18 +258,18 @@ func (s *Service) run(ctx context.Context, query localQuery) error {
 		<-s.slots
 	}()
 
-	err := s.fetch(ctx, query)
+	err := work.fetch(ctx)
 	if err == nil {
 		return nil
 	}
 	s.mu.Lock()
 	stopped := s.stopped
 	if !stopped {
-		s.coolingUntil = s.now().Add(s.policy.Cooldown)
+		*work.cooldown = s.now().Add(s.policy.Cooldown)
 	}
 	s.mu.Unlock()
 	if !stopped {
-		s.logger.WarnContext(ctx, "provider search refresh failed", "error", err.Error(), "cooldown", s.policy.Cooldown.String())
+		s.logger.WarnContext(ctx, "provider refresh failed", "error", err.Error(), "cooldown", s.policy.Cooldown.String())
 	}
 	return err
 }

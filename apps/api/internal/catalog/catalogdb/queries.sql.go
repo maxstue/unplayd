@@ -40,6 +40,28 @@ func (q *Queries) ActiveChildIDs(ctx context.Context, arg ActiveChildIDsParams) 
 	return items, nil
 }
 
+const addChartGame = `-- name: AddChartGame :exec
+INSERT INTO game_charts (chart, position, game_id, released_at)
+VALUES ($1, $2, $3, $4)
+`
+
+type AddChartGameParams struct {
+	Chart      string
+	Position   int32
+	GameID     string
+	ReleasedAt *time.Time
+}
+
+func (q *Queries) AddChartGame(ctx context.Context, arg AddChartGameParams) error {
+	_, err := q.db.Exec(ctx, addChartGame,
+		arg.Chart,
+		arg.Position,
+		arg.GameID,
+		arg.ReleasedAt,
+	)
+	return err
+}
+
 const addGamePlatforms = `-- name: AddGamePlatforms :exec
 INSERT INTO game_platforms (game_id, platform_id) SELECT $1::uuid, unnest($2::uuid[])
 `
@@ -83,6 +105,52 @@ type AdvanceSourceUpdatedAtParams struct {
 func (q *Queries) AdvanceSourceUpdatedAt(ctx context.Context, arg AdvanceSourceUpdatedAtParams) error {
 	_, err := q.db.Exec(ctx, advanceSourceUpdatedAt, arg.SourceUpdatedAt, arg.GameID)
 	return err
+}
+
+const chartGames = `-- name: ChartGames :many
+SELECT c.chart, c.game_id, c.released_at FROM game_charts c JOIN games g ON g.id = c.game_id
+WHERE g.is_active ORDER BY c.chart, c.position
+`
+
+type ChartGamesRow struct {
+	Chart      string
+	GameID     string
+	ReleasedAt *time.Time
+}
+
+func (q *Queries) ChartGames(ctx context.Context) ([]ChartGamesRow, error) {
+	rows, err := q.db.Query(ctx, chartGames)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ChartGamesRow
+	for rows.Next() {
+		var i ChartGamesRow
+		if err := rows.Scan(&i.Chart, &i.GameID, &i.ReleasedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const chartsAreFresh = `-- name: ChartsAreFresh :one
+
+SELECT coalesce(max(refreshed_at) > now() - make_interval(secs => $1::float8), false)::boolean AS fresh
+FROM game_charts
+`
+
+// Charts
+// One answered chart is enough: a chart that failed waits for the next refresh.
+func (q *Queries) ChartsAreFresh(ctx context.Context, maxAgeSeconds float64) (bool, error) {
+	row := q.db.QueryRow(ctx, chartsAreFresh, maxAgeSeconds)
+	var fresh bool
+	err := row.Scan(&fresh)
+	return fresh, err
 }
 
 const childCounts = `-- name: ChildCounts :many
@@ -194,6 +262,15 @@ func (q *Queries) CleanupSearches(ctx context.Context) (int64, error) {
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const clearChart = `-- name: ClearChart :exec
+DELETE FROM game_charts WHERE chart = $1
+`
+
+func (q *Queries) ClearChart(ctx context.Context, chart string) error {
+	_, err := q.db.Exec(ctx, clearChart, chart)
+	return err
 }
 
 const clearSearchQueryGames = `-- name: ClearSearchQueryGames :exec
@@ -406,6 +483,15 @@ func (q *Queries) LoadGames(ctx context.Context, ids []string) ([]LoadGamesRow, 
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockCharts = `-- name: LockCharts :exec
+SELECT pg_advisory_xact_lock(hashtextextended('game_charts', 0))
+`
+
+func (q *Queries) LockCharts(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockCharts)
+	return err
 }
 
 const lockClaimedJobs = `-- name: LockClaimedJobs :many

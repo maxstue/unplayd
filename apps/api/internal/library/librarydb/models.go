@@ -24,6 +24,14 @@ type Game struct {
 	UpdatedAt time.Time
 }
 
+type GameChart struct {
+	Chart       string
+	Position    int32
+	GameID      string
+	ReleasedAt  *time.Time
+	RefreshedAt time.Time
+}
+
 type GameExternalID struct {
 	Source     string
 	ExternalID string

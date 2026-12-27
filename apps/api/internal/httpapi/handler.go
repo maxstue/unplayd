@@ -21,6 +21,7 @@ type Catalog interface {
 	Search(ctx context.Context, request catalog.SearchRequest) (catalog.SearchPage, error)
 	Suggestions(ctx context.Context, text string) ([]catalog.SearchHit, error)
 	Detail(ctx context.Context, id string) (catalog.Detail, error)
+	Charts(ctx context.Context) (catalog.Charts, error)
 	// QueueChecks schedules a background refresh of games read outside the catalog.
 	QueueChecks(ctx context.Context, ids ...string)
 }
@@ -101,6 +102,7 @@ func NewHandler(deps Dependencies) http.Handler {
 	handle("DELETE /me", api.deleteMe)
 	handle("GET /games", api.search)
 	handle("GET /games/suggestions", api.suggestions)
+	handle("GET /games/charts", api.charts)
 	handle("GET /games/{gameId}", api.detail)
 	handle("GET /library", api.listLibrary)
 	handle("POST /library", api.addToLibrary)

@@ -307,6 +307,41 @@
         "description": "Autocomplete searches games already stored in the catalog. Returns up to five ranked active parent games, including parents of matching child games. A query with no stored matches returns an empty list. No pagination is exposed; nextCursor is always null. Only query is accepted."
       }
     },
+    "/games/charts": {
+      "get": {
+        "operationId": "getGameCharts",
+        "summary": "Notable games the caller does not have yet",
+        "description": "Recent and upcoming releases and the games most people play now, from IGDB. Up to six games per chart, best first; games in the caller's library are left out and no game repeats. The charts refresh once a day; without an IGDB answer the stored ones are returned, which may be empty.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GameCharts"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
     "/games/{gameId}": {
       "get": {
         "operationId": "getGame",
@@ -1192,6 +1227,57 @@
           "items": [],
           "nextCursor": null
         }
+      },
+      "ChartGame": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "game": {
+            "$ref": "#/components/schemas/Game"
+          },
+          "releasedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Midnight UTC of the first release day, or null when IGDB does not know the exact day."
+          }
+        },
+        "required": ["game", "releasedAt"]
+      },
+      "GameCharts": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "recent": {
+            "type": "array",
+            "maxItems": 6,
+            "items": {
+              "$ref": "#/components/schemas/ChartGame"
+            },
+            "description": "The most awaited games of the last 60 days."
+          },
+          "upcoming": {
+            "type": "array",
+            "maxItems": 6,
+            "items": {
+              "$ref": "#/components/schemas/ChartGame"
+            },
+            "description": "The most awaited games of the next 120 days."
+          },
+          "played": {
+            "type": "array",
+            "maxItems": 6,
+            "items": {
+              "$ref": "#/components/schemas/ChartGame"
+            },
+            "description": "The games most people play now."
+          },
+          "refreshPending": {
+            "type": "boolean",
+            "description": "True while a refresh is still running; a later request finds its result."
+          }
+        },
+        "required": ["recent", "upcoming", "played", "refreshPending"]
       },
       "RequestId": {
         "type": "string",

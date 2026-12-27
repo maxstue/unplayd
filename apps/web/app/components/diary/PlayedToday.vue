@@ -27,61 +27,51 @@ async function save() {
 <template>
   <form v-if="selected" :aria-labelledby="`${id}-title`" @submit.prevent="save()">
     <h2 :id="`${id}-title`" class="mb-3">Heute gespielt?</h2>
-    <div class="flex items-start gap-6 max-phone:flex-col max-phone:gap-4">
-      <fieldset
-        v-if="entries.length > 1"
-        class="flex max-w-1/2 flex-none flex-wrap items-end gap-2.5 pt-1 max-phone:max-w-full"
+    <!-- Titles, not covers: the games stand with theirs right beside this form. -->
+    <fieldset v-if="entries.length > 1" class="mb-4 flex min-w-0 flex-wrap gap-2">
+      <legend class="sr-only">Spiel</legend>
+      <label
+        v-for="entry in entries"
+        :key="entry.gameId"
+        class="mb-0 flex min-h-11 max-w-full cursor-pointer items-center rounded-full bg-foreground/10 px-4 font-medium text-foreground hover:bg-foreground/20 has-checked:bg-foreground has-checked:text-background has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring"
       >
-        <legend class="sr-only">Spiel</legend>
-        <label
-          v-for="entry in entries"
-          :key="entry.gameId"
-          class="mb-0 w-15 cursor-pointer rounded-xs opacity-45 transition duration-250 hover:opacity-80 has-checked:-translate-y-1 has-checked:opacity-100 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring"
-        >
-          <input
-            class="sr-only"
-            type="radio"
-            :name="`${id}-game`"
-            :value="entry.gameId"
-            :checked="entry.gameId === selected.gameId"
-            :disabled="disabled"
-            @change="chosen = entry.gameId"
-          />
-          <span class="sr-only">{{ entry.game.title }}</span>
-          <GameCover
-            :src="entry.game.coverUrl"
-            :title="entry.game.title"
-            variant="row"
-            aria-hidden="true"
-          />
-        </label>
-      </fieldset>
-      <div class="w-full max-w-3xl">
-        <label class="sr-only" :for="`${id}-note`">Ein Satz zu {{ selected.game.title }}</label>
-        <textarea
-          :id="`${id}-note`"
-          v-model="note"
-          class="block field-sizing-content min-h-0 resize-none rounded-none border-0 border-b-2 border-border-strong bg-transparent px-0 pt-0 pb-2 text-note/snug font-medium outline-none placeholder:text-stage-foreground focus:border-brand"
-          rows="1"
-          placeholder="Wie weit bist du gekommen?"
-          :aria-invalid="tooLong"
-          :aria-describedby="`${id}-hint`"
+        <input
+          class="sr-only"
+          type="radio"
+          :name="`${id}-game`"
+          :value="entry.gameId"
+          :checked="entry.gameId === selected.gameId"
           :disabled="disabled"
+          @change="chosen = entry.gameId"
         />
-        <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-          <button type="submit" :disabled="disabled || tooLong">Eintragen</button>
-          <p
-            :id="`${id}-hint`"
-            class="text-sm"
-            :class="tooLong ? 'text-destructive' : 'text-stage-foreground'"
-          >
-            {{
-              tooLong
-                ? `Höchstens ${eventNoteMaxLength} Zeichen.`
-                : "Ein Satz reicht. Keiner geht auch."
-            }}
-          </p>
-        </div>
+        <span class="truncate">{{ entry.game.title }}</span>
+      </label>
+    </fieldset>
+    <div class="w-full max-w-3xl">
+      <label class="sr-only" :for="`${id}-note`">Ein Satz zu {{ selected.game.title }}</label>
+      <textarea
+        :id="`${id}-note`"
+        v-model="note"
+        class="block field-sizing-content min-h-0 resize-none rounded-none border-0 border-b-2 border-border-strong bg-transparent px-0 pt-0 pb-2 text-note/snug font-medium outline-none placeholder:text-stage-foreground focus:border-brand"
+        rows="1"
+        placeholder="Wie weit bist du gekommen?"
+        :aria-invalid="tooLong"
+        :aria-describedby="`${id}-hint`"
+        :disabled="disabled"
+      />
+      <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <button type="submit" :disabled="disabled || tooLong">Eintragen</button>
+        <p
+          :id="`${id}-hint`"
+          class="text-sm"
+          :class="tooLong ? 'text-destructive' : 'text-stage-foreground'"
+        >
+          {{
+            tooLong
+              ? `Höchstens ${eventNoteMaxLength} Zeichen.`
+              : "Ein Satz reicht. Keiner geht auch."
+          }}
+        </p>
       </div>
     </div>
   </form>

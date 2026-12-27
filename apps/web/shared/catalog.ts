@@ -8,6 +8,7 @@ export type GameCardModel = Pick<Schemas["Game"], "id" | "title" | "coverUrl" | 
 /** A search hit; `libraryEntry` is the user's entry, `null` when the game is not in the library. */
 export type SearchHit = Schemas["GameSearchHit"];
 export type GameDetailView = Schemas["GameDetail"];
+export type GameCharts = Schemas["GameCharts"];
 export type CatalogPage = Schemas["GamePage"];
 
 export const kindLabels = {

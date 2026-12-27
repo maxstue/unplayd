@@ -181,3 +181,24 @@ ORDER BY j.next_run_at LIMIT 1;
 SELECT count(*) FILTER (WHERE next_run_at <= now()) AS due,
     count(*) FILTER (WHERE last_error IS NOT NULL AND next_run_at = 'infinity') AS failed
 FROM game_refresh_jobs;
+
+-- Charts
+
+-- name: ChartsAreFresh :one
+-- One answered chart is enough: a chart that failed waits for the next refresh.
+SELECT coalesce(max(refreshed_at) > now() - make_interval(secs => @max_age_seconds::float8), false)::boolean AS fresh
+FROM game_charts;
+
+-- name: LockCharts :exec
+SELECT pg_advisory_xact_lock(hashtextextended('game_charts', 0));
+
+-- name: ClearChart :exec
+DELETE FROM game_charts WHERE chart = @chart;
+
+-- name: AddChartGame :exec
+INSERT INTO game_charts (chart, position, game_id, released_at)
+VALUES (@chart, @position, @game_id, sqlc.narg('released_at'));
+
+-- name: ChartGames :many
+SELECT c.chart, c.game_id, c.released_at FROM game_charts c JOIN games g ON g.id = c.game_id
+WHERE g.is_active ORDER BY c.chart, c.position;

@@ -98,7 +98,7 @@ watch(
     <select
       :id="`status-${entry.gameId}`"
       ref="statusSelect"
-      class="ml-2 field-sizing-content w-auto max-w-[calc(100%-1rem)] cursor-pointer truncate border-0 bg-transparent p-0 text-sm text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground disabled:cursor-wait disabled:opacity-100"
+      class="ml-2 field-sizing-content w-auto max-w-[calc(100%-1rem)] cursor-pointer truncate border-0 bg-transparent p-0 text-sm text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground disabled:cursor-wait disabled:opacity-100 max-phone:max-w-[calc(100%-0.5rem)]"
       :value="entry.status"
       :disabled="disabled"
       @change="emit('status', ($event.target as HTMLSelectElement).value as PlayStatus)"

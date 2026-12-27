@@ -13,7 +13,7 @@ const tabs = [
       v-for="tab in tabs"
       :key="tab.path"
       :to="{ path: tab.path, query: { year: route.query.year } }"
-      class="flex min-h-12 items-center border-b-3 border-transparent text-xl font-strong tracking-[-0.035em] text-muted-foreground no-underline hover:text-foreground aria-[current=page]:border-brand aria-[current=page]:text-foreground max-phone:text-lg"
+      class="flex min-h-12 items-center border-b-3 border-transparent text-xl font-strong tracking-[-0.035em] text-stage-foreground no-underline hover:text-foreground aria-[current=page]:border-brand aria-[current=page]:text-foreground max-phone:text-lg"
       :aria-current="route.path === tab.path ? 'page' : undefined"
       >{{ tab.label }}</NuxtLink
     >

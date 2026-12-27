@@ -825,7 +825,7 @@ test("a logged evening shows on the overview, in the diary and on the game page"
   // A month on the shelf leads to its entries.
   await page
     .getByRole("navigation", { name: "Monate" })
-    .getByRole("link", { name: /, ein Abend$/ })
+    .getByRole("link", { name: / 1 Abend$/ })
     .click();
   await expect(page).toHaveURL(/\/diary#month-\d+$/);
 

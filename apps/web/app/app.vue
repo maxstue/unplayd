@@ -17,6 +17,8 @@ const section = computed(() => {
     : route.path;
   return path.match(/^\/[^/?#]*/)?.[0];
 });
+// Tells screen readers about a new page, which loads without the browser announcing it.
+const { message: pageAnnouncement } = useRouteAnnouncer();
 const knownEntries = useKnownEntries();
 watch(userId, (current, previous) => {
   if (previous && current !== previous) {
@@ -54,7 +56,7 @@ watch(userId, (current, previous) => {
             v-for="item in sections"
             :key="item.path"
             :to="item.path"
-            class="group/tab relative flex min-h-11 items-center px-3 font-medium whitespace-nowrap text-stage-foreground no-underline hover:text-foreground aria-[current=page]:text-foreground max-tablet:min-h-16 max-tablet:flex-1 max-tablet:flex-col max-tablet:justify-center max-tablet:gap-1 max-tablet:px-0 max-tablet:text-2xs max-tablet:text-muted-foreground"
+            class="group/tab relative flex min-h-11 items-center px-3 font-medium whitespace-nowrap text-stage-foreground no-underline hover:text-foreground aria-[current=page]:text-foreground max-tablet:min-h-16 max-tablet:flex-1 max-tablet:flex-col max-tablet:justify-center max-tablet:gap-1 max-tablet:px-0 max-tablet:text-[min(var(--text-2xs),3.4vw)] max-tablet:text-muted-foreground"
             :aria-current="section === item.path ? 'page' : undefined"
             ><AppIcon
               :name="item.icon"
@@ -75,7 +77,7 @@ watch(userId, (current, previous) => {
           <NuxtLink
             to="/account"
             aria-label="Konto"
-            class="grid size-11 flex-none place-items-center rounded-full bg-foreground/10 text-foreground hover:bg-foreground/20"
+            class="grid size-[44px] flex-none place-items-center rounded-full bg-foreground/10 text-foreground hover:bg-foreground/20"
             ><AppIcon name="account"
           /></NuxtLink>
         </Show>
@@ -94,6 +96,9 @@ watch(userId, (current, previous) => {
         <a href="https://www.igdb.com/" target="_blank" rel="noopener noreferrer">IGDB</a>
       </div>
     </footer>
+    <ClientOnly>
+      <p class="sr-only" aria-live="polite">{{ pageAnnouncement }}</p>
+    </ClientOnly>
     <AppToaster />
   </div>
 </template>

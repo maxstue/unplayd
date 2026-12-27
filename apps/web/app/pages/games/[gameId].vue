@@ -237,7 +237,7 @@ async function addToLibrary() {
     <PageBackground :loading="!detail && !error" :src="detail?.game.coverUrl" />
     <NuxtLink
       :to="returnTo ?? { path: '/dashboard', query: { query: route.query.query } }"
-      class="mb-6 inline-block py-2 text-sm text-stage-foreground"
+      class="mb-4 inline-flex min-h-11 items-center text-sm text-stage-foreground"
       >{{ backLabel }}</NuxtLink
     >
     <output v-if="status === 'pending'" class="state-message">
@@ -260,7 +260,7 @@ async function addToLibrary() {
     </div>
     <template v-else-if="detail">
       <header
-        class="grid grid-cols-[clamp(7rem,21vw,15rem)_minmax(0,1fr)] items-end gap-x-[clamp(1.125rem,4.4vw,3.5rem)] gap-y-6"
+        class="grid grid-cols-[clamp(min(7rem,32vw),21vw,15rem)_minmax(0,1fr)] items-end gap-x-[clamp(1.125rem,4.4vw,3.5rem)] gap-y-6"
       >
         <GameCover
           :src="detail.game.coverUrl"

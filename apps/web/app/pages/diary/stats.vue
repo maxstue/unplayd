@@ -136,7 +136,7 @@ const favorites = computed(() => mostPlayed(events.value ?? [], 5));
         </section>
         <section aria-labelledby="stats-ratings">
           <h2 id="stats-ratings">Wie du bewertest</h2>
-          <p class="mt-1 text-muted-foreground">
+          <p class="mt-1 text-stage-foreground">
             {{
               averageRating || "Noch keine Bewertung. Du vergibst sie auf der Seite eines Spiels."
             }}

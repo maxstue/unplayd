@@ -18,7 +18,7 @@ defineProps<{ entry: LibraryEntryView; meta: string; note?: string | null; retur
           :travels="entry.gameId"
       /></span>
       <span class="grid min-w-0 gap-1">
-        <strong class="font-strong underline-offset-3 group-hover/row:underline">{{
+        <strong class="font-strong wrap-anywhere underline-offset-3 group-hover/row:underline">{{
           entry.game.title
         }}</strong>
         <span class="text-sm text-muted-foreground">{{ meta }}</span>

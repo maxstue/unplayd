@@ -53,7 +53,7 @@ const dayName = computed(() =>
           <NuxtLink
             v-if="!withinGame"
             :to="{ path: `/games/${event.game.id}`, query: { returnTo } }"
-            class="font-strong text-foreground no-underline hover:underline"
+            class="-my-2.5 min-w-0 py-2.5 font-strong wrap-anywhere text-foreground no-underline hover:underline"
             :class="large && 'w-full text-heading leading-none tracking-[-0.045em]'"
             >{{ event.game.title }}</NuxtLink
           >

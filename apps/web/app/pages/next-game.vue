@@ -345,9 +345,9 @@ async function startGame() {
         <h2 id="backlog-title">So lange warten sie</h2>
         <NuxtLink
           :to="{ path: '/library', query: { status: 'backlog', platformId } }"
-          class="button button-ghost -mr-4"
-          >Backlog</NuxtLink
-        >
+          class="button button-ghost more-link"
+          >Backlog<AppIcon name="forward"
+        /></NuxtLink>
       </div>
       <p class="mb-4 text-stage-foreground">
         Links wartet am längsten. Die Chance ist für alle gleich.

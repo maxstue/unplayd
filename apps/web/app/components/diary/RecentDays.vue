@@ -17,6 +17,7 @@ const days = computed(() =>
 
 <template>
   <div class="grid min-h-18 grid-cols-28 max-tablet:grid-cols-14" aria-hidden="true">
+    <!-- "heute" needs the room below yesterday too. -->
     <ShelfColumn
       v-for="(day, index) in days"
       :key="index"
@@ -25,7 +26,7 @@ const days = computed(() =>
       :class="index < 14 && 'max-tablet:hidden'"
     >
       <strong v-if="day.today" class="flex justify-end font-strong text-foreground">heute</strong>
-      <template v-else-if="day.games.length || day.date.getDay() === 1"
+      <template v-else-if="index < 26 && (day.games.length || day.date.getDay() === 1)"
         >{{ day.date.getDate() }}.</template
       >
     </ShelfColumn>

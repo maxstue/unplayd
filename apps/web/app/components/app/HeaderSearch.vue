@@ -49,7 +49,7 @@ async function clear() {
   <button
     v-if="!onOverview"
     type="button"
-    class="ml-auto grid size-11 flex-none place-items-center rounded-full bg-foreground/10 p-0 text-foreground hover:bg-foreground/20 stage:hidden"
+    class="ml-auto grid size-[44px] flex-none place-items-center rounded-full bg-foreground/10 p-0 text-foreground hover:bg-foreground/20 stage:hidden"
     aria-label="Suche"
     :aria-expanded="opened"
     @click="toggle()"

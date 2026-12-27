@@ -15,6 +15,16 @@ export default defineNuxtConfig({
       htmlAttrs: { lang: "de" },
       // Lets the mobile tab bar respect the home indicator via safe-area insets.
       viewport: "width=device-width, initial-scale=1, viewport-fit=cover",
+      meta: [
+        {
+          name: "description",
+          content:
+            "Unplayd merkt sich, was in deinem Regal wartet, würfelt das nächste Spiel aus und hält fest, was du gespielt hast.",
+        },
+        // The browser's own bars take the page background.
+        { name: "theme-color", content: "#101010", media: "(prefers-color-scheme: dark)" },
+        { name: "theme-color", content: "#ffffff", media: "(prefers-color-scheme: light)" },
+      ],
       link: [{ rel: "icon", type: "image/svg+xml", href: "/favicon.svg" }],
     },
   },

@@ -172,7 +172,7 @@ function filter(key: "platformId" | "favorite" | "sort", value?: string) {
         v-for="tab in tabs"
         :key="tab.label"
         :to="tab.to"
-        class="flex min-h-12 flex-none items-center gap-1.5 border-b-3 border-transparent text-xl font-strong tracking-[-0.035em] text-muted-foreground no-underline hover:text-foreground aria-[current=page]:border-brand aria-[current=page]:text-foreground max-phone:text-lg"
+        class="flex min-h-12 flex-none items-center gap-1.5 border-b-3 border-transparent text-xl font-strong tracking-[-0.035em] text-stage-foreground no-underline hover:text-foreground aria-[current=page]:border-brand aria-[current=page]:text-foreground max-phone:text-lg"
         :aria-current="filters.status === tab.status ? 'page' : undefined"
         >{{ tab.label }}
         <span v-if="tab.count !== undefined" class="text-sm font-normal tracking-normal">{{
@@ -264,7 +264,7 @@ function filter(key: "platformId" | "favorite" | "sort", value?: string) {
         <div v-if="shelf.key" class="mb-3 flex items-baseline gap-3.5">
           <h2 class="text-heading tracking-[-0.045em]">{{ shelf.key }}</h2>
           <!-- Only a complete list can count a whole year. -->
-          <span v-if="!filters.cursor && !page.nextCursor" class="text-muted-foreground">{{
+          <span v-if="!filters.cursor && !page.nextCursor" class="text-stage-foreground">{{
             shelfHint(shelf.items.length)
           }}</span>
         </div>

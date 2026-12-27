@@ -105,7 +105,7 @@ async function change(list: typeof playing, entry: LibraryEntryView, status: Pla
       <!-- What is running and the question about it belong together, side by side where it fits. -->
       <div v-if="first" class="grid items-start gap-x-14 gap-y-10 *:min-w-0 stage:grid-cols-2">
         <header
-          class="grid grid-cols-[clamp(5.5rem,12vw,8.5rem)_minmax(0,1fr)] items-center gap-x-[clamp(1rem,2.6vw,2rem)] gap-y-4"
+          class="grid grid-cols-[clamp(min(5.5rem,28vw),12vw,8.5rem)_minmax(0,1fr)] items-center gap-x-[clamp(1rem,2.6vw,2rem)] gap-y-4"
         >
           <NuxtLink
             :to="{ path: `/games/${first.gameId}`, query: { returnTo: '/dashboard' } }"
@@ -173,10 +173,13 @@ async function change(list: typeof playing, entry: LibraryEntryView, status: Pla
         >
       </header>
 
-      <section aria-labelledby="recent-title">
+      <!-- Someone without games gets only the way to the first one. -->
+      <section v-if="overview?.total !== 0" aria-labelledby="recent-title">
         <div class="mb-3 flex items-center justify-between gap-4">
           <h2 id="recent-title">Letzte Wochen</h2>
-          <NuxtLink to="/diary" class="button button-ghost -mr-4">Tagebuch</NuxtLink>
+          <NuxtLink to="/diary" class="button button-ghost more-link"
+            >Tagebuch<AppIcon name="forward"
+          /></NuxtLink>
         </div>
         <div v-if="timeline.failed.value" role="alert" class="text-muted-foreground">
           <p>Die letzten Wochen konnten nicht geladen werden.</p>
@@ -187,10 +190,12 @@ async function change(list: typeof playing, entry: LibraryEntryView, status: Pla
         <RecentDays v-else :events="events" :now="now" />
       </section>
 
-      <section aria-labelledby="collection-title">
+      <section v-if="overview?.total !== 0" aria-labelledby="collection-title">
         <div class="mb-3 flex items-center justify-between gap-4">
           <h2 id="collection-title">Deine Sammlung</h2>
-          <NuxtLink to="/diary/stats" class="button button-ghost -mr-4">Statistik</NuxtLink>
+          <NuxtLink to="/diary/stats" class="button button-ghost more-link"
+            >Statistik<AppIcon name="forward"
+          /></NuxtLink>
         </div>
         <CollectionCounts :overview="overview" />
       </section>

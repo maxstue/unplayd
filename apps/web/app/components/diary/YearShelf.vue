@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { countEvenings, evenings as eveningsText, type LibraryEventView } from "#shared/timeline";
+import { countEvenings, type LibraryEventView } from "#shared/timeline";
 /**
  * A year as a shelf: finished games stand in their month, the number below counts evenings. A month
  * with entries leads to its section of the diary.
@@ -18,7 +18,6 @@ const months = computed(() =>
       games: [...new Map(finished.map((game) => [game.id, game])).values()],
       evenings: countEvenings(events),
       filled: events.length > 0,
-      fullName: date.toLocaleDateString("de", { month: "long" }),
       name: date.toLocaleDateString("de", { month: "short" }).replace(".", ""),
       current: props.year === props.now.getFullYear() && month === props.now.getMonth(),
     };
@@ -30,7 +29,7 @@ const months = computed(() =>
   <nav aria-label="Monate">
     <div class="grid min-h-30 grid-cols-12 max-tablet:min-h-21">
       <ShelfColumn
-        v-for="{ month, games, evenings, filled, name, fullName, current } in months"
+        v-for="{ month, games, evenings, filled, name, current } in months"
         :key="month"
         :games="games"
         :current="current"
@@ -39,12 +38,15 @@ const months = computed(() =>
         <NuxtLink
           v-if="filled"
           :to="{ query: route.query, hash: `#month-${month}` }"
-          :aria-label="evenings ? `${fullName}, ${eveningsText(evenings)}` : fullName"
           class="group/month block min-h-11 text-stage-foreground no-underline"
           ><strong
             class="block font-strong text-foreground underline-offset-3 group-hover/month:underline"
             >{{ name.slice(0, 3) }}</strong
-          >{{ evenings || "" }}</NuxtLink
+          >
+          <template v-if="evenings"
+            >{{ evenings
+            }}<span class="sr-only"> {{ evenings === 1 ? "Abend" : "Abende" }}</span></template
+          ></NuxtLink
         >
         <span v-else class="block min-h-11">{{ name.slice(0, 3) }}</span>
       </ShelfColumn>

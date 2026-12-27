@@ -92,7 +92,7 @@ async function toggleFavorite(hit: SearchHit) {
     />
     <div class="mb-6">
       <h2 id="results-title" class="wrap-anywhere">Suchergebnisse für „{{ query }}“</h2>
-      <output v-if="status === 'success'" class="mt-[0.35rem] text-compact text-muted-foreground">
+      <output v-if="status === 'success'" class="mt-[0.35rem] text-compact text-stage-foreground">
         {{ items.length }} {{ items.length === 1 ? "Spiel" : "Spiele"
         }}{{ nextCursor ? " · weitere verfügbar" : "" }}
       </output>

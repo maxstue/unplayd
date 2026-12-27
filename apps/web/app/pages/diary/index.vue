@@ -32,7 +32,7 @@ const monthName = (month: number) =>
     <PageBackground :loading="!events && !failed" :src="events?.[0]?.game.coverUrl" />
     <DiaryTabs />
     <header class="flex flex-wrap items-end justify-between gap-x-10 gap-y-4 pt-8">
-      <div class="flex items-end gap-1">
+      <div class="flex flex-wrap items-end gap-1">
         <h1 class="-ml-1 pr-2 text-year leading-[0.8] font-strong tracking-[-0.07em]">
           <span class="sr-only">Tagebuch </span>{{ year }}
         </h1>
@@ -63,10 +63,10 @@ const monthName = (month: number) =>
         :aria-labelledby="`month-${month}`"
       >
         <div class="mb-2 flex items-baseline gap-3.5">
-          <h2 :id="`month-${month}`" class="scroll-mt-24 text-heading tracking-[-0.045em]">
+          <h2 :id="`month-${month}`" class="scroll-mt-4 text-heading tracking-[-0.045em]">
             {{ monthName(month) }}
           </h2>
-          <span v-if="countEvenings(items)" class="text-muted-foreground">{{
+          <span v-if="countEvenings(items)" class="text-stage-foreground">{{
             evenings(countEvenings(items))
           }}</span>
         </div>

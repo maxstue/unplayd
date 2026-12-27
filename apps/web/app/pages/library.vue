@@ -195,7 +195,7 @@ function filter(key: "platformId" | "favorite" | "sort", value?: string) {
       <label class="sr-only" for="library-platform">Plattform</label>
       <select
         id="library-platform"
-        class="w-auto max-w-full py-2 text-sm max-phone:min-w-0 max-phone:flex-1 max-phone:basis-0"
+        class="w-auto max-w-full py-2 text-sm max-phone:min-w-0 max-phone:flex-1 max-phone:basis-0 max-phone:px-2 max-phone:text-compact"
         :value="filters.platformId ?? ''"
         @change="filter('platformId', ($event.target as HTMLSelectElement).value)"
       >

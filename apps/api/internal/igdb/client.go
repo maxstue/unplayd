@@ -28,6 +28,7 @@ const (
 	source           = "igdb"
 	defaultAPIURL    = "https://api.igdb.com/v4"
 	defaultTokenURL  = "https://id.twitch.tv/oauth2/token"
+	gamesPath        = "/games"
 	coverURLPrefix   = "https://images.igdb.com/igdb/image/upload/t_cover_big/"
 	gameFields       = "name,cover.image_id,platforms.name,game_type,parent_game,version_parent,updated_at"
 	maxResultLimit   = 500
@@ -180,7 +181,7 @@ func (c *Client) UpdatedAt(ctx context.Context, externalIDs []string) (map[strin
 	if err := validateIDs(externalIDs); err != nil {
 		return nil, err
 	}
-	body, err := c.post(ctx, c.apiURL+"/games", "updated_at", fmt.Sprintf(`fields updated_at; where id = (%s); limit %d;`,
+	body, err := c.post(ctx, c.apiURL+gamesPath, "updated_at", fmt.Sprintf(`fields updated_at; where id = (%s); limit %d;`,
 		strings.Join(externalIDs, ","), len(externalIDs)))
 	if err != nil {
 		return nil, err
@@ -326,7 +327,7 @@ func (c *Client) mostPlayed(ctx context.Context, limit int) ([]catalog.SourceCha
 
 // chartGames loads games for a chart and drops those no chart shows.
 func (c *Client) chartGames(ctx context.Context, query string) ([]catalog.SourceChartGame, error) {
-	body, err := c.post(ctx, c.apiURL+"/games", "chart", query)
+	body, err := c.post(ctx, c.apiURL+gamesPath, "chart", query)
 	if err != nil {
 		return nil, err
 	}
@@ -360,7 +361,7 @@ type igdbGame struct {
 }
 
 func (c *Client) games(ctx context.Context, operation, query string) ([]catalog.SourceGame, error) {
-	body, err := c.post(ctx, c.apiURL+"/games", operation, query)
+	body, err := c.post(ctx, c.apiURL+gamesPath, operation, query)
 	if err != nil {
 		return nil, err
 	}

@@ -145,21 +145,6 @@ func (q *Queries) ChartPage(ctx context.Context, arg ChartPageParams) ([]ChartPa
 	return items, nil
 }
 
-const chartsAreFresh = `-- name: ChartsAreFresh :one
-
-SELECT coalesce(max(refreshed_at) > now() - make_interval(secs => $1::float8), false)::boolean AS fresh
-FROM game_charts
-`
-
-// Charts
-// One answered chart is enough: a chart that failed waits for the next refresh.
-func (q *Queries) ChartsAreFresh(ctx context.Context, maxAgeSeconds float64) (bool, error) {
-	row := q.db.QueryRow(ctx, chartsAreFresh, maxAgeSeconds)
-	var fresh bool
-	err := row.Scan(&fresh)
-	return fresh, err
-}
-
 const childCounts = `-- name: ChildCounts :many
 SELECT g.parent_id::uuid AS parent_id, g.kind, count(*)::int AS count
 FROM games g WHERE g.parent_id = ANY($1::uuid[]) AND g.is_active
@@ -343,6 +328,33 @@ func (q *Queries) FinishRefreshJobs(ctx context.Context, arg FinishRefreshJobsPa
 		arg.Checked,
 	)
 	return err
+}
+
+const freshCharts = `-- name: FreshCharts :many
+
+SELECT chart FROM game_chart_refreshes
+WHERE refreshed_at > now() - make_interval(secs => $1::float8)
+`
+
+// Charts
+func (q *Queries) FreshCharts(ctx context.Context, maxAgeSeconds float64) ([]string, error) {
+	rows, err := q.db.Query(ctx, freshCharts, maxAgeSeconds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var chart string
+		if err := rows.Scan(&chart); err != nil {
+			return nil, err
+		}
+		items = append(items, chart)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const gameIDByExternalID = `-- name: GameIDByExternalID :one
@@ -625,6 +637,16 @@ type QueueChecksParams struct {
 // recently, the job is running or a retry is scheduled.
 func (q *Queries) QueueChecks(ctx context.Context, arg QueueChecksParams) error {
 	_, err := q.db.Exec(ctx, queueChecks, arg.DelaySeconds, arg.GameIds, arg.RecheckAfterSeconds)
+	return err
+}
+
+const recordChartRefresh = `-- name: RecordChartRefresh :exec
+INSERT INTO game_chart_refreshes (chart, refreshed_at) VALUES ($1, now())
+ON CONFLICT (chart) DO UPDATE SET refreshed_at = excluded.refreshed_at
+`
+
+func (q *Queries) RecordChartRefresh(ctx context.Context, chart string) error {
+	_, err := q.db.Exec(ctx, recordChartRefresh, chart)
 	return err
 }
 

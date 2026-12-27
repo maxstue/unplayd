@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { effectScope, ref } from "vue";
-import { useChart, type LoadedChart } from "../app/composables/useChart";
+import { chartRetry, useChart, type LoadedChart } from "../app/composables/useChart";
 import type { GameChartPage } from "../shared/catalog";
 
 const scopes: ReturnType<typeof effectScope>[] = [];
@@ -80,6 +80,35 @@ it("asks again while the very first load is still running", async () => {
   await vi.advanceTimersByTimeAsync(4000);
   await loading;
   expect(ids()).toEqual(["a"]);
+});
+
+it("fails when the first load does not finish, so the visitor can try again", async () => {
+  const { chart, fetchPage, loaded } = setup();
+  fetchPage.mockResolvedValue(page([], null, true));
+  const loading = chart.loadMore();
+  await vi.advanceTimersByTimeAsync(chartRetry.attempts * chartRetry.delayMs);
+  await loading;
+  expect(chart.failed.value).toBe(true);
+  expect(loaded.value).toBeNull();
+});
+
+it("does not keep an empty chart for the next visit", async () => {
+  const first = setup();
+  first.fetchPage.mockResolvedValueOnce(page([], null));
+  await first.chart.loadMore();
+  expect(first.chart.complete.value).toBe(true);
+  expect(setup(first.loaded).chart.complete.value).toBe(false);
+});
+
+it("stops asking again after leaving the page", async () => {
+  const { chart, fetchPage, scope } = setup();
+  fetchPage.mockResolvedValue(page([], null, true));
+  const loading = chart.loadMore();
+  await vi.advanceTimersByTimeAsync(0);
+  scope.stop();
+  await loading;
+  expect(vi.getTimerCount()).toBe(0);
+  expect(chart.failed.value).toBe(false);
 });
 
 it("drops an answer that arrives after leaving the page", async () => {

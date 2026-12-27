@@ -1,6 +1,11 @@
 <script setup lang="ts">
-import { chartLabels, isChartId, type ChartId, type GameChartPage } from "#shared/catalog";
-import { releaseDay } from "#shared/dates";
+import {
+  chartLabels,
+  chartSubtitle,
+  isChartId,
+  type ChartId,
+  type GameChartPage,
+} from "#shared/catalog";
 import type { LoadedChart } from "~/composables/useChart";
 definePageMeta({
   middleware: "auth",
@@ -74,7 +79,7 @@ onBeforeUnmount(() => observer?.disconnect());
         <GameCard
           :game="game"
           :return-to="`/charts/${chart}#game-${game.id}`"
-          :subtitle="chart !== 'played' && releasedAt ? releaseDay(releasedAt) : undefined"
+          :subtitle="chartSubtitle(chart, releasedAt)"
           :in-library="knownEntries[game.id] ?? !!libraryEntry"
         />
       </li>

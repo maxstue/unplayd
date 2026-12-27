@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { GameCardModel } from "#shared/catalog";
-const props = defineProps<{ query: string; enabled: boolean }>();
+const props = defineProps<{ query: string }>();
 const emit = defineEmits<{
   search: [query: string];
   select: [game: GameCardModel, query: string];
@@ -23,10 +23,7 @@ const hintId = `${uid}-hint`;
 // Dismissing only hides the popover, so reopening it with ArrowDown reuses the loaded suggestions.
 const suggestionsWanted = computed(
   () =>
-    props.enabled &&
-    focused.value &&
-    draft.value.trim().length >= 3 &&
-    draft.value.trim() !== props.query.trim(),
+    focused.value && draft.value.trim().length >= 3 && draft.value.trim() !== props.query.trim(),
 );
 const { items, status } = useGameSearch(
   draft,
@@ -188,7 +185,7 @@ function focusout(event: FocusEvent) {
     <label class="sr-only" :for="inputId">Spiele suchen</label>
     <div class="relative">
       <div
-        class="flex items-center rounded-full bg-foreground/10 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring hover:bg-foreground/15"
+        class="flex items-center rounded-full bg-foreground/8 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring hover:bg-foreground/12"
       >
         <button
           type="submit"

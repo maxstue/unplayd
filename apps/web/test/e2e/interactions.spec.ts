@@ -804,6 +804,65 @@ test("the overview pauses a running game and picks it up again", async ({ page, 
   expect((await knightEntry(request))?.status).toBe("playing");
 });
 
+test("the overview keeps drafts and reaches every started game", async ({ page, request }) => {
+  await startKnight(request);
+  // Six running games, copied from the one the API knows.
+  await page.route("**/api/library?status=playing*", async (route) => {
+    const body = (await (await route.fetch()).json()) as {
+      items: { gameId: string; id: string; game: { id: string; title: string } }[];
+    };
+    const [first] = body.items;
+    const copies = Array.from({ length: 5 }, (_, index) => {
+      const id = `60000000-0000-4000-8000-00000000000${index}`;
+      return { ...first!, id, gameId: id, game: { ...first!.game, id, title: `Kopie ${index}` } };
+    });
+    await route.fulfill({ json: { ...body, items: [first, ...copies] } });
+  });
+  await page.goto("/dashboard");
+  const others = page.getByRole("region", { name: "Auch angefangen" });
+  await expect(others.getByRole("listitem")).toHaveCount(4);
+  await others.getByRole("button", { name: "Alle 5 anzeigen" }).click();
+  await expect(others.getByRole("listitem")).toHaveCount(5);
+
+  await page.getByLabel("Ein Satz zu Hollow Knight").fill("Noch nicht fertig");
+  await others.getByRole("button", { name: /Kopie 4/ }).click();
+  await expect(page.getByLabel("Ein Satz zu Kopie 4")).toHaveValue("");
+  await others.getByRole("button", { name: /Hollow Knight/ }).click();
+  await expect(page.getByLabel("Ein Satz zu Hollow Knight")).toHaveValue("Noch nicht fertig");
+});
+
+test("the overview survives a failing diary and a failing library", async ({ page, request }) => {
+  await startKnight(request);
+  await request.post(`${fixture}/config`, { data: { showCharts: true } });
+  let failing = true;
+  await page.route("**/api/library/events*", (route) =>
+    failing ? route.fulfill({ status: 503, json: {} }) : route.continue(),
+  );
+  await page.goto("/dashboard");
+  await expect(page.getByRole("alert")).toContainText("Dein Tagebuch konnte nicht geladen werden.");
+  await expect(page.getByRole("heading", { name: "Hollow Knight", level: 1 })).toBeVisible();
+  failing = false;
+  await page.getByRole("button", { name: "Erneut versuchen" }).click();
+  await expect(page.getByText("Dein Tagebuch konnte nicht geladen werden.")).toHaveCount(0);
+
+  await request.post(`${fixture}/config`, { data: { failLibrary: true } });
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Übersicht nicht verfügbar" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Neu erschienen" })).toBeVisible();
+});
+
+test("the overview asks again while the lists of games are still loading", async ({ page }) => {
+  let calls = 0;
+  await page.route("**/api/games/charts", async (route) => {
+    calls++;
+    await route.fulfill({
+      json: { recent: [], upcoming: [], played: [], refreshPending: calls < 2 },
+    });
+  });
+  await page.goto("/dashboard");
+  await expect.poll(() => calls, { timeout: 10_000 }).toBe(2);
+});
+
 test("a logged evening shows on the overview, in the diary and on the game page", async ({
   page,
   request,

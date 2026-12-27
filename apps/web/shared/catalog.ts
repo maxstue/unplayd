@@ -1,4 +1,5 @@
 // Browser view models, derived from the API contract. Credentials stay in server/.
+import { releaseDay } from "./dates";
 import type { components } from "./generated/api";
 
 type Schemas = components["schemas"];
@@ -15,17 +16,20 @@ export type ChartId = Exclude<keyof GameCharts, "refreshPending">;
 export const chartLabels = {
   recent: {
     title: "Neu erschienen",
-    description: "Spiele, die in den letzten 60 Tagen erschienen sind, die neuesten zuerst.",
+    description:
+      "Bekannte Spiele, die in den letzten 60 Tagen erschienen sind. Die neuesten stehen oben.",
   },
   upcoming: {
     title: "Kommt bald",
-    description: "Spiele, die in den nächsten 120 Tagen erscheinen, die nächsten zuerst.",
+    description:
+      "Bekannte Spiele, die in den nächsten 120 Tagen erscheinen. Was zuerst kommt, steht oben.",
   },
   played: {
     title: "Wird gerade viel gespielt",
     description: "Die Spiele, die gerade am meisten gespielt werden.",
   },
 } satisfies Record<ChartId, { title: string; description: string }>;
+export const chartIds = Object.keys(chartLabels) as ChartId[];
 /**
  * Tells whether a value, such as a route parameter, names a chart.
  *
@@ -34,6 +38,16 @@ export const chartLabels = {
  */
 export function isChartId(value: unknown): value is ChartId {
   return typeof value === "string" && Object.hasOwn(chartLabels, value);
+}
+/**
+ * Returns what a chart shows below a game's title.
+ *
+ * @param chart - The chart the game is listed in.
+ * @param releasedAt - The game's release day, or `null` if unknown.
+ * @returns The release day, or `undefined` where the platforms say more.
+ */
+export function chartSubtitle(chart: ChartId, releasedAt: string | null) {
+  return chart !== "played" && releasedAt ? releaseDay(releasedAt) : undefined;
 }
 export type CatalogPage = Schemas["GamePage"];
 

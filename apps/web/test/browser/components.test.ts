@@ -75,7 +75,7 @@ describe("game search combobox", () => {
     vi.stubGlobal("$fetch", vi.fn().mockResolvedValue({ items: [hit], nextCursor: null }));
     const select = vi.fn();
     await render(GameSearchField, {
-      props: { query: "old query", enabled: true, onSelect: select },
+      props: { query: "old query", onSelect: select },
     });
     const input = page.getByRole("combobox", { name: "Spiele suchen" });
     await input.fill(" Hollow Knight ");
@@ -100,7 +100,7 @@ describe("game search combobox", () => {
     const search = vi.fn();
     const select = vi.fn();
     await render(GameSearchField, {
-      props: { query: "", enabled: true, onSearch: search, onSelect: select },
+      props: { query: "", onSearch: search, onSelect: select },
     });
     const input = page.getByRole("combobox");
     await input.fill(" Hollow Knight ");
@@ -122,7 +122,7 @@ describe("game search combobox", () => {
     const response = Promise.withResolvers<unknown>();
     vi.stubGlobal("$fetch", vi.fn().mockReturnValue(response.promise));
     const search = vi.fn();
-    await render(GameSearchField, { props: { query: "", enabled: true, onSearch: search } });
+    await render(GameSearchField, { props: { query: "", onSearch: search } });
     const input = page.getByRole("combobox");
     await input.fill("Hollow");
     const status = page.getByRole("status");
@@ -149,7 +149,7 @@ describe("game search combobox", () => {
   it("reopens dismissed suggestions with ArrowDown without loading them again", async () => {
     const fetch = vi.fn().mockResolvedValue({ items: [hit], nextCursor: null });
     vi.stubGlobal("$fetch", fetch);
-    await render(GameSearchField, { props: { query: "", enabled: true } });
+    await render(GameSearchField, { props: { query: "" } });
     const input = page.getByRole("combobox");
     await input.fill("Hollow");
     const option = page.getByRole("option", { name: "Hollow Knight" });
@@ -163,7 +163,7 @@ describe("game search combobox", () => {
 
   it("gives two search fields in one app distinct IDs", async () => {
     vi.stubGlobal("$fetch", vi.fn().mockResolvedValue({ items: [], nextCursor: null }));
-    const props = { query: "", enabled: true };
+    const props = { query: "" };
     await render(
       defineComponent(() => () => [h(GameSearchField, props), h(GameSearchField, props)]),
     );
@@ -186,7 +186,7 @@ describe("game search combobox", () => {
   ])("shows %s inside the popover and still offers all results", async (_, fetch, message) => {
     vi.stubGlobal("$fetch", fetch());
     const search = vi.fn();
-    await render(GameSearchField, { props: { query: "", enabled: true, onSearch: search } });
+    await render(GameSearchField, { props: { query: "", onSearch: search } });
     await page.getByRole("combobox").fill("Zzzz");
     await expect.element(page.getByText(message)).toBeVisible();
     await page.getByRole("option", { name: "Alle Ergebnisse für „Zzzz“ anzeigen" }).click();

@@ -1,22 +1,21 @@
 <script setup lang="ts">
-import { chartLabels, type ChartId, type GameCharts } from "#shared/catalog";
-import { releaseDay } from "#shared/dates";
+import { chartIds, chartLabels, chartSubtitle, type GameCharts } from "#shared/catalog";
+import { chartRetry } from "~/composables/useChart";
 /** What is going on in games beyond the own library; stays away while there is nothing to show. */
-const { data, status, refresh } = useLazyFetch<GameCharts>("/api/games/charts", { server: false });
+const { data, error, refresh } = useLazyFetch<GameCharts>("/api/games/charts", { server: false });
 const sections = computed(() =>
-  (Object.keys(chartLabels) as ChartId[]).flatMap((id) => {
+  chartIds.flatMap((id) => {
     const games = data.value?.[id];
     return games?.length ? [{ id, title: chartLabels[id].title, games }] : [];
   }),
 );
-// The very first load may outlast the request, so ask again a few times.
-const waiting = computed(() => !!data.value?.refreshPending && !sections.value.length);
+// A refresh stores one list after the other, so ask again until it is through.
 let attempts = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
-watch(data, () => {
-  if (waiting.value && attempts < 3) {
+watch(data, (charts) => {
+  if (charts?.refreshPending && attempts < chartRetry.attempts) {
     attempts++;
-    timer = setTimeout(() => void refresh(), 4000);
+    timer = setTimeout(() => void refresh(), chartRetry.delayMs);
   }
 });
 onBeforeUnmount(() => clearTimeout(timer));
@@ -45,12 +44,10 @@ onBeforeUnmount(() => clearTimeout(timer));
         <GameCard
           :game="game"
           return-to="/dashboard"
-          :subtitle="section.id !== 'played' && releasedAt ? releaseDay(releasedAt) : undefined"
+          :subtitle="chartSubtitle(section.id, releasedAt)"
         />
       </li>
     </ul>
   </section>
-  <output v-if="!sections.length && status === 'pending'" class="sr-only"
-    >Spiele-Neuigkeiten werden geladen …</output
-  >
+  <output v-if="!data && !error" class="sr-only">Spiele-Neuigkeiten werden geladen …</output>
 </template>

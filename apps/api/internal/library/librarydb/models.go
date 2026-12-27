@@ -25,10 +25,14 @@ type Game struct {
 }
 
 type GameChart struct {
+	Chart      string
+	Position   int32
+	GameID     string
+	ReleasedAt *time.Time
+}
+
+type GameChartRefresh struct {
 	Chart       string
-	Position    int32
-	GameID      string
-	ReleasedAt  *time.Time
 	RefreshedAt time.Time
 }
 

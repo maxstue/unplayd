@@ -11,9 +11,9 @@ import (
 	"golang.org/x/sync/singleflight"
 )
 
-// SearchPolicy controls when searches consult the provider.
+// SearchPolicy controls when searches and charts consult the provider.
 type SearchPolicy struct {
-	// FreshFor is how long a provider answer for a search stays current.
+	// FreshFor is how long a provider answer stays current.
 	FreshFor time.Duration
 	// Wait bounds how long a request waits for a provider refresh before it
 	// is answered from stored games. The refresh continues in the background.
@@ -22,25 +22,25 @@ type SearchPolicy struct {
 	RefreshTimeout time.Duration
 	// Cooldown suspends provider refreshes after a failed refresh.
 	Cooldown time.Duration
-	// MaxConcurrentRefreshes bounds distinct provider searches, including work
+	// MaxConcurrentRefreshes bounds distinct provider refreshes, including work
 	// continuing after the originating request returns. Zero uses the default.
 	MaxConcurrentRefreshes int
 }
 
-// DefaultSearchPolicy refreshes a search once a day and keeps requests within
+// DefaultSearchPolicy refreshes a search and the charts once a day and keeps requests within
 // the service clients' 3-second budget.
 func DefaultSearchPolicy() SearchPolicy {
 	return SearchPolicy{FreshFor: 24 * time.Hour, Wait: 2 * time.Second, RefreshTimeout: 20 * time.Second, Cooldown: 30 * time.Second, MaxConcurrentRefreshes: 8}
 }
 
 var (
-	// ErrRefreshPending marks a search with no stored results whose refresh is still running.
+	// ErrRefreshPending marks a refresh that outlasted the wait and is still running.
 	ErrRefreshPending  = errors.New("provider refresh still running")
 	errCoolingDown     = errors.New("provider refreshes are suspended after a failure")
 	errRefreshCapacity = errors.New("provider refresh capacity reached")
 )
 
-// Service answers catalog reads from stored games. Searches that the provider
+// Service answers catalog reads from stored games. Searches and charts that the provider
 // has not answered within the freshness period are refreshed first; details
 // never contact the provider, so stored games stay readable during provider
 // outages. They queue a background check of the read games instead, as do library

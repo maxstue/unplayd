@@ -70,6 +70,9 @@ const others = computed(() =>
   [...running.value, ...resting.value].filter(({ gameId }) => gameId !== current.value?.gameId),
 );
 const maxOthers = 4;
+const showAllOthers = ref(false);
+// Unsaved sentences per game, so bringing another game to the front keeps them.
+const drafts = ref<Record<string, string>>({});
 const isPaused = (entry: LibraryEntryView) => entry.status === "paused";
 const note = computed(() => current.value && latestNotes.value[current.value.gameId]?.note);
 /** Where a game stands: since when it is paused or when it was last played. */
@@ -79,16 +82,14 @@ function standing(entry: LibraryEntryView) {
       ? `Pausiert seit ${duration(new Date(entry.statusChangedAt), now.value, true)}`
       : "Pausiert";
   }
-  return lastPlayed(entry, "Zuletzt") || "Spiele ich gerade";
+  return latest.value[entry.gameId]
+    ? `Zuletzt ${ago(lastTime(entry), now.value)}`
+    : "Spiele ich gerade";
 }
 async function pick(entry: LibraryEntryView) {
   picked.value = entry.gameId;
   await nextTick();
   heading.value?.focus();
-}
-/** When a game was last touched, or nothing while no event is recorded. */
-function lastPlayed(entry: LibraryEntryView, prefix: string) {
-  return latest.value[entry.gameId] ? `${prefix} ${ago(lastTime(entry), now.value)}` : "";
 }
 const lastYear = computed(() => {
   const sameDay = addDays(now.value, -365);
@@ -96,7 +97,13 @@ const lastYear = computed(() => {
     (event) => isEvening(event) && Math.abs(daysBetween(new Date(event.occurredAt), sameDay)) <= 7,
   );
 });
-const loading = computed(() => playing.loading.value || paused.loading.value);
+// The timeline decides which game is in front, so it must not arrive after the games.
+const loading = computed(
+  () =>
+    playing.loading.value ||
+    paused.loading.value ||
+    (!timeline.events.value && !timeline.failed.value),
+);
 const failed = computed(() => playing.failed.value || paused.failed.value);
 function retry() {
   void playing.refresh();
@@ -174,7 +181,13 @@ async function change(list: typeof playing, entry: LibraryEntryView, status: Pla
             >
               Weiterspielen
             </button>
-            <PlayedToday v-else :entry="current" :disabled="busy" :log="timeline.log">
+            <PlayedToday
+              v-else
+              v-model:note="drafts[current.gameId]"
+              :entry="current"
+              :disabled="busy"
+              :log="timeline.log"
+            >
               <CompleteButton
                 class="button-secondary"
                 :title="current.game.title"
@@ -220,16 +233,20 @@ async function change(list: typeof playing, entry: LibraryEntryView, status: Pla
         <section v-if="others.length" aria-labelledby="others-title">
           <div class="mb-2 flex min-h-11 items-center justify-between gap-4">
             <h2 id="others-title">{{ current ? "Auch angefangen" : "Pausiert" }}</h2>
-            <NuxtLink
+            <button
               v-if="others.length > maxOthers"
-              to="/library?status=paused"
-              class="button button-ghost more-link"
-              >Alle pausierten<AppIcon name="forward"
-            /></NuxtLink>
+              type="button"
+              class="button-ghost -mr-4"
+              :aria-expanded="showAllOthers"
+              aria-controls="others-list"
+              @click="showAllOthers = !showAllOthers"
+            >
+              {{ showAllOthers ? "Weniger anzeigen" : `Alle ${others.length} anzeigen` }}
+            </button>
           </div>
-          <ul>
+          <ul id="others-list">
             <LibraryEntryRow
-              v-for="entry in others.slice(0, maxOthers)"
+              v-for="entry in showAllOthers ? others : others.slice(0, maxOthers)"
               :key="entry.gameId"
               :entry="entry"
               :meta="standing(entry)"
@@ -240,6 +257,12 @@ async function change(list: typeof playing, entry: LibraryEntryView, status: Pla
         </section>
       </div>
 
+      <div v-if="timeline.failed.value" role="alert" class="text-stage-foreground">
+        <p>Dein Tagebuch konnte nicht geladen werden. Die Angaben oben sind unvollständig.</p>
+        <button type="button" class="button-secondary mt-3" @click="timeline.refresh()">
+          Erneut versuchen
+        </button>
+      </div>
       <section v-if="lastYear" aria-labelledby="last-year-title">
         <h2 id="last-year-title" class="mb-3">Vor einem Jahr um diese Zeit</h2>
         <ul>
@@ -250,8 +273,7 @@ async function change(list: typeof playing, entry: LibraryEntryView, status: Pla
           />
         </ul>
       </section>
-
-      <GameCharts />
     </template>
+    <GameCharts />
   </div>
 </template>

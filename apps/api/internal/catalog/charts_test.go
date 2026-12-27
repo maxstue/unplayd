@@ -3,6 +3,7 @@ package catalog
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 )
@@ -58,7 +59,7 @@ func TestChartsKeepProviderOrderAndRefreshOnceStale(t *testing.T) {
 	if source.calls != calls {
 		t.Fatal("fresh charts asked the provider again")
 	}
-	execSQL(t, db, `UPDATE game_charts SET refreshed_at = now() - interval '2 hours'`)
+	execSQL(t, db, `UPDATE game_chart_refreshes SET refreshed_at = now() - interval '2 hours'`)
 	assertTitles(t, chartTitles(readCharts(t, service).Games[ChartRecent]), witcher.Title)
 }
 
@@ -70,14 +71,29 @@ func TestChartFailuresKeepStoredGamesAndSearchesRunning(t *testing.T) {
 	service := newTestService(store, source, testPolicy)
 	readCharts(t, service)
 
-	execSQL(t, db, `UPDATE game_charts SET refreshed_at = now() - interval '2 hours'`)
+	execSQL(t, db, `UPDATE game_chart_refreshes SET refreshed_at = now() - interval '2 hours'`)
 	source.charts[ChartRecent] = chartOf(witcher)
 	source.chartErrs = map[Chart]error{ChartPlayed: errors.New("rejected")}
 	charts := readCharts(t, service)
 	assertTitles(t, chartTitles(charts.Games[ChartRecent]), witcher.Title)
 	assertTitles(t, chartTitles(charts.Games[ChartPlayed]), zelda.Title)
 
-	execSQL(t, db, `UPDATE game_charts SET refreshed_at = now() - interval '2 hours'`)
+	// Only the failed chart is asked again, once its cooldown is over.
+	source.chartErrs = nil
+	source.charts[ChartPlayed] = chartOf(witcher)
+	calls := source.calls
+	assertTitles(t, chartTitles(readCharts(t, service).Games[ChartPlayed]), zelda.Title)
+	if source.calls != calls {
+		t.Fatal("a cooling chart asked the provider")
+	}
+	service.chartsCoolUntil = time.Time{}
+	source.requests = nil
+	assertTitles(t, chartTitles(readCharts(t, service).Games[ChartPlayed]), witcher.Title)
+	if count := len(slices.DeleteFunc(source.requests, func(kind string) bool { return kind != "chart" })); count != 1 {
+		t.Fatalf("asked for %d charts, want only the failed one", count)
+	}
+
+	execSQL(t, db, `UPDATE game_chart_refreshes SET refreshed_at = now() - interval '2 hours'`)
 	source.err = errors.New("down")
 	assertTitles(t, chartTitles(readCharts(t, service).Games[ChartRecent]), witcher.Title)
 	source.err = nil

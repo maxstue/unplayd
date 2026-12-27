@@ -215,6 +215,7 @@ func validateIDs(ids []string) error {
 
 const (
 	// recentWindow and upcomingWindow bound how far releases may be from today.
+	// The contract and chartLabels in the web app name both.
 	recentWindow   = 60 * 24 * time.Hour
 	upcomingWindow = 120 * 24 * time.Hour
 	// playingType is the popularity type "Playing": how many people play a game now.

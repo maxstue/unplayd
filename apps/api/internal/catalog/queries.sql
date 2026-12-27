@@ -184,10 +184,13 @@ FROM game_refresh_jobs;
 
 -- Charts
 
--- name: ChartsAreFresh :one
--- One answered chart is enough: a chart that failed waits for the next refresh.
-SELECT coalesce(max(refreshed_at) > now() - make_interval(secs => @max_age_seconds::float8), false)::boolean AS fresh
-FROM game_charts;
+-- name: FreshCharts :many
+SELECT chart FROM game_chart_refreshes
+WHERE refreshed_at > now() - make_interval(secs => @max_age_seconds::float8);
+
+-- name: RecordChartRefresh :exec
+INSERT INTO game_chart_refreshes (chart, refreshed_at) VALUES (@chart, now())
+ON CONFLICT (chart) DO UPDATE SET refreshed_at = excluded.refreshed_at;
 
 -- name: LockCharts :exec
 SELECT pg_advisory_xact_lock(hashtextextended('game_charts', 0));

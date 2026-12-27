@@ -1,5 +1,6 @@
 import { computed, onScopeDispose, ref, type Ref } from "vue";
 import type { GameChartPage } from "#shared/catalog";
+import { wait } from "../utils/wait";
 
 /** The games of a chart loaded so far. */
 export interface LoadedChart {
@@ -11,9 +12,8 @@ export interface LoadedChart {
 
 // The charts change once a day; coming back from a game must not start over.
 const freshForMs = 60 * 60 * 1000;
-// The very first load may outlast the request, so an empty chart asks again a few times.
-const pendingRetries = 3;
-const pendingDelayMs = 4000;
+/** A refresh of the charts may outlast the request; asking again this often covers its time limit. */
+export const chartRetry = { attempts: 5, delayMs: 4000 };
 
 /**
  * Loads a chart page by page.
@@ -28,7 +28,11 @@ export function useChart(
   loaded: Ref<LoadedChart | null>,
   fetchPage: (cursor: string | null, signal: AbortSignal) => Promise<GameChartPage>,
 ) {
-  if (loaded.value && Date.now() - loaded.value.loadedAt > freshForMs) {
+  // An empty chart may have been an outage, so it is worth asking again.
+  if (
+    loaded.value &&
+    (!loaded.value.items.length || Date.now() - loaded.value.loadedAt > freshForMs)
+  ) {
     loaded.value = null;
   }
   const loading = ref(false);
@@ -41,11 +45,13 @@ export function useChart(
   async function fetchFirstPage() {
     for (let attempt = 0; ; attempt++) {
       const page = await fetchPage(null, controller.signal);
-      if (page.items.length || !page.refreshPending || attempt === pendingRetries) {
+      if (page.items.length || !page.refreshPending) {
         return page;
       }
-      await new Promise((resolve) => setTimeout(resolve, pendingDelayMs));
-      controller.signal.throwIfAborted();
+      if (attempt === chartRetry.attempts) {
+        throw new Error("Chart refresh did not finish in time");
+      }
+      await wait(chartRetry.delayMs, controller.signal);
     }
   }
 

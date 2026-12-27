@@ -6,6 +6,7 @@ import {
   setResponseStatus,
   type H3Event,
 } from "h3";
+import { chartIds } from "#shared/catalog";
 import { retryAfterSeconds } from "#shared/http";
 import { requireSession } from "./auth/session";
 import { readLimited } from "./body";
@@ -24,7 +25,7 @@ const routes: [RegExp, readonly string[]][] = [
   [/^me$/, ["GET"]],
   [/^games$/, ["GET"]],
   [/^games\/(?:suggestions|charts)$/, ["GET"]],
-  [/^games\/charts\/(?:recent|upcoming|played)$/, ["GET"]],
+  [new RegExp(`^games/charts/(?:${chartIds.join("|")})$`), ["GET"]],
   [new RegExp(`^games/${uuid}$`), ["GET"]],
   [/^library$/, ["GET", "POST"]],
   [/^library\/(?:overview|stats|platforms|next-game)$/, ["GET"]],

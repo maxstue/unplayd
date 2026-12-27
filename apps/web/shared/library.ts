@@ -1,3 +1,4 @@
+import { chartIds } from "./catalog";
 import type { components } from "./generated/api";
 
 type Schemas = components["schemas"];
@@ -82,20 +83,18 @@ export function libraryFilters(query: Record<string, unknown>): LibraryFilters {
       : {}),
   };
 }
+const returnPath = new RegExp(
+  `^/(library|dashboard|charts/(?:${chartIds.join("|")})|diary|diary/stats|next-game)([?#]|$)`,
+);
 /**
- * Accepts only internal library, dashboard, diary, statistics or next-game paths as a return target,
- * preventing open redirects.
+ * Accepts only internal library, dashboard, chart, diary, statistics or next-game paths as a return
+ * target, preventing open redirects.
  *
  * @param value - Untrusted return path, e.g. from a query parameter.
  * @returns The path, or `null` if it is not allowed.
  */
 export function libraryReturnPath(value: unknown) {
-  return typeof value === "string" &&
-    /^\/(library|dashboard|charts\/(?:recent|upcoming|played)|diary|diary\/stats|next-game)(\?|#|$)/.test(
-      value,
-    )
-    ? value
-    : null;
+  return typeof value === "string" && returnPath.test(value) ? value : null;
 }
 /**
  * Returns the display name of an entry's platform.

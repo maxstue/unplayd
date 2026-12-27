@@ -135,21 +135,23 @@ func (s *Service) refreshCharts(ctx context.Context) (pending bool, err error) {
 	return pending, nil
 }
 
-// fetchCharts stores the provider's current charts. A chart that fails keeps
-// its stored games; only the failure of every chart is an error.
+// fetchCharts stores the provider's current answer for every stale chart. A
+// chart that fails keeps its stored games and is tried again after the cooldown.
 func (s *Service) fetchCharts(ctx context.Context) error {
+	fresh, err := s.store.freshCharts(ctx, s.policy.FreshFor)
+	if err != nil {
+		return err
+	}
 	var failures []error
 	for _, chart := range charts {
+		if slices.Contains(fresh, string(chart)) {
+			continue
+		}
 		if err := s.fetchChart(ctx, chart); err != nil {
 			failures = append(failures, fmt.Errorf("chart %s: %w", chart, err))
 		}
 	}
-	err := errors.Join(failures...)
-	if err != nil && len(failures) < len(charts) {
-		s.logger.WarnContext(ctx, "chart not refreshed", "error", err.Error())
-		return nil
-	}
-	return err
+	return errors.Join(failures...)
 }
 
 func (s *Service) fetchChart(ctx context.Context, chart Chart) error {
@@ -169,7 +171,12 @@ func (s *Service) fetchChart(ctx context.Context, chart Chart) error {
 }
 
 func (s *Store) chartsAreFresh(ctx context.Context, maxAge time.Duration) (bool, error) {
-	return s.q.ChartsAreFresh(ctx, maxAge.Seconds())
+	fresh, err := s.freshCharts(ctx, maxAge)
+	return len(fresh) == len(charts), err
+}
+
+func (s *Store) freshCharts(ctx context.Context, maxAge time.Duration) ([]string, error) {
+	return s.q.FreshCharts(ctx, maxAge.Seconds())
 }
 
 // replaceChart stores games as the chart; found holds their release days.
@@ -188,7 +195,7 @@ func (s *Store) replaceChart(ctx context.Context, chart Chart, games []Game, fou
 				return err
 			}
 		}
-		return nil
+		return q.RecordChartRefresh(ctx, string(chart))
 	})
 }
 

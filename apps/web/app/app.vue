@@ -27,7 +27,12 @@ watch(userId, (current, previous) => {
     knownEntries.value = {};
     clearNuxtData();
     clearNuxtState((key) => key.startsWith("chart:"));
-    void navigateTo("/");
+    if (current) {
+      // Straight to another account: the open page may still hold the previous user's games.
+      reloadNuxtApp({ path: "/", force: true });
+    } else {
+      void navigateTo("/");
+    }
   }
 });
 </script>

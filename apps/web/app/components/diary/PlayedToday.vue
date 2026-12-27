@@ -7,7 +7,7 @@ const props = defineProps<{
   disabled?: boolean;
   log: (gameId: string, note: string | null) => Promise<boolean>;
 }>();
-const note = ref("");
+const note = defineModel<string>("note", { default: "" });
 const tooLong = computed(() => [...note.value.trim()].length > eventNoteMaxLength);
 const id = useId();
 async function save() {

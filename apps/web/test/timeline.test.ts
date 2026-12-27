@@ -5,8 +5,10 @@ import { addDays, ago, capitalize, dayKey, daysBetween, duration } from "../shar
 import {
   countEvenings,
   evenings,
+  eveningsBy,
   groupRuns,
   latestByGame,
+  mostPlayed,
   waiting,
   type EventFilters,
   type LibraryEventView,
@@ -28,6 +30,27 @@ function event(
     occurredAt: day(at).toISOString(),
   };
 }
+
+describe("evenings in numbers", () => {
+  const events = [
+    event("5", "2026-03-02", "paused", "inside"),
+    event("4", "2026-03-01", "played", "inside"),
+    event("3", "2026-01-02", "completed"),
+    event("2", "2026-01-02"),
+    event("1", "2026-01-01", "playing"),
+  ];
+  it("counts each evening once per slot and skips tidying up", () => {
+    expect(eveningsBy(events, 3, (date) => date.getMonth())).toEqual([2, 0, 1]);
+  });
+  it("orders games by their evenings", () => {
+    const counts = mostPlayed(events, 5).map(({ game, count }) => [game.id, count]);
+    expect(counts).toEqual([
+      ["hades", 2],
+      ["inside", 1],
+    ]);
+    expect(mostPlayed(events, 1)).toHaveLength(1);
+  });
+});
 
 describe("time in words", () => {
   it("counts calendar days across midnight and clock changes", () => {

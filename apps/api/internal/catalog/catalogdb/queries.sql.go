@@ -40,6 +40,28 @@ func (q *Queries) ActiveChildIDs(ctx context.Context, arg ActiveChildIDsParams) 
 	return items, nil
 }
 
+const addChartGame = `-- name: AddChartGame :exec
+INSERT INTO game_charts (chart, position, game_id, released_at)
+VALUES ($1, $2, $3, $4)
+`
+
+type AddChartGameParams struct {
+	Chart      string
+	Position   int32
+	GameID     string
+	ReleasedAt *time.Time
+}
+
+func (q *Queries) AddChartGame(ctx context.Context, arg AddChartGameParams) error {
+	_, err := q.db.Exec(ctx, addChartGame,
+		arg.Chart,
+		arg.Position,
+		arg.GameID,
+		arg.ReleasedAt,
+	)
+	return err
+}
+
 const addGamePlatforms = `-- name: AddGamePlatforms :exec
 INSERT INTO game_platforms (game_id, platform_id) SELECT $1::uuid, unnest($2::uuid[])
 `
@@ -83,6 +105,44 @@ type AdvanceSourceUpdatedAtParams struct {
 func (q *Queries) AdvanceSourceUpdatedAt(ctx context.Context, arg AdvanceSourceUpdatedAtParams) error {
 	_, err := q.db.Exec(ctx, advanceSourceUpdatedAt, arg.SourceUpdatedAt, arg.GameID)
 	return err
+}
+
+const chartPage = `-- name: ChartPage :many
+SELECT c.position, c.game_id, c.released_at FROM game_charts c JOIN games g ON g.id = c.game_id
+WHERE g.is_active AND c.chart = $1 AND c.position >= $2
+ORDER BY c.position LIMIT $3
+`
+
+type ChartPageParams struct {
+	Chart        string
+	FromPosition int32
+	PageLimit    int32
+}
+
+type ChartPageRow struct {
+	Position   int32
+	GameID     string
+	ReleasedAt *time.Time
+}
+
+func (q *Queries) ChartPage(ctx context.Context, arg ChartPageParams) ([]ChartPageRow, error) {
+	rows, err := q.db.Query(ctx, chartPage, arg.Chart, arg.FromPosition, arg.PageLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ChartPageRow
+	for rows.Next() {
+		var i ChartPageRow
+		if err := rows.Scan(&i.Position, &i.GameID, &i.ReleasedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const childCounts = `-- name: ChildCounts :many
@@ -196,6 +256,15 @@ func (q *Queries) CleanupSearches(ctx context.Context) (int64, error) {
 	return result.RowsAffected(), nil
 }
 
+const clearChart = `-- name: ClearChart :exec
+DELETE FROM game_charts WHERE chart = $1
+`
+
+func (q *Queries) ClearChart(ctx context.Context, chart string) error {
+	_, err := q.db.Exec(ctx, clearChart, chart)
+	return err
+}
+
 const clearSearchQueryGames = `-- name: ClearSearchQueryGames :exec
 DELETE FROM search_query_games WHERE query_key = $1
 `
@@ -259,6 +328,33 @@ func (q *Queries) FinishRefreshJobs(ctx context.Context, arg FinishRefreshJobsPa
 		arg.Checked,
 	)
 	return err
+}
+
+const freshCharts = `-- name: FreshCharts :many
+
+SELECT chart FROM game_chart_refreshes
+WHERE refreshed_at > now() - make_interval(secs => $1::float8)
+`
+
+// Charts
+func (q *Queries) FreshCharts(ctx context.Context, maxAgeSeconds float64) ([]string, error) {
+	rows, err := q.db.Query(ctx, freshCharts, maxAgeSeconds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var chart string
+		if err := rows.Scan(&chart); err != nil {
+			return nil, err
+		}
+		items = append(items, chart)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const gameIDByExternalID = `-- name: GameIDByExternalID :one
@@ -408,6 +504,15 @@ func (q *Queries) LoadGames(ctx context.Context, ids []string) ([]LoadGamesRow, 
 	return items, nil
 }
 
+const lockCharts = `-- name: LockCharts :exec
+SELECT pg_advisory_xact_lock(hashtextextended('game_charts', 0))
+`
+
+func (q *Queries) LockCharts(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockCharts)
+	return err
+}
+
 const lockClaimedJobs = `-- name: LockClaimedJobs :many
 SELECT game_id FROM game_refresh_jobs
 WHERE game_id = ANY($1::uuid[]) AND next_run_at = $2::timestamptz
@@ -535,6 +640,16 @@ func (q *Queries) QueueChecks(ctx context.Context, arg QueueChecksParams) error 
 	return err
 }
 
+const recordChartRefresh = `-- name: RecordChartRefresh :exec
+INSERT INTO game_chart_refreshes (chart, refreshed_at) VALUES ($1, now())
+ON CONFLICT (chart) DO UPDATE SET refreshed_at = excluded.refreshed_at
+`
+
+func (q *Queries) RecordChartRefresh(ctx context.Context, chart string) error {
+	_, err := q.db.Exec(ctx, recordChartRefresh, chart)
+	return err
+}
+
 const refreshStats = `-- name: RefreshStats :one
 SELECT count(*) FILTER (WHERE next_run_at <= now()) AS due,
     count(*) FILTER (WHERE last_error IS NOT NULL AND next_run_at = 'infinity') AS failed
@@ -624,6 +739,37 @@ func (q *Queries) SyncGamePlatforms(ctx context.Context, arg SyncGamePlatformsPa
 	var changed bool
 	err := row.Scan(&changed)
 	return changed, err
+}
+
+const topChartGames = `-- name: TopChartGames :many
+SELECT c.chart, c.game_id, c.released_at FROM game_charts c JOIN games g ON g.id = c.game_id
+WHERE g.is_active AND c.position < $1 ORDER BY c.chart, c.position
+`
+
+type TopChartGamesRow struct {
+	Chart      string
+	GameID     string
+	ReleasedAt *time.Time
+}
+
+func (q *Queries) TopChartGames(ctx context.Context, size int32) ([]TopChartGamesRow, error) {
+	rows, err := q.db.Query(ctx, topChartGames, size)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TopChartGamesRow
+	for rows.Next() {
+		var i TopChartGamesRow
+		if err := rows.Scan(&i.Chart, &i.GameID, &i.ReleasedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const touchSearchQuery = `-- name: TouchSearchQuery :exec

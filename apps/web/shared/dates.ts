@@ -22,6 +22,10 @@ export function dayKey(date: Date) {
   const pad = (value: number) => String(value).padStart(2, "0");
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
+/** Writes a release day, which is the same day everywhere, such as „4. Dezember“. */
+export const releaseDay = (iso: string) =>
+  new Date(iso).toLocaleDateString("de-DE", { day: "numeric", month: "long", timeZone: "UTC" });
+
 /** Counts calendar days between two times, regardless of the time of day and clock changes. */
 export function daysBetween(from: Date, to: Date) {
   const day = (date: Date) => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());

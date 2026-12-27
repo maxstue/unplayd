@@ -574,6 +574,70 @@ func (q *Queries) NextGame(ctx context.Context, arg NextGameParams) (NextGameRow
 	return i, err
 }
 
+const ownershipCounts = `-- name: OwnershipCounts :many
+SELECT ownership, count(*) AS games FROM library_entries WHERE user_id = $1 GROUP BY ownership
+`
+
+type OwnershipCountsRow struct {
+	Ownership string
+	Games     int64
+}
+
+func (q *Queries) OwnershipCounts(ctx context.Context, userID string) ([]OwnershipCountsRow, error) {
+	rows, err := q.db.Query(ctx, ownershipCounts, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OwnershipCountsRow
+	for rows.Next() {
+		var i OwnershipCountsRow
+		if err := rows.Scan(&i.Ownership, &i.Games); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const platformCounts = `-- name: PlatformCounts :many
+SELECT p.id, p.name, count(*) AS games
+FROM library_entries e
+JOIN platforms p ON p.id = e.platform_id
+WHERE e.user_id = $1
+GROUP BY p.id, p.name
+ORDER BY games DESC, p.name, p.id
+`
+
+type PlatformCountsRow struct {
+	ID    string
+	Name  string
+	Games int64
+}
+
+func (q *Queries) PlatformCounts(ctx context.Context, userID string) ([]PlatformCountsRow, error) {
+	rows, err := q.db.Query(ctx, platformCounts, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PlatformCountsRow
+	for rows.Next() {
+		var i PlatformCountsRow
+		if err := rows.Scan(&i.ID, &i.Name, &i.Games); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const platforms = `-- name: Platforms :many
 SELECT DISTINCT p.id, p.name
 FROM library_entries e
@@ -592,6 +656,38 @@ func (q *Queries) Platforms(ctx context.Context, userID string) ([]Platform, err
 	for rows.Next() {
 		var i Platform
 		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const ratingCounts = `-- name: RatingCounts :many
+SELECT rating::smallint AS rating, count(*) AS games
+FROM library_entries
+WHERE user_id = $1 AND rating IS NOT NULL
+GROUP BY rating
+`
+
+type RatingCountsRow struct {
+	Rating int16
+	Games  int64
+}
+
+func (q *Queries) RatingCounts(ctx context.Context, userID string) ([]RatingCountsRow, error) {
+	rows, err := q.db.Query(ctx, ratingCounts, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RatingCountsRow
+	for rows.Next() {
+		var i RatingCountsRow
+		if err := rows.Scan(&i.Rating, &i.Games); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

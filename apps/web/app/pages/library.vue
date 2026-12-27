@@ -107,7 +107,7 @@ function showCurrentTab() {
 }
 onMounted(showCurrentTab);
 watch(() => filters.value.status, showCurrentTab, { flush: "post" });
-const timeLabels = { oldest: "Wartezeit", newest: "Hinzugefügt am", status_changed: "Datum" };
+const timeLabels = { oldest: "Wartezeit", newest: "Hinzugefügt", status_changed: "Datum" };
 const orders = computed(() => [
   { value: undefined, label: timeLabels[timeSort(filters.value.status)] },
   { value: "title", label: "A bis Z" },
@@ -172,7 +172,7 @@ function filter(key: "platformId" | "favorite" | "sort", value?: string) {
         v-for="tab in tabs"
         :key="tab.label"
         :to="tab.to"
-        class="flex min-h-12 flex-none items-center gap-1.5 border-b-3 border-transparent text-xl font-strong tracking-[-0.035em] text-muted-foreground no-underline hover:text-foreground aria-[current=page]:border-brand aria-[current=page]:text-foreground max-phone:text-lg"
+        class="page-tab"
         :aria-current="filters.status === tab.status ? 'page' : undefined"
         >{{ tab.label }}
         <span v-if="tab.count !== undefined" class="text-sm font-normal tracking-normal">{{
@@ -195,7 +195,7 @@ function filter(key: "platformId" | "favorite" | "sort", value?: string) {
       <label class="sr-only" for="library-platform">Plattform</label>
       <select
         id="library-platform"
-        class="w-auto max-w-full py-2 text-sm"
+        class="w-auto max-w-full py-2 text-sm max-phone:min-w-0 max-phone:flex-1 max-phone:basis-0 max-phone:px-2 max-phone:text-compact"
         :value="filters.platformId ?? ''"
         @change="filter('platformId', ($event.target as HTMLSelectElement).value)"
       >
@@ -212,12 +212,18 @@ function filter(key: "platformId" | "favorite" | "sort", value?: string) {
       </select>
       <button
         type="button"
-        class="button-secondary aria-pressed:bg-foreground aria-pressed:text-background"
+        class="button-secondary inline-flex items-center gap-2 aria-pressed:bg-foreground aria-pressed:text-background max-phone:px-3"
         :aria-pressed="!!filters.favorite"
         @click="filter('favorite', filters.favorite ? undefined : 'true')"
       >
-        Nur Favoriten
+        <AppIcon name="heart" /><span class="max-phone:sr-only">Nur Favoriten</span>
       </button>
+      <NuxtLink
+        v-if="filters.status === 'backlog'"
+        :to="{ path: '/next-game', query: { platformId: filters.platformId } }"
+        class="button button-secondary inline-flex items-center gap-2"
+        ><AppIcon name="die" />Daraus würfeln</NuxtLink
+      >
       <NuxtLink
         v-if="filters.platformId || filters.favorite || filters.cursor"
         class="button button-ghost"
@@ -252,13 +258,13 @@ function filter(key: "platformId" | "favorite" | "sort", value?: string) {
               : "Entdecke ein Spiel und füge es deiner Bibliothek hinzu."
           }}
         </p>
-        <NuxtLink to="/" class="button mt-4 inline-block">Spiele entdecken</NuxtLink>
+        <NuxtLink to="/dashboard" class="button mt-4 inline-block">Spiele entdecken</NuxtLink>
       </div>
       <section v-for="shelf in shelves" :key="shelf.key" class="not-first:mt-9">
         <div v-if="shelf.key" class="mb-3 flex items-baseline gap-3.5">
           <h2 class="text-heading tracking-[-0.045em]">{{ shelf.key }}</h2>
           <!-- Only a complete list can count a whole year. -->
-          <span v-if="!filters.cursor && !page.nextCursor" class="text-muted-foreground">{{
+          <span v-if="!filters.cursor && !page.nextCursor" class="text-stage-foreground">{{
             shelfHint(shelf.items.length)
           }}</span>
         </div>

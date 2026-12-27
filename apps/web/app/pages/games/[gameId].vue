@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { GameDetailView } from "#shared/catalog";
+import { chartLabels, isChartId, type GameDetailView } from "#shared/catalog";
 import {
   libraryReturnPath,
   ownershipLabels,
@@ -14,10 +14,17 @@ const route = useRoute();
 const returnTo = computed(() => libraryReturnPath(route.query.returnTo));
 const backLabel = computed(() => {
   if (!returnTo.value) {
-    return "Zurück zur Suche";
+    return route.query.query ? "Zurück zur Suche" : "Zurück zur Übersicht";
+  }
+  const chart = returnTo.value.match(/^\/charts\/(\w+)/)?.[1];
+  if (isChartId(chart)) {
+    return `Zurück zu „${chartLabels[chart].title}“`;
   }
   if (returnTo.value.startsWith("/next-game")) {
     return "Zurück zur Spielauswahl";
+  }
+  if (returnTo.value.startsWith("/diary/stats")) {
+    return "Zurück zur Statistik";
   }
   if (returnTo.value.startsWith("/diary")) {
     return "Zurück zum Tagebuch";
@@ -233,8 +240,8 @@ async function addToLibrary() {
   <section>
     <PageBackground :loading="!detail && !error" :src="detail?.game.coverUrl" />
     <NuxtLink
-      :to="returnTo ?? { path: '/', query: { query: route.query.query } }"
-      class="mb-6 inline-block py-2 text-sm text-stage-foreground"
+      :to="returnTo ?? { path: '/dashboard', query: { query: route.query.query } }"
+      class="mb-4 inline-flex min-h-11 items-center text-sm text-stage-foreground"
       >{{ backLabel }}</NuxtLink
     >
     <output v-if="status === 'pending'" class="state-message">
@@ -257,7 +264,7 @@ async function addToLibrary() {
     </div>
     <template v-else-if="detail">
       <header
-        class="grid grid-cols-[clamp(7rem,21vw,15rem)_minmax(0,1fr)] items-end gap-x-[clamp(1.125rem,4.4vw,3.5rem)] gap-y-6"
+        class="grid grid-cols-[clamp(min(7rem,32vw),21vw,15rem)_minmax(0,1fr)] items-end gap-x-[clamp(1.125rem,4.4vw,3.5rem)] gap-y-6"
       >
         <GameCover
           :src="detail.game.coverUrl"
@@ -321,10 +328,11 @@ async function addToLibrary() {
       <PlayedToday
         v-if="entry?.status === 'playing'"
         class="mt-12"
-        :entries="[entry]"
+        :entry="entry"
         :disabled="timeline.saving.value || entryBusy"
         :log="timeline.log"
-      />
+        ><template #heading><h2 class="mb-3">Heute gespielt?</h2></template></PlayedToday
+      >
       <div class="mt-12 grid grid-cols-2 items-start gap-x-14 gap-y-12 max-stage:grid-cols-1">
         <template v-if="entry">
           <div v-if="timeline.failed.value" role="alert">

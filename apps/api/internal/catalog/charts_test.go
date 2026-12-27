@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 )
@@ -83,4 +84,51 @@ func TestChartFailuresKeepStoredGamesAndSearchesRunning(t *testing.T) {
 	// The failed charts cool down on their own.
 	searchPage(t, service, SearchRequest{Query: "zelda"})
 	assertProviderSearches(t, source, 1)
+}
+
+func TestChartPagesCoverTheWholeChartOnce(t *testing.T) {
+	store, db := newTestStore(t)
+	var games []SourceGame
+	var titles []string
+	for index := range maxChartGames {
+		title := fmt.Sprintf("Game %03d", index)
+		games = append(games, SourceGame{Source: "igdb", ExternalID: fmt.Sprint(index + 1), Title: title, Kind: KindGame})
+		titles = append(titles, title)
+	}
+	source := &fakeSource{charts: map[Chart][]SourceChartGame{ChartRecent: chartOf(games...), ChartPlayed: chartOf(zelda)}}
+	service := newTestService(store, source, testPolicy)
+
+	if top := readCharts(t, service).Games[ChartRecent]; len(top) != topChartGames {
+		t.Fatalf("top games = %d", len(top))
+	}
+	// A game the provider dropped leaves no gap and no short page.
+	execSQL(t, db, `UPDATE games SET is_active = false WHERE title = 'Game 001'`)
+	titles = append(titles[:1], titles[2:]...)
+	calls := source.calls
+	var read []string
+	request := ChartRequest{Chart: ChartRecent, Limit: 50}
+	for _, size := range []int{50, 50, 19} {
+		page, err := service.ChartPage(t.Context(), request)
+		if err != nil || len(page.Games) != size || (page.NextCursor == "") != (size == 19) {
+			t.Fatalf("page after %q: %d games, next %q, %v", request.Cursor, len(page.Games), page.NextCursor, err)
+		}
+		read = append(read, chartTitles(page.Games)...)
+		request.Cursor = page.NextCursor
+	}
+	assertTitles(t, read, titles...)
+	if source.calls != calls {
+		t.Fatal("fresh charts asked the provider again")
+	}
+}
+
+func TestChartPagesRejectInvalidRequests(t *testing.T) {
+	service := NewService(nil, nil, testPolicy, nil)
+	for _, request := range []ChartRequest{
+		{Chart: "best", Limit: 1}, {Chart: ChartRecent}, {Chart: ChartRecent, Limit: 51},
+		{Chart: ChartRecent, Limit: 1, Cursor: "x"}, {Chart: ChartRecent, Limit: 1, Cursor: "-1"},
+	} {
+		if _, err := service.ChartPage(t.Context(), request); !errors.Is(err, ErrInvalidRequest) {
+			t.Errorf("%+v: %v", request, err)
+		}
+	}
 }

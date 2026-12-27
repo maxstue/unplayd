@@ -84,6 +84,8 @@ type fakeCatalog struct {
 	page       catalog.SearchPage
 	detail     catalog.Detail
 	charts     catalog.Charts
+	chart      catalog.ChartRequest
+	chartPage  catalog.ChartPage
 	err        error
 	deadline   time.Time
 }
@@ -110,6 +112,12 @@ func (f *fakeCatalog) Detail(_ context.Context, id string) (catalog.Detail, erro
 func (f *fakeCatalog) Charts(context.Context) (catalog.Charts, error) {
 	f.calls++
 	return f.charts, f.err
+}
+
+func (f *fakeCatalog) ChartPage(_ context.Context, request catalog.ChartRequest) (catalog.ChartPage, error) {
+	f.calls++
+	f.chart = request
+	return f.chartPage, f.err
 }
 
 func (*fakeCatalog) QueueChecks(context.Context, ...string) {}

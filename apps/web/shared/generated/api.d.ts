@@ -122,6 +122,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/games/charts/{chart}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One chart, page by page
+         * @description All stored games of a chart from IGDB, best first, at most 120, including games in the caller's library. Only the first page refreshes a stale chart; a refresh between two pages may move games, so clients drop repeated ones.
+         */
+        get: operations["getGameChart"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/games/{gameId}": {
         parameters: {
             query?: never;
@@ -383,6 +403,22 @@ export interface components {
             upcoming: components["schemas"]["ChartGame"][];
             /** @description The games most people play now. */
             played: components["schemas"]["ChartGame"][];
+            /** @description True while a refresh is still running; a later request finds its result. */
+            refreshPending: boolean;
+        };
+        ListedChartGame: {
+            game: components["schemas"]["Game"];
+            /**
+             * Format: date-time
+             * @description Midnight UTC of the first release day, or null when IGDB does not know the exact day.
+             */
+            releasedAt: string | null;
+            /** @description The caller's entry, or null when the game is not in their library. */
+            libraryEntry: components["schemas"]["EmbeddedLibraryEntry"] | null;
+        };
+        GameChartPage: {
+            items: components["schemas"]["ListedChartGame"][];
+            nextCursor: string | null;
             /** @description True while a refresh is still running; a later request finds its result. */
             refreshPending: boolean;
         };
@@ -883,6 +919,37 @@ export interface operations {
                     "application/json": components["schemas"]["GameCharts"];
                 };
             };
+            401: components["responses"]["Unauthorized"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getGameChart: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: {
+                "X-Request-ID"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                chart: "recent" | "upcoming" | "played";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GameChartPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             503: components["responses"]["Unavailable"];
         };

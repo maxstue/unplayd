@@ -34,7 +34,15 @@ const dlcs = ["Hidden Dreams", "The Grimm Troupe", "Lifeblood", "Godmaster"].map
 );
 const silksong = game("10000000-0000-4000-8000-000000000003", "Hollow Knight: Silksong");
 const hades = game("10000000-0000-4000-8000-000000000004", "Hades II");
-const catalog = [...games, silksong, hades, edition, ...dlcs];
+/** Enough new games for a second page. */
+const newGames = [
+  silksong,
+  games[0]!,
+  ...Array.from({ length: 28 }, (_, index) =>
+    game(`50000000-0000-4000-8000-0000000000${index + 10}`, `Neuheit ${index + 3}`),
+  ),
+];
+const catalog = [...new Set([...games, silksong, hades, edition, ...dlcs, ...newGames])];
 
 function stored(gameId: string, ownership: Stored["ownership"] = "owned"): Stored {
   return {
@@ -188,6 +196,20 @@ function catalogRoute(path: string, url: URL, response: ServerResponse, entries:
       played: showCharts ? [{ game: hades, releasedAt: null }] : [],
       refreshPending: false,
     } satisfies Schemas["GameCharts"]);
+  }
+  const chart = path.match(/^\/games\/charts\/(\w+)$/)?.[1];
+  if (chart) {
+    const from = Number(url.searchParams.get("cursor") ?? 0);
+    const listed = showCharts && chart === "recent" ? newGames : [];
+    return json(response, {
+      items: listed.slice(from, from + 24).map((item) => ({
+        game: item,
+        releasedAt: "2026-12-04T00:00:00Z",
+        libraryEntry: byGame(item.id),
+      })),
+      nextCursor: from + 24 < listed.length ? String(from + 24) : null,
+      refreshPending: false,
+    } satisfies Schemas["GameChartPage"]);
   }
   const found = catalog.find((item) => path === `/games/${item.id}`);
   if (!found) {

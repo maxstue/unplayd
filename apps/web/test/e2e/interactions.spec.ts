@@ -900,7 +900,7 @@ test("the overview shows what is new in games and leads there and back", async (
   const recent = page.getByRole("region", { name: "Neu erschienen" });
   await expect(recent.getByRole("listitem")).toContainText("4. Dezember");
   await expect(
-    page.getByRole("region", { name: "Wird gerade viel gespielt" }).getByRole("link"),
+    page.getByRole("region", { name: "Wird gerade viel gespielt" }).getByRole("listitem"),
   ).toContainText("Hades II");
   // A chart without games leaves no empty section.
   await expect(page.getByRole("heading", { name: "Kommt bald" })).toHaveCount(0);
@@ -908,6 +908,55 @@ test("the overview shows what is new in games and leads there and back", async (
   await expect(page.getByRole("heading", { name: "Hollow Knight: Silksong" })).toBeVisible();
   await page.getByRole("link", { name: "Zurück zur Übersicht" }).click();
   await expect(recent).toBeVisible();
+});
+
+test("a list of new games loads on while scrolling and keeps the place", async ({
+  page,
+  request,
+}) => {
+  await request.post(`${fixture}/config`, { data: { showCharts: true } });
+  await page.goto("/dashboard");
+  await page.getByRole("link", { name: "Mehr anzeigen: Neu erschienen" }).click();
+  await expect(page.getByRole("heading", { name: "Neu erschienen", level: 1 })).toBeVisible();
+  await expect(
+    page.getByRole("navigation").getByRole("link", { name: "Übersicht" }),
+  ).toHaveAttribute("aria-current", "page");
+  const games = page.getByRole("main").getByRole("listitem");
+  await expect(games.filter({ hasText: "In deiner Bibliothek" })).toContainText("Hollow Knight");
+  await games.nth(23).scrollIntoViewIfNeeded();
+  await expect(games).toHaveCount(30);
+  await expect(page.getByText("Spiele werden geladen")).toHaveCount(0);
+
+  const last = page.getByRole("link", { name: /Neuheit 30/ });
+  await last.click();
+  await expect(page.getByRole("heading", { name: "Neuheit 30" })).toBeVisible();
+  await page.getByRole("link", { name: "Zurück zu „Neu erschienen“" }).click();
+  await expect(games).toHaveCount(30);
+  await expect(last).toBeInViewport();
+});
+
+test("a list of games recovers from a failed page and rejects unknown lists", async ({
+  page,
+  request,
+}) => {
+  await request.post(`${fixture}/config`, { data: { showCharts: true } });
+  let failing = true;
+  await page.route("**/api/games/charts/recent?cursor=*", (route) =>
+    failing ? route.fulfill({ status: 503, json: {} }) : route.continue(),
+  );
+  await page.goto("/charts/recent");
+  const games = page.getByRole("main").getByRole("listitem");
+  await expect(games).toHaveCount(24);
+  await games.nth(23).scrollIntoViewIfNeeded();
+  await expect(page.getByRole("alert")).toHaveText("Weitere Spiele konnten nicht geladen werden.");
+  await expect(games).toHaveCount(24);
+  failing = false;
+  await page.getByRole("button", { name: "Erneut laden" }).click();
+  await expect(games).toHaveCount(30);
+
+  await page.goto("/charts/played");
+  await expect(page.getByText("Gerade gibt es hier nichts zu zeigen.")).toBeVisible();
+  expect((await page.goto("/charts/best"))?.status()).toBe(404);
 });
 
 test("a diary entry is only deleted after a second click", async ({ page, request }) => {

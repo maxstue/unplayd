@@ -10,12 +10,14 @@ const sections = [
   { path: "/next-game", label: "Nächstes Spiel", icon: "die" },
   { path: "/diary", label: "Tagebuch", icon: "diary" },
 ] as const;
-// A game page belongs to the section it was opened from; the overview holds the search.
+// A game page belongs to the section it was opened from; the overview holds the search and the
+// lists of notable games.
 const section = computed(() => {
   const path = route.path.startsWith("/games/")
     ? (libraryReturnPath(route.query.returnTo) ?? "/dashboard")
     : route.path;
-  return path.match(/^\/[^/?#]*/)?.[0];
+  const [first] = path.match(/^\/[^/?#]*/) ?? [];
+  return first === "/charts" ? "/dashboard" : first;
 });
 // Tells screen readers about a new page, which loads without the browser announcing it.
 const { message: pageAnnouncement } = useRouteAnnouncer();
@@ -24,6 +26,7 @@ watch(userId, (current, previous) => {
   if (previous && current !== previous) {
     knownEntries.value = {};
     clearNuxtData();
+    clearNuxtState((key) => key.startsWith("chart:"));
     void navigateTo("/");
   }
 });

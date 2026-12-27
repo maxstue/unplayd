@@ -292,6 +292,8 @@ it("validates URL filters and permits only local library return destinations", (
   expect(libraryReturnPath("/diary/stats?year=2025")).toBe("/diary/stats?year=2025");
   expect(libraryReturnPath("/diary#month-11")).toBe("/diary#month-11");
   expect(libraryReturnPath("/diary/../sign-in")).toBeNull();
+  expect(libraryReturnPath("/charts/recent#game-1")).toBe("/charts/recent#game-1");
+  expect(libraryReturnPath("/charts/best")).toBeNull();
   expect(libraryReturnPath("/dashboard")).toBe("/dashboard");
   expect(libraryReturnPath("/next-game?platformId=x")).toBe("/next-game?platformId=x");
   for (const value of [

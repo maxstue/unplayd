@@ -91,7 +91,9 @@ export function libraryFilters(query: Record<string, unknown>): LibraryFilters {
  */
 export function libraryReturnPath(value: unknown) {
   return typeof value === "string" &&
-    /^\/(library|dashboard|diary|diary\/stats|next-game)(\?|#|$)/.test(value)
+    /^\/(library|dashboard|charts\/(?:recent|upcoming|played)|diary|diary\/stats|next-game)(\?|#|$)/.test(
+      value,
+    )
     ? value
     : null;
 }

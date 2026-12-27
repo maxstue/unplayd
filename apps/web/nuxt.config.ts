@@ -50,6 +50,7 @@ export default defineNuxtConfig({
     "/favicon.svg": { headers: { "Cache-Control": "public, max-age=86400" } },
     "/": { headers: { "Cache-Control": "no-store" } },
     "/account/**": { headers: { "Cache-Control": "no-store" } },
+    "/charts/**": { headers: { "Cache-Control": "no-store" } },
     "/dashboard/**": { headers: { "Cache-Control": "no-store" } },
     "/diary/**": { headers: { "Cache-Control": "no-store" } },
     "/library/**": { headers: { "Cache-Control": "no-store" } },

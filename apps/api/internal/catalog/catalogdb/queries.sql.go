@@ -107,27 +107,34 @@ func (q *Queries) AdvanceSourceUpdatedAt(ctx context.Context, arg AdvanceSourceU
 	return err
 }
 
-const chartGames = `-- name: ChartGames :many
-SELECT c.chart, c.game_id, c.released_at FROM game_charts c JOIN games g ON g.id = c.game_id
-WHERE g.is_active ORDER BY c.chart, c.position
+const chartPage = `-- name: ChartPage :many
+SELECT c.position, c.game_id, c.released_at FROM game_charts c JOIN games g ON g.id = c.game_id
+WHERE g.is_active AND c.chart = $1 AND c.position >= $2
+ORDER BY c.position LIMIT $3
 `
 
-type ChartGamesRow struct {
-	Chart      string
+type ChartPageParams struct {
+	Chart        string
+	FromPosition int32
+	PageLimit    int32
+}
+
+type ChartPageRow struct {
+	Position   int32
 	GameID     string
 	ReleasedAt *time.Time
 }
 
-func (q *Queries) ChartGames(ctx context.Context) ([]ChartGamesRow, error) {
-	rows, err := q.db.Query(ctx, chartGames)
+func (q *Queries) ChartPage(ctx context.Context, arg ChartPageParams) ([]ChartPageRow, error) {
+	rows, err := q.db.Query(ctx, chartPage, arg.Chart, arg.FromPosition, arg.PageLimit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ChartGamesRow
+	var items []ChartPageRow
 	for rows.Next() {
-		var i ChartGamesRow
-		if err := rows.Scan(&i.Chart, &i.GameID, &i.ReleasedAt); err != nil {
+		var i ChartPageRow
+		if err := rows.Scan(&i.Position, &i.GameID, &i.ReleasedAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -710,6 +717,37 @@ func (q *Queries) SyncGamePlatforms(ctx context.Context, arg SyncGamePlatformsPa
 	var changed bool
 	err := row.Scan(&changed)
 	return changed, err
+}
+
+const topChartGames = `-- name: TopChartGames :many
+SELECT c.chart, c.game_id, c.released_at FROM game_charts c JOIN games g ON g.id = c.game_id
+WHERE g.is_active AND c.position < $1 ORDER BY c.chart, c.position
+`
+
+type TopChartGamesRow struct {
+	Chart      string
+	GameID     string
+	ReleasedAt *time.Time
+}
+
+func (q *Queries) TopChartGames(ctx context.Context, size int32) ([]TopChartGamesRow, error) {
+	rows, err := q.db.Query(ctx, topChartGames, size)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TopChartGamesRow
+	for rows.Next() {
+		var i TopChartGamesRow
+		if err := rows.Scan(&i.Chart, &i.GameID, &i.ReleasedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const touchSearchQuery = `-- name: TouchSearchQuery :exec

@@ -1,14 +1,13 @@
 <script setup lang="ts">
-import type { GameCharts } from "#shared/catalog";
+import { chartLabels, type ChartId, type GameCharts } from "#shared/catalog";
 import { releaseDay } from "#shared/dates";
 /** What is going on in games beyond the own library; stays away while there is nothing to show. */
 const { data, status, refresh } = useLazyFetch<GameCharts>("/api/games/charts", { server: false });
 const sections = computed(() =>
-  [
-    { id: "recent", title: "Neu erschienen", games: data.value?.recent },
-    { id: "upcoming", title: "Kommt bald", games: data.value?.upcoming },
-    { id: "played", title: "Wird gerade viel gespielt", games: data.value?.played },
-  ].flatMap(({ games, ...section }) => (games?.length ? [{ ...section, games }] : [])),
+  (Object.keys(chartLabels) as ChartId[]).flatMap((id) => {
+    const games = data.value?.[id];
+    return games?.length ? [{ id, title: chartLabels[id].title, games }] : [];
+  }),
 );
 // The very first load may outlast the request, so ask again a few times.
 const waiting = computed(() => !!data.value?.refreshPending && !sections.value.length);
@@ -25,7 +24,15 @@ onBeforeUnmount(() => clearTimeout(timer));
 
 <template>
   <section v-for="section in sections" :key="section.id" :aria-labelledby="`${section.id}-title`">
-    <h2 :id="`${section.id}-title`" class="mb-4">{{ section.title }}</h2>
+    <div class="mb-2 flex min-h-11 items-center justify-between gap-4">
+      <h2 :id="`${section.id}-title`">{{ section.title }}</h2>
+      <NuxtLink
+        :to="`/charts/${section.id}`"
+        :aria-label="`Mehr anzeigen: ${section.title}`"
+        class="button button-ghost more-link flex-none"
+        >Mehr anzeigen<AppIcon name="forward"
+      /></NuxtLink>
+    </div>
     <!-- One row everywhere; narrow screens swipe it, with the next cover peeking in. -->
     <ul
       class="grid grid-cols-6 gap-6 max-tablet:-mx-6 max-tablet:flex max-tablet:snap-x max-tablet:scroll-px-6 max-tablet:gap-4 max-tablet:overflow-x-auto max-tablet:px-6 max-tablet:py-1.5 max-phone:-mx-4 max-phone:scroll-px-4 max-phone:px-4"

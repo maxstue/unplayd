@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { GameDetailView } from "#shared/catalog";
+import { chartLabels, isChartId, type GameDetailView } from "#shared/catalog";
 import {
   libraryReturnPath,
   ownershipLabels,
@@ -15,6 +15,10 @@ const returnTo = computed(() => libraryReturnPath(route.query.returnTo));
 const backLabel = computed(() => {
   if (!returnTo.value) {
     return route.query.query ? "Zurück zur Suche" : "Zurück zur Übersicht";
+  }
+  const chart = returnTo.value.match(/^\/charts\/(\w+)/)?.[1];
+  if (isChartId(chart)) {
+    return `Zurück zu „${chartLabels[chart].title}“`;
   }
   if (returnTo.value.startsWith("/next-game")) {
     return "Zurück zur Spielauswahl";

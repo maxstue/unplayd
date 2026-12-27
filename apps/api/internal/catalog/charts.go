@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -22,8 +24,13 @@ const (
 	ChartPlayed Chart = "played"
 )
 
-// maxChartGames leaves enough games once those a user already has are left out.
-const maxChartGames = 24
+const (
+	// maxChartGames is how many games of a chart are stored.
+	maxChartGames = 120
+	// topChartGames is how many games Charts returns of each chart: enough for
+	// an overview once those a user already has are left out.
+	topChartGames = 24
+)
 
 // chartsKey identifies the chart refresh among the provider refreshes. Search
 // keys always contain a separator, so it never collides with one.
@@ -51,22 +58,81 @@ type Charts struct {
 	RefreshPending bool
 }
 
-// Charts returns the stored charts, refreshed first when they are stale. A
-// provider failure never fails the read: the charts are an extra, so callers
-// get what is stored, which may be nothing.
+// ChartRequest describes a page of one chart. An empty Cursor means the first page.
+type ChartRequest struct {
+	Chart  Chart
+	Limit  int
+	Cursor string
+}
+
+// position returns where the page starts, or an error for an invalid request.
+func (r ChartRequest) position() (int32, error) {
+	if !slices.Contains(charts, r.Chart) {
+		return 0, fmt.Errorf("%w: unknown chart", ErrInvalidRequest)
+	}
+	if err := validateLimit(r.Limit); err != nil {
+		return 0, err
+	}
+	if r.Cursor == "" {
+		return 0, nil
+	}
+	position, err := strconv.ParseInt(r.Cursor, 10, 32)
+	if err != nil || position < 1 {
+		return 0, fmt.Errorf("%w: cursor does not belong to a chart", ErrInvalidRequest)
+	}
+	return int32(position), nil
+}
+
+// ChartPage is one page of a chart. NextCursor is empty on the last page.
+type ChartPage struct {
+	Games          []ChartGame
+	NextCursor     string
+	RefreshPending bool
+}
+
+// Charts returns the top of the stored charts, refreshed first when they are stale.
 func (s *Service) Charts(ctx context.Context) (Charts, error) {
+	pending, err := s.refreshCharts(ctx)
+	if err != nil {
+		return Charts{}, err
+	}
+	games, err := s.store.topCharts(ctx)
+	return Charts{Games: games, RefreshPending: pending}, err
+}
+
+// ChartPage returns one page of a chart. Only first pages refresh stale charts.
+// A refresh between two pages may move games, so a later page can repeat one.
+func (s *Service) ChartPage(ctx context.Context, request ChartRequest) (ChartPage, error) {
+	from, err := request.position()
+	if err != nil {
+		return ChartPage{}, err
+	}
+	pending := false
+	if from == 0 {
+		if pending, err = s.refreshCharts(ctx); err != nil {
+			return ChartPage{}, err
+		}
+	}
+	page, err := s.store.chartPage(ctx, request.Chart, from, request.Limit)
+	page.RefreshPending = pending
+	return page, err
+}
+
+// refreshCharts brings stale charts up to date and reports whether that is
+// still running. A provider failure never fails the read: the charts are an
+// extra, so callers get what is stored, which may be nothing.
+func (s *Service) refreshCharts(ctx context.Context) (pending bool, err error) {
 	providerErr, err := s.refresh(ctx, providerRefresh{
 		key: chartsKey, cooldown: &s.chartsCoolUntil, isFresh: s.store.chartsAreFresh, fetch: s.fetchCharts,
 	})
 	if err != nil {
-		return Charts{}, err
+		return false, err
 	}
-	pending := errors.Is(providerErr, ErrRefreshPending)
+	pending = errors.Is(providerErr, ErrRefreshPending)
 	if providerErr != nil && !pending {
 		s.logger.WarnContext(ctx, "charts answered without provider refresh", "error", providerErr.Error())
 	}
-	games, err := s.store.charts(ctx)
-	return Charts{Games: games, RefreshPending: pending}, err
+	return pending, nil
 }
 
 // fetchCharts stores the provider's current charts. A chart that fails keeps
@@ -126,10 +192,10 @@ func (s *Store) replaceChart(ctx context.Context, chart Chart, games []Game, fou
 	})
 }
 
-func (s *Store) charts(ctx context.Context) (map[Chart][]ChartGame, error) {
+func (s *Store) topCharts(ctx context.Context) (map[Chart][]ChartGame, error) {
 	result := map[Chart][]ChartGame{}
 	err := s.inTx(ctx, readOnly, func(_ pgx.Tx, q *catalogdb.Queries) error {
-		rows, err := q.ChartGames(ctx)
+		rows, err := q.TopChartGames(ctx, topChartGames)
 		if err != nil {
 			return err
 		}
@@ -148,4 +214,32 @@ func (s *Store) charts(ctx context.Context) (map[Chart][]ChartGame, error) {
 		return nil
 	})
 	return result, err
+}
+
+func (s *Store) chartPage(ctx context.Context, chart Chart, from int32, limit int) (ChartPage, error) {
+	page := ChartPage{Games: []ChartGame{}}
+	err := s.inTx(ctx, readOnly, func(_ pgx.Tx, q *catalogdb.Queries) error {
+		// One row more than the page tells whether and where the next one starts.
+		rows, err := q.ChartPage(ctx, catalogdb.ChartPageParams{Chart: string(chart), FromPosition: from, PageLimit: int32(limit + 1)})
+		if err != nil {
+			return err
+		}
+		if len(rows) > limit {
+			page.NextCursor = strconv.Itoa(int(rows[limit].Position))
+			rows = rows[:limit]
+		}
+		ids := make([]string, len(rows))
+		for index, row := range rows {
+			ids[index] = row.GameID
+		}
+		games, err := loadGames(ctx, q, ids)
+		if err != nil {
+			return err
+		}
+		for index, row := range rows {
+			page.Games = append(page.Games, ChartGame{Game: games[index], ReleasedAt: row.ReleasedAt})
+		}
+		return nil
+	})
+	return page, err
 }

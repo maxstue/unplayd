@@ -199,6 +199,11 @@ DELETE FROM game_charts WHERE chart = @chart;
 INSERT INTO game_charts (chart, position, game_id, released_at)
 VALUES (@chart, @position, @game_id, sqlc.narg('released_at'));
 
--- name: ChartGames :many
+-- name: TopChartGames :many
 SELECT c.chart, c.game_id, c.released_at FROM game_charts c JOIN games g ON g.id = c.game_id
-WHERE g.is_active ORDER BY c.chart, c.position;
+WHERE g.is_active AND c.position < @size ORDER BY c.chart, c.position;
+
+-- name: ChartPage :many
+SELECT c.position, c.game_id, c.released_at FROM game_charts c JOIN games g ON g.id = c.game_id
+WHERE g.is_active AND c.chart = @chart AND c.position >= @from_position
+ORDER BY c.position LIMIT @page_limit;

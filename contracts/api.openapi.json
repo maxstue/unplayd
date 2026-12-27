@@ -342,6 +342,75 @@
         }
       }
     },
+    "/games/charts/{chart}": {
+      "get": {
+        "operationId": "getGameChart",
+        "summary": "One chart, page by page",
+        "description": "All stored games of a chart from IGDB, best first, at most 120, including games in the caller's library. Only the first page refreshes a stale chart; a refresh between two pages may move games, so clients drop repeated ones.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "name": "chart",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": ["recent", "upcoming", "played"]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 24
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "description": "Opaque cursor from nextCursor; clients must not construct or interpret it. It is only meaningful for the same chart."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GameChartPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
     "/games/{gameId}": {
       "get": {
         "operationId": "getGame",
@@ -1278,6 +1347,53 @@
           }
         },
         "required": ["recent", "upcoming", "played", "refreshPending"]
+      },
+      "ListedChartGame": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "game": {
+            "$ref": "#/components/schemas/Game"
+          },
+          "releasedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Midnight UTC of the first release day, or null when IGDB does not know the exact day."
+          },
+          "libraryEntry": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EmbeddedLibraryEntry"
+              }
+            ],
+            "nullable": true,
+            "description": "The caller's entry, or null when the game is not in their library.",
+            "type": "object"
+          }
+        },
+        "required": ["game", "releasedAt", "libraryEntry"]
+      },
+      "GameChartPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ListedChartGame"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          },
+          "refreshPending": {
+            "type": "boolean",
+            "description": "True while a refresh is still running; a later request finds its result."
+          }
+        },
+        "required": ["items", "nextCursor", "refreshPending"]
       },
       "RequestId": {
         "type": "string",

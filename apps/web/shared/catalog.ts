@@ -9,6 +9,32 @@ export type GameCardModel = Pick<Schemas["Game"], "id" | "title" | "coverUrl" | 
 export type SearchHit = Schemas["GameSearchHit"];
 export type GameDetailView = Schemas["GameDetail"];
 export type GameCharts = Schemas["GameCharts"];
+export type GameChartPage = Schemas["GameChartPage"];
+export type ChartId = Exclude<keyof GameCharts, "refreshPending">;
+/** The lists of notable games in the order the overview shows them. */
+export const chartLabels = {
+  recent: {
+    title: "Neu erschienen",
+    description: "Die meisterwarteten Spiele der letzten 60 Tage.",
+  },
+  upcoming: {
+    title: "Kommt bald",
+    description: "Die meisterwarteten Spiele der nächsten 120 Tage, soweit der Tag feststeht.",
+  },
+  played: {
+    title: "Wird gerade viel gespielt",
+    description: "Die Spiele, die gerade am meisten gespielt werden.",
+  },
+} satisfies Record<ChartId, { title: string; description: string }>;
+/**
+ * Tells whether a value, such as a route parameter, names a chart.
+ *
+ * @param value - Untrusted value.
+ * @returns Whether it is a {@link ChartId}.
+ */
+export function isChartId(value: unknown): value is ChartId {
+  return typeof value === "string" && Object.hasOwn(chartLabels, value);
+}
 export type CatalogPage = Schemas["GamePage"];
 
 export const kindLabels = {

@@ -61,3 +61,39 @@ func TestChartsAnswerFromPostgreSQL(t *testing.T) {
 		t.Fatalf("body = %+v", body)
 	}
 }
+
+func TestChartPageMarksOwnedGames(t *testing.T) {
+	games := &fakeCatalog{chartPage: catalog.ChartPage{
+		Games: []catalog.ChartGame{{Game: catalog.Game{ID: "1"}, ReleasedAt: &updatedAt}, {Game: catalog.Game{ID: "2"}}}, NextCursor: "9",
+	}}
+	deps := testDependencies(games)
+	deps.Library = ownsGame{id: "1"}
+	handler := NewHandler(deps)
+	body := decode[chartPageDTO](t, serve(handler, http.MethodGet, "/games/charts/recent?limit=2&cursor=7", ""))
+	if games.chart != (catalog.ChartRequest{Chart: catalog.ChartRecent, Limit: 2, Cursor: "7"}) {
+		t.Fatalf("request = %+v", games.chart)
+	}
+	if len(body.Items) != 2 || body.Items[0].LibraryEntry == nil || !body.Items[0].ReleasedAt.Equal(updatedAt) ||
+		body.Items[1].LibraryEntry != nil || body.NextCursor == nil || *body.NextCursor != "9" {
+		t.Fatalf("body = %+v", body)
+	}
+	games.chartPage = catalog.ChartPage{}
+	body = decode[chartPageDTO](t, serve(handler, http.MethodGet, "/games/charts/played", ""))
+	if games.chart.Limit != defaultChartLimit || body.Items == nil || body.NextCursor != nil {
+		t.Fatalf("request = %+v, body = %+v", games.chart, body)
+	}
+	for _, query := range []string{"limit=ten", "limit=1&limit=2", "page=2", "cursor=1&cursor=2"} {
+		assertError(t, serve(handler, http.MethodGet, "/games/charts/recent?"+query, ""), http.StatusBadRequest, "invalid_request")
+	}
+}
+
+func TestChartPagesAnswerFromPostgreSQL(t *testing.T) {
+	f := newRouteFixture(t)
+	body := decode[chartPageDTO](t, f.get("/games/charts/recent?limit=1"))
+	if len(body.Items) != 1 || body.Items[0].Game.Title == "" {
+		t.Fatalf("body = %+v", body)
+	}
+	for _, path := range []string{"best", "recent?limit=51", "recent?cursor=x"} {
+		assertError(t, f.get("/games/charts/"+path), http.StatusBadRequest, "invalid_request")
+	}
+}

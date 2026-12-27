@@ -164,7 +164,7 @@ func TestLiveIGDBCharts(t *testing.T) {
 	}
 	client := igdb.NewClient(os.Getenv("IGDB_CLIENT_ID"), os.Getenv("IGDB_CLIENT_SECRET"))
 	for _, chart := range []catalog.Chart{catalog.ChartRecent, catalog.ChartUpcoming, catalog.ChartPlayed} {
-		games, err := client.Chart(t.Context(), chart, time.Now(), 12)
+		games, err := client.Chart(t.Context(), chart, time.Now(), 120)
 		if err != nil || len(games) < 6 {
 			t.Errorf("%s: %d games, %v", chart, len(games), err)
 		}

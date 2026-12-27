@@ -24,6 +24,7 @@ const routes: [RegExp, readonly string[]][] = [
   [/^me$/, ["GET"]],
   [/^games$/, ["GET"]],
   [/^games\/(?:suggestions|charts)$/, ["GET"]],
+  [/^games\/charts\/(?:recent|upcoming|played)$/, ["GET"]],
   [new RegExp(`^games/${uuid}$`), ["GET"]],
   [/^library$/, ["GET", "POST"]],
   [/^library\/(?:overview|stats|platforms|next-game)$/, ["GET"]],

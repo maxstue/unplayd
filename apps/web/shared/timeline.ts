@@ -29,6 +29,24 @@ export function countEvenings(events: LibraryEventView[]) {
   return new Set(events.filter(isEvening).map(({ occurredAt }) => dayKey(new Date(occurredAt))))
     .size;
 }
+/** Counts evenings per slot of a scale, such as the twelve months; `slotOf` maps a date to its slot. */
+export function eveningsBy(
+  events: LibraryEventView[],
+  slots: number,
+  slotOf: (date: Date) => number,
+) {
+  return Array.from({ length: slots }, (_, slot) =>
+    countEvenings(events.filter(({ occurredAt }) => slotOf(new Date(occurredAt)) === slot)),
+  );
+}
+/** Returns the games with the most evenings, most first; equal ones keep the order of the events. */
+export function mostPlayed(events: LibraryEventView[], limit: number) {
+  const played = events.filter(isEvening);
+  return [...new Map(played.map(({ game }) => [game.id, game])).values()]
+    .map((game) => ({ game, count: countEvenings(played.filter((e) => e.game.id === game.id)) }))
+    .toSorted((a, b) => b.count - a.count)
+    .slice(0, limit);
+}
 /** Names a number of evenings, such as „ein Abend“ or „drei Abende“. */
 export const evenings = (count: number) => `${inWords(count)} ${count === 1 ? "Abend" : "Abende"}`;
 

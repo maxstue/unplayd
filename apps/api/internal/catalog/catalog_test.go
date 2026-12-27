@@ -21,6 +21,14 @@ type fakeSource struct {
 	externalIDs []string
 	calls       int
 	requests    []string
+	charts      map[Chart][]SourceChartGame
+	chartErrs   map[Chart]error
+}
+
+func (f *fakeSource) Chart(_ context.Context, chart Chart, _ time.Time, _ int) ([]SourceChartGame, error) {
+	f.calls++
+	f.requests = append(f.requests, "chart")
+	return f.charts[chart], errors.Join(f.chartErrs[chart], f.err)
 }
 
 func (f *fakeSource) Search(_ context.Context, query string, filter SearchFilter, limit int) ([]SourceGame, error) {

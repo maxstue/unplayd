@@ -512,6 +512,10 @@ func TestOverviewPlatformsAndLookupsCoverOnlyOwnEntries(t *testing.T) {
 	if empty.Total != 0 || len(empty.Statuses) != 5 {
 		t.Fatalf("empty = %+v", empty)
 	}
+	none := must[library.Stats](t)(f.store.Stats(t.Context(), f.user))
+	if len(none.Ownership) != 3 || none.Ratings != [10]int{} || len(none.Platforms) != 0 {
+		t.Fatalf("none = %+v", none)
+	}
 	pc := f.platform(t, "PC")
 	ps := f.platform(t, "PlayStation 5")
 	f.exec(t, `INSERT INTO games (title, kind) SELECT 'Game ' || i, 'game' FROM generate_series(1, 125) i`)
@@ -525,6 +529,15 @@ func TestOverviewPlatformsAndLookupsCoverOnlyOwnEntries(t *testing.T) {
 	overview := must[library.Overview](t)(f.store.Overview(t.Context(), f.user))
 	if overview.Total != 125 || overview.Statuses["backlog"] != 63 || overview.Statuses["playing"] != 62 || overview.Statuses["completed"] != 0 {
 		t.Fatalf("overview = %+v", overview)
+	}
+	f.exec(t, `UPDATE library_entries SET rating = 10, ownership = 'wishlist' WHERE platform_id = $1`, ps)
+	f.exec(t, `UPDATE library_entries SET rating = 1 WHERE user_id = $1`, f.other)
+	stats := must[library.Stats](t)(f.store.Stats(t.Context(), f.user))
+	if stats.Ratings != [10]int{9: 1} || stats.Ownership["owned"] != 124 || stats.Ownership["wishlist"] != 1 || stats.Ownership["subscription"] != 0 {
+		t.Fatalf("stats = %+v", stats)
+	}
+	if len(stats.Platforms) != 2 || stats.Platforms[0].Name != "PC" || stats.Platforms[0].Games != 124 || stats.Platforms[1].Games != 1 {
+		t.Fatalf("stats platforms = %+v", stats.Platforms)
 	}
 	platforms := must[[]library.Platform](t)(f.store.Platforms(t.Context(), f.user))
 	if len(platforms) != 2 || platforms[0].Name != "PC" || platforms[1].Name != "PlayStation 5" {

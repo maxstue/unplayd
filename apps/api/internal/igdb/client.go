@@ -10,6 +10,7 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -210,6 +211,136 @@ func validateIDs(ids []string) error {
 		}
 	}
 	return nil
+}
+
+const (
+	// recentWindow and upcomingWindow bound how far releases may be from today.
+	// The contract and chartLabels in the web app name both.
+	recentWindow   = 60 * 24 * time.Hour
+	upcomingWindow = 120 * 24 * time.Hour
+	// playingType is the popularity type "Playing": how many people play a game now.
+	playingType = 3
+	// eroticTheme marks games the charts leave out.
+	eroticTheme = 42
+	// exactDay is the date format of releases with a fixed day. IGDB stores
+	// vaguer dates as the last day of their month, quarter or year.
+	exactDay = 0
+	// chartFields adds what charts need to judge a game.
+	chartFields = gameFields + ",themes,first_release_date,release_dates.date,release_dates.date_format"
+	// chartConditions select complete, separately playable games: main games,
+	// standalone expansions, remakes, remasters and expanded games.
+	chartConditions = "version_parent = null & game_type = (0,4,8,9,10) & cover != null"
+	// chartSpares are extra games requested because some are left out afterwards.
+	chartSpares = 3
+)
+
+// chartGame is a game with the fields only charts read.
+type chartGame struct {
+	igdbGame
+	Themes           []int64 `json:"themes"`
+	FirstReleaseDate int64   `json:"first_release_date"`
+	ReleaseDates     []struct {
+		Date       int64  `json:"date"`
+		DateFormat *int64 `json:"date_format"`
+	} `json:"release_dates"`
+}
+
+// releaseDay returns the first release, or zero unless IGDB knows its exact day.
+func (g chartGame) releaseDay() time.Time {
+	for _, release := range g.ReleaseDates {
+		if release.Date == g.FirstReleaseDate && release.DateFormat != nil && *release.DateFormat == exactDay {
+			return unixTime(g.FirstReleaseDate)
+		}
+	}
+	return time.Time{}
+}
+
+// Chart returns up to limit games of a chart. Release charts hold the
+// games most people awaited, only those with an exact release day, sorted by
+// that day: the latest first for recent and the next first for upcoming ones.
+func (c *Client) Chart(ctx context.Context, chart catalog.Chart, now time.Time, limit int) ([]catalog.SourceChartGame, error) {
+	if limit < 1 || limit*chartSpares > maxResultLimit {
+		return nil, fmt.Errorf("%w: charts hold 1 to %d games", ErrRejected, maxResultLimit/chartSpares)
+	}
+	switch chart {
+	case catalog.ChartRecent:
+		games, err := c.releases(ctx, now.Add(-recentWindow), now, limit)
+		slices.SortStableFunc(games, func(a, b catalog.SourceChartGame) int { return b.ReleasedAt.Compare(a.ReleasedAt) })
+		return games, err
+	case catalog.ChartUpcoming:
+		games, err := c.releases(ctx, now, now.Add(upcomingWindow), limit)
+		slices.SortStableFunc(games, func(a, b catalog.SourceChartGame) int { return a.ReleasedAt.Compare(b.ReleasedAt) })
+		return games, err
+	case catalog.ChartPlayed:
+		return c.mostPlayed(ctx, limit)
+	}
+	return nil, fmt.Errorf("%w: unsupported chart %q", ErrRejected, chart)
+}
+
+// releases returns the most awaited games released after from and until to,
+// the most awaited first.
+func (c *Client) releases(ctx context.Context, from, to time.Time, limit int) ([]catalog.SourceChartGame, error) {
+	games, err := c.chartGames(ctx, fmt.Sprintf(
+		"fields %s; where first_release_date > %d & first_release_date <= %d & hypes > 0 & %s; sort hypes desc; limit %d;",
+		chartFields, from.Unix(), to.Unix(), chartConditions, limit*chartSpares))
+	if err != nil {
+		return nil, err
+	}
+	games = slices.DeleteFunc(games, func(game catalog.SourceChartGame) bool { return game.ReleasedAt.IsZero() })
+	return games[:min(limit, len(games))], nil
+}
+
+// mostPlayed returns the games most people play now. IGDB ranks them apart
+// from their data, so this takes two requests.
+func (c *Client) mostPlayed(ctx context.Context, limit int) ([]catalog.SourceChartGame, error) {
+	body, err := c.post(ctx, c.apiURL+"/popularity_primitives", "popularity", fmt.Sprintf(
+		"fields game_id; where popularity_type = %d; sort value desc; limit %d;", playingType, limit*chartSpares))
+	if err != nil {
+		return nil, err
+	}
+	var ranked []struct {
+		GameID int64 `json:"game_id"`
+	}
+	if err := json.Unmarshal(body, &ranked); err != nil || ranked == nil {
+		return nil, fmt.Errorf("%w: malformed popularity response", ErrUnavailable)
+	}
+	ids := make([]string, 0, len(ranked))
+	for _, entry := range ranked {
+		if id := strconv.FormatInt(entry.GameID, 10); entry.GameID > 0 && !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	games, err := c.chartGames(ctx, fmt.Sprintf("fields %s; where id = (%s) & %s; limit %d;",
+		chartFields, strings.Join(ids, ","), chartConditions, len(ids)))
+	if err != nil {
+		return nil, err
+	}
+	slices.SortStableFunc(games, func(a, b catalog.SourceChartGame) int {
+		return slices.Index(ids, a.ExternalID) - slices.Index(ids, b.ExternalID)
+	})
+	return games[:min(limit, len(games))], nil
+}
+
+// chartGames loads games for a chart and drops those no chart shows.
+func (c *Client) chartGames(ctx context.Context, query string) ([]catalog.SourceChartGame, error) {
+	body, err := c.post(ctx, c.apiURL+"/games", "chart", query)
+	if err != nil {
+		return nil, err
+	}
+	var found []chartGame
+	if err := json.Unmarshal(body, &found); err != nil || found == nil {
+		return nil, fmt.Errorf("%w: malformed games response", ErrUnavailable)
+	}
+	games := make([]catalog.SourceChartGame, 0, len(found))
+	for _, game := range found {
+		if mapped, ok := mapGame(game.igdbGame); ok && !slices.Contains(game.Themes, eroticTheme) {
+			games = append(games, catalog.SourceChartGame{SourceGame: mapped, ReleasedAt: game.releaseDay()})
+		}
+	}
+	return games, nil
 }
 
 type igdbGame struct {

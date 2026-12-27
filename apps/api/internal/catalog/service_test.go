@@ -586,7 +586,7 @@ func TestConcurrentDistinctSearchAdmissionIsBounded(t *testing.T) {
 		go func() {
 			query, err := newLocalQuery(SearchRequest{Query: fmt.Sprintf("game %d", index), Limit: 20})
 			if err == nil {
-				err = service.run(t.Context(), query)
+				err = service.run(t.Context(), service.searchRefresh(query))
 			}
 			results <- err
 		}()

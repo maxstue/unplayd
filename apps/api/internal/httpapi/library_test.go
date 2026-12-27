@@ -246,6 +246,10 @@ func (f *routeFixture) testLibraryReads(t *testing.T, game, pc string) {
 	if overview["total"] != float64(1) || overview["statuses"].(map[string]any)["playing"] != float64(1) {
 		t.Fatalf("overview = %v", overview)
 	}
+	stats := decode[map[string]any](t, f.get("/library/stats"))
+	if len(stats["ratings"].([]any)) != 10 || stats["ownership"].(map[string]any)["owned"] != float64(1) || stats["platforms"].([]any)[0].(map[string]any)["id"] != pc {
+		t.Fatalf("stats = %v", stats)
+	}
 	platforms := decode[map[string][]platformDTO](t, f.get("/library/platforms"))
 	if len(platforms["items"]) != 1 || platforms["items"][0].ID != pc {
 		t.Fatalf("platforms = %v", platforms)

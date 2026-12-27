@@ -66,6 +66,23 @@ LIMIT 1;
 -- name: StatusCounts :many
 SELECT status, count(*) AS games FROM library_entries WHERE user_id = @user_id GROUP BY status;
 
+-- name: OwnershipCounts :many
+SELECT ownership, count(*) AS games FROM library_entries WHERE user_id = @user_id GROUP BY ownership;
+
+-- name: RatingCounts :many
+SELECT rating::smallint AS rating, count(*) AS games
+FROM library_entries
+WHERE user_id = @user_id AND rating IS NOT NULL
+GROUP BY rating;
+
+-- name: PlatformCounts :many
+SELECT p.id, p.name, count(*) AS games
+FROM library_entries e
+JOIN platforms p ON p.id = e.platform_id
+WHERE e.user_id = @user_id
+GROUP BY p.id, p.name
+ORDER BY games DESC, p.name, p.id;
+
 -- name: Platforms :many
 SELECT DISTINCT p.id, p.name
 FROM library_entries e

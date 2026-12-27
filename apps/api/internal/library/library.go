@@ -145,6 +145,22 @@ type Overview struct {
 	Statuses map[string]int
 }
 
+// Stats describes how the user's entries are owned, rated and spread over
+// platforms.
+type Stats struct {
+	Ownership map[string]int
+	// Ratings counts the entries per rating; index 0 is a rating of 1.
+	Ratings [10]int
+	// Platforms leaves out entries without a platform, most entries first.
+	Platforms []PlatformCount
+}
+
+// PlatformCount is a platform with the number of the user's entries on it.
+type PlatformCount struct {
+	Platform
+	Games int
+}
+
 // Store is the library on PostgreSQL. Every method acts only on the given
 // user's entries.
 type Store struct {
@@ -563,6 +579,38 @@ func (s *Store) Overview(ctx context.Context, userID string) (Overview, error) {
 		overview.Total += int(row.Games)
 	}
 	return overview, nil
+}
+
+// Stats counts the user's entries by ownership, with every one present, by
+// rating and by platform.
+func (s *Store) Stats(ctx context.Context, userID string) (Stats, error) {
+	stats := Stats{Ownership: make(map[string]int, len(ownerships))}
+	for _, ownership := range ownerships {
+		stats.Ownership[ownership] = 0
+	}
+	owned, err := s.q.OwnershipCounts(ctx, userID)
+	if err != nil {
+		return Stats{}, err
+	}
+	for _, row := range owned {
+		stats.Ownership[row.Ownership] = int(row.Games)
+	}
+	ratings, err := s.q.RatingCounts(ctx, userID)
+	if err != nil {
+		return Stats{}, err
+	}
+	for _, row := range ratings {
+		stats.Ratings[row.Rating-1] = int(row.Games)
+	}
+	platforms, err := s.q.PlatformCounts(ctx, userID)
+	if err != nil {
+		return Stats{}, err
+	}
+	stats.Platforms = make([]PlatformCount, len(platforms))
+	for index, row := range platforms {
+		stats.Platforms[index] = PlatformCount{Platform{ID: row.ID, Name: row.Name}, int(row.Games)}
+	}
+	return stats, nil
 }
 
 // Platforms returns the platforms of the user's entries, by name.

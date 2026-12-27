@@ -194,7 +194,7 @@ func upsertGame(ctx context.Context, q *catalogdb.Queries, game SourceGame, plat
 			return "", err
 		}
 		if game.Source == "igdb" {
-			if err := q.InsertRefreshJob(ctx, catalogdb.InsertRefreshJobParams{GameID: id, SourceUpdatedAt: sourceUpdatedAt(game)}); err != nil {
+			if err := q.InsertRefreshJob(ctx, catalogdb.InsertRefreshJobParams{GameID: id, SourceUpdatedAt: knownTime(game.SourceUpdatedAt)}); err != nil {
 				return "", err
 			}
 		}
@@ -234,11 +234,12 @@ func optional(value string) *string {
 	return &value
 }
 
-func sourceUpdatedAt(game SourceGame) *time.Time {
-	if game.SourceUpdatedAt.IsZero() {
+// knownTime returns nil for the zero time, which marks an unknown one.
+func knownTime(value time.Time) *time.Time {
+	if value.IsZero() {
 		return nil
 	}
-	return &game.SourceUpdatedAt
+	return &value
 }
 
 // assignParents links every batch game to the top of its parent chain. Stored

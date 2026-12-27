@@ -6,6 +6,7 @@ import {
   setResponseStatus,
   type H3Event,
 } from "h3";
+import { chartIds } from "#shared/catalog";
 import { retryAfterSeconds } from "#shared/http";
 import { requireSession } from "./auth/session";
 import { readLimited } from "./body";
@@ -23,10 +24,11 @@ const uuid = "[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}";
 const routes: [RegExp, readonly string[]][] = [
   [/^me$/, ["GET"]],
   [/^games$/, ["GET"]],
-  [/^games\/suggestions$/, ["GET"]],
+  [/^games\/(?:suggestions|charts)$/, ["GET"]],
+  [new RegExp(`^games/charts/(?:${chartIds.join("|")})$`), ["GET"]],
   [new RegExp(`^games/${uuid}$`), ["GET"]],
   [/^library$/, ["GET", "POST"]],
-  [/^library\/(?:overview|platforms|next-game)$/, ["GET"]],
+  [/^library\/(?:overview|stats|platforms|next-game)$/, ["GET"]],
   [/^library\/events$/, ["GET", "POST"]],
   [new RegExp(`^library/events/${uuid}$`), ["DELETE"]],
   [new RegExp(`^library/${uuid}$`), ["GET", "PATCH", "DELETE"]],

@@ -1,30 +1,29 @@
 <script setup lang="ts">
 import type { LibraryEntryView } from "#shared/library";
-/** One game as a line: what it is, when it was last played and where the user left off. */
-defineProps<{ entry: LibraryEntryView; meta: string; note?: string | null; returnTo: string }>();
+/** One game as a line that puts it in front when pressed. */
+defineProps<{ entry: LibraryEntryView; meta: string; disabled?: boolean }>();
+const emit = defineEmits<{ select: [] }>();
 </script>
 
 <template>
-  <li class="hairline flex items-center justify-between gap-4 py-3">
-    <NuxtLink
-      :to="{ path: `/games/${entry.gameId}`, query: { returnTo } }"
-      class="group/row flex min-w-0 flex-1 items-start gap-4 leading-snug text-foreground no-underline"
+  <li class="hairline py-1.5">
+    <button
+      type="button"
+      class="group/row flex w-full items-center gap-4 border-0 bg-transparent px-0 py-1.5 text-left leading-snug text-foreground hover:opacity-100"
+      :disabled="disabled"
+      @click="emit('select')"
     >
-      <span class="w-13 flex-none"
-        ><GameCover
-          :src="entry.game.coverUrl"
-          :title="entry.game.title"
-          variant="row"
-          :travels="entry.gameId"
+      <span class="w-11 flex-none"
+        ><GameCover :src="entry.game.coverUrl" :title="entry.game.title" variant="row"
       /></span>
-      <span class="grid min-w-0 gap-1">
-        <strong class="font-strong underline-offset-3 group-hover/row:underline">{{
-          entry.game.title
-        }}</strong>
-        <span class="text-sm text-muted-foreground">{{ meta }}</span>
-        <span v-if="note" class="text-base wrap-anywhere">{{ note }}</span>
+      <span class="grid min-w-0 flex-1 gap-1">
+        <strong
+          class="text-base font-strong wrap-anywhere underline-offset-3 group-hover/row:underline"
+          >{{ entry.game.title }}</strong
+        >
+        <span class="font-normal text-stage-foreground">{{ meta }}</span>
       </span>
-    </NuxtLink>
-    <slot />
+      <AppIcon name="forward" class="text-stage-foreground" />
+    </button>
   </li>
 </template>

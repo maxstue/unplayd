@@ -111,7 +111,7 @@ export interface paths {
         };
         /**
          * Notable games the caller does not have yet
-         * @description Recent and upcoming releases and the games most people play now, from IGDB. Up to six games per chart, best first; games in the caller's library are left out and no game repeats. The charts refresh once a day; without an IGDB answer the stored ones are returned, which may be empty.
+         * @description Recent and upcoming releases and the games most people play now, from IGDB. Up to six games per chart; games in the caller's library are left out and no game repeats. The charts refresh once a day; without an IGDB answer the stored ones are returned, which may be empty.
          */
         get: operations["getGameCharts"];
         put?: never;
@@ -131,7 +131,7 @@ export interface paths {
         };
         /**
          * One chart, page by page
-         * @description All stored games of a chart from IGDB, best first, at most 120, including games in the caller's library. Only the first page refreshes a stale chart; a refresh between two pages may move games, so clients drop repeated ones.
+         * @description All stored games of a chart from IGDB, at most 120, in the order GameCharts describes, including games in the caller's library. Only the first page refreshes a stale chart; a refresh between two pages may move games, so clients drop repeated ones.
          */
         get: operations["getGameChart"];
         put?: never;
@@ -397,11 +397,11 @@ export interface components {
             releasedAt: string | null;
         };
         GameCharts: {
-            /** @description The most awaited games of the last 60 days. */
+            /** @description The most awaited games of the last 60 days, latest release first. */
             recent: components["schemas"]["ChartGame"][];
-            /** @description The most awaited games of the next 120 days. */
+            /** @description The most awaited games of the next 120 days, next release first. */
             upcoming: components["schemas"]["ChartGame"][];
-            /** @description The games most people play now. */
+            /** @description The games most people play now, most played first. */
             played: components["schemas"]["ChartGame"][];
             /** @description True while a refresh is still running; a later request finds its result. */
             refreshPending: boolean;

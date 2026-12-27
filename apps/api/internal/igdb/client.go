@@ -254,24 +254,30 @@ func (g chartGame) releaseDay() time.Time {
 	return time.Time{}
 }
 
-// Chart returns up to limit games of a chart, best first. Release charts rank
-// by how many people awaited a game and only hold exact release days.
+// Chart returns up to limit games of a chart. Release charts hold the
+// games most people awaited, only those with an exact release day, sorted by
+// that day: the latest first for recent and the next first for upcoming ones.
 func (c *Client) Chart(ctx context.Context, chart catalog.Chart, now time.Time, limit int) ([]catalog.SourceChartGame, error) {
 	if limit < 1 || limit*chartSpares > maxResultLimit {
 		return nil, fmt.Errorf("%w: charts hold 1 to %d games", ErrRejected, maxResultLimit/chartSpares)
 	}
 	switch chart {
 	case catalog.ChartRecent:
-		return c.releases(ctx, now.Add(-recentWindow), now, limit)
+		games, err := c.releases(ctx, now.Add(-recentWindow), now, limit)
+		slices.SortStableFunc(games, func(a, b catalog.SourceChartGame) int { return b.ReleasedAt.Compare(a.ReleasedAt) })
+		return games, err
 	case catalog.ChartUpcoming:
-		return c.releases(ctx, now, now.Add(upcomingWindow), limit)
+		games, err := c.releases(ctx, now, now.Add(upcomingWindow), limit)
+		slices.SortStableFunc(games, func(a, b catalog.SourceChartGame) int { return a.ReleasedAt.Compare(b.ReleasedAt) })
+		return games, err
 	case catalog.ChartPlayed:
 		return c.mostPlayed(ctx, limit)
 	}
 	return nil, fmt.Errorf("%w: unsupported chart %q", ErrRejected, chart)
 }
 
-// releases returns the most awaited games released after from and until to.
+// releases returns the most awaited games released after from and until to,
+// the most awaited first.
 func (c *Client) releases(ctx context.Context, from, to time.Time, limit int) ([]catalog.SourceChartGame, error) {
 	games, err := c.chartGames(ctx, fmt.Sprintf(
 		"fields %s; where first_release_date > %d & first_release_date <= %d & hypes > 0 & %s; sort hypes desc; limit %d;",

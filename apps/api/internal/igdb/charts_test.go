@@ -47,6 +47,20 @@ func TestReleaseChartsOnlyHoldExactDaysAndNoEroticGames(t *testing.T) {
 	}
 }
 
+func TestReleaseChartsPickByInterestAndSortByDay(t *testing.T) {
+	// In the order of interest; 2 and 3 come out on the same day.
+	_, client := newFakeIGDB(t, respond(http.StatusOK, `[
+		{"id":2,"name":"B","first_release_date":1800200000,"release_dates":[{"date":1800200000,"date_format":0}]},
+		{"id":1,"name":"A","first_release_date":1800100000,"release_dates":[{"date":1800100000,"date_format":0}]},
+		{"id":3,"name":"C","first_release_date":1800200000,"release_dates":[{"date":1800200000,"date_format":0}]},
+		{"id":4,"name":"Least awaited","first_release_date":1800300000,"release_dates":[{"date":1800300000,"date_format":0}]}]`))
+	for chart, want := range map[catalog.Chart]string{catalog.ChartRecent: "2,3,1", catalog.ChartUpcoming: "1,2,3"} {
+		if games, err := client.Chart(t.Context(), chart, chartNow, 3); err != nil || externalIDs(games) != want {
+			t.Errorf("%s = %s, %v; want %s", chart, externalIDs(games), err, want)
+		}
+	}
+}
+
 func TestPlayedChartKeepsThePopularityOrder(t *testing.T) {
 	_, client := newFakeIGDB(t, func(w http.ResponseWriter, r *http.Request) {
 		query := readBody(t, r)

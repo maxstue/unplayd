@@ -16,9 +16,9 @@ import (
 type Chart string
 
 const (
-	// ChartRecent holds the most awaited games released lately.
+	// ChartRecent holds the most awaited games released lately, latest first.
 	ChartRecent Chart = "recent"
-	// ChartUpcoming holds the most awaited games with a fixed release day soon.
+	// ChartUpcoming holds the most awaited games with a fixed release day soon, next first.
 	ChartUpcoming Chart = "upcoming"
 	// ChartPlayed holds the games most people play right now.
 	ChartPlayed Chart = "played"

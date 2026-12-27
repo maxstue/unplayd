@@ -195,7 +195,7 @@ type Source interface {
 	// UpdatedAt returns when the provider last changed each game, keyed by
 	// external ID, in one lightweight request. Unknown games are omitted.
 	UpdatedAt(ctx context.Context, externalIDs []string) (map[string]time.Time, error)
-	// Chart returns up to limit distinct games of a chart as of now, best first.
+	// Chart returns up to limit distinct games of a chart as of now, in the chart's order.
 	Chart(ctx context.Context, chart Chart, now time.Time, limit int) ([]SourceChartGame, error)
 }
 

@@ -8,15 +8,14 @@ const sections = [
   { path: "/dashboard", label: "Übersicht", icon: "home" },
   { path: "/library", label: "Bibliothek", icon: "shelf" },
   { path: "/next-game", label: "Nächstes Spiel", short: "Würfeln", icon: "die" },
-  { path: "/diary", label: "Tagebuch", icon: "diary" },
-  { path: "/", label: "Suche", icon: "search" },
+  { path: "/diary", label: "Rückblick", icon: "diary" },
 ] as const;
-// A game page belongs to the section it was opened from.
+// A game page belongs to the section it was opened from; the overview holds the search.
 const section = computed(() => {
   const path = route.path.startsWith("/games/")
-    ? (libraryReturnPath(route.query.returnTo) ?? "/")
+    ? (libraryReturnPath(route.query.returnTo) ?? "/dashboard")
     : route.path;
-  return path.split("?")[0];
+  return path.match(/^\/[^/?]*/)?.[0];
 });
 const knownEntries = useKnownEntries();
 watch(userId, (current, previous) => {

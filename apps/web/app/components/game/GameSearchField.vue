@@ -4,6 +4,7 @@ const props = defineProps<{ query: string; enabled: boolean }>();
 const emit = defineEmits<{
   search: [query: string];
   select: [game: GameCardModel, query: string];
+  clear: [];
 }>();
 const draft = ref(props.query);
 const focused = ref(false);
@@ -183,7 +184,7 @@ function focusout(event: FocusEvent) {
 
 <template>
   <form ref="form" role="search" class="relative" @submit.prevent="submit()" @focusout="focusout">
-    <label :for="inputId">Spiele suchen</label>
+    <label class="sr-only" :for="inputId">Spiele suchen</label>
     <div class="relative">
       <div
         class="flex items-center gap-3 rounded-lg border border-input bg-card pr-[0.3rem] pl-3.5 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring"
@@ -200,7 +201,7 @@ function focusout(event: FocusEvent) {
           :aria-controls="listId"
           :aria-activedescendant="activeKey && optionId(activeKey)"
           name="query"
-          placeholder="Spielnamen eingeben …"
+          placeholder="Spiel suchen oder hinzufügen …"
           minlength="2"
           maxlength="200"
           autocomplete="off"
@@ -221,6 +222,7 @@ function focusout(event: FocusEvent) {
             draft = '';
             dismiss();
             input?.focus();
+            emit('clear');
           "
         >
           <svg
@@ -324,7 +326,7 @@ function focusout(event: FocusEvent) {
         </ul>
       </div>
     </div>
-    <p :id="hintId" class="mt-2 text-compact text-muted-foreground">
+    <p :id="hintId" class="sr-only">
       {{
         valid
           ? "Mit Enter oder der Lupe alle Treffer anzeigen."

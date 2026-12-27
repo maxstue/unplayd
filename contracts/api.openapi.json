@@ -554,6 +554,40 @@
         }
       }
     },
+    "/library/stats": {
+      "get": {
+        "operationId": "libraryStats",
+        "summary": "Count entries by ownership, rating and platform",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryStats"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
     "/library/platforms": {
       "get": {
         "operationId": "libraryPlatforms",
@@ -1551,6 +1585,65 @@
           }
         },
         "required": ["total", "statuses"]
+      },
+      "LibraryStats": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "ownership": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "owned": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "wishlist": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "subscription": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": ["owned", "wishlist", "subscription"]
+          },
+          "ratings": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "minItems": 10,
+            "maxItems": 10,
+            "description": "Entries per rating, from 1 to 10."
+          },
+          "platforms": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "games": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "required": ["id", "name", "games"]
+            },
+            "description": "Entries per platform, most first; entries without a platform are left out."
+          }
+        },
+        "required": ["ownership", "ratings", "platforms"]
       },
       "LibraryPlatforms": {
         "type": "object",

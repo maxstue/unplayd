@@ -255,7 +255,7 @@ async function startGame() {
           <button v-if="platformId" type="button" @click="showAllPlatforms()">
             Alle Plattformen
           </button>
-          <NuxtLink v-else to="/" class="button inline-block">Spiele entdecken</NuxtLink>
+          <NuxtLink v-else to="/dashboard" class="button inline-block">Spiele entdecken</NuxtLink>
         </div>
 
         <article

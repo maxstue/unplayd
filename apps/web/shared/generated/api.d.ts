@@ -160,6 +160,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/library/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Count entries by ownership, rating and platform */
+        get: operations["libraryStats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/library/platforms": {
         parameters: {
             query?: never;
@@ -473,6 +490,22 @@ export interface components {
                 completed: number;
                 dropped: number;
             };
+        };
+        LibraryStats: {
+            ownership: {
+                owned: number;
+                wishlist: number;
+                subscription: number;
+            };
+            /** @description Entries per rating, from 1 to 10. */
+            ratings: number[];
+            /** @description Entries per platform, most first; entries without a platform are left out. */
+            platforms: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                games: number;
+            }[];
         };
         LibraryPlatforms: {
             /** @description Platforms of the caller's entries, by name. */
@@ -917,6 +950,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LibraryOverview"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    libraryStats: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Request-ID"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryStats"];
                 };
             };
             401: components["responses"]["Unauthorized"];

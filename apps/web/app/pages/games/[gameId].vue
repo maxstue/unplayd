@@ -14,10 +14,13 @@ const route = useRoute();
 const returnTo = computed(() => libraryReturnPath(route.query.returnTo));
 const backLabel = computed(() => {
   if (!returnTo.value) {
-    return "Zurück zur Suche";
+    return route.query.query ? "Zurück zur Suche" : "Zurück zur Übersicht";
   }
   if (returnTo.value.startsWith("/next-game")) {
     return "Zurück zur Spielauswahl";
+  }
+  if (returnTo.value.startsWith("/diary/stats")) {
+    return "Zurück zur Statistik";
   }
   if (returnTo.value.startsWith("/diary")) {
     return "Zurück zum Tagebuch";
@@ -233,7 +236,7 @@ async function addToLibrary() {
   <section>
     <PageBackground :loading="!detail && !error" :src="detail?.game.coverUrl" />
     <NuxtLink
-      :to="returnTo ?? { path: '/', query: { query: route.query.query } }"
+      :to="returnTo ?? { path: '/dashboard', query: { query: route.query.query } }"
       class="mb-6 inline-block py-2 text-sm text-stage-foreground"
       >{{ backLabel }}</NuxtLink
     >

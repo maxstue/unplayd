@@ -219,6 +219,12 @@ function filter(key: "platformId" | "favorite" | "sort", value?: string) {
         Nur Favoriten
       </button>
       <NuxtLink
+        v-if="filters.status === 'backlog'"
+        :to="{ path: '/next-game', query: { platformId: filters.platformId } }"
+        class="button button-secondary inline-flex items-center gap-2"
+        ><AppIcon name="die" />Daraus würfeln</NuxtLink
+      >
+      <NuxtLink
         v-if="filters.platformId || filters.favorite || filters.cursor"
         class="button button-ghost"
         to="/library"
@@ -252,7 +258,7 @@ function filter(key: "platformId" | "favorite" | "sort", value?: string) {
               : "Entdecke ein Spiel und füge es deiner Bibliothek hinzu."
           }}
         </p>
-        <NuxtLink to="/" class="button mt-4 inline-block">Spiele entdecken</NuxtLink>
+        <NuxtLink to="/dashboard" class="button mt-4 inline-block">Spiele entdecken</NuxtLink>
       </div>
       <section v-for="shelf in shelves" :key="shelf.key" class="not-first:mt-9">
         <div v-if="shelf.key" class="mb-3 flex items-baseline gap-3.5">

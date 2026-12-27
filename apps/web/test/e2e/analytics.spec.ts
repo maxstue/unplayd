@@ -41,7 +41,7 @@ test("records events without search terms, cookies or browser storage", async ({
     }
   });
   // The token is runtime configuration in the page; the shared test server runs without one.
-  await page.route(`${origin}/?query=*`, async (route) => {
+  await page.route(`${origin}/dashboard?query=*`, async (route) => {
     const response = await route.fetch();
     const html = await response.text();
     expect(html).toContain('posthogKey:""');
@@ -50,7 +50,7 @@ test("records events without search terms, cookies or browser storage", async ({
       body: html.replace('posthogKey:""', 'posthogKey:"phc_test"'),
     });
   });
-  await page.goto("/?query=Hollow");
+  await page.goto("/dashboard?query=Hollow");
   await expect(page.getByRole("heading", { name: /Suchergebnisse/ })).toBeVisible();
   await page.evaluate(() => {
     setTimeout(() => {
@@ -77,7 +77,7 @@ test("records events without search terms, cookies or browser storage", async ({
 
 test("loads and sends nothing without a project token", async ({ page }) => {
   const events = await captureEvents(page);
-  await page.goto("/?query=Hollow");
+  await page.goto("/dashboard?query=Hollow");
   await expect(page.getByRole("heading", { name: /Suchergebnisse/ })).toBeVisible();
   await page.waitForLoadState("networkidle");
   expect(events).toEqual([]);

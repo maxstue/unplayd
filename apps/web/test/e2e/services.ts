@@ -233,6 +233,22 @@ async function library(
     }
     return json(response, { total: entries.length, statuses });
   }
+  if (path === "/library/stats") {
+    const ownership = { owned: 0, wishlist: 0, subscription: 0 };
+    const ratings = Array.from({ length: 10 }, () => 0);
+    for (const item of entries) {
+      ownership[item.ownership]++;
+      if (item.rating) {
+        ratings[item.rating - 1]!++;
+      }
+    }
+    const games = entries.filter((item) => item.platformId).length;
+    return json(response, {
+      ownership,
+      ratings,
+      platforms: games ? [{ ...platform, games }] : [],
+    });
+  }
   if (path === "/library/platforms") {
     return json(response, { items: entries.some((item) => item.platformId) ? [platform] : [] });
   }

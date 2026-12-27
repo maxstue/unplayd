@@ -208,6 +208,24 @@ func (a api) libraryOverview(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"total": overview.Total, "statuses": overview.Statuses})
 }
 
+type platformCountDTO struct {
+	platformDTO
+	Games int `json:"games"`
+}
+
+func (a api) libraryStats(w http.ResponseWriter, r *http.Request) {
+	stats, err := a.library.Stats(r.Context(), currentUser(r).ID)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	platforms := make([]platformCountDTO, len(stats.Platforms))
+	for index, platform := range stats.Platforms {
+		platforms[index] = platformCountDTO{platformDTO(platform.Platform), platform.Games}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ownership": stats.Ownership, "ratings": stats.Ratings, "platforms": platforms})
+}
+
 func (a api) libraryPlatforms(w http.ResponseWriter, r *http.Request) {
 	platforms, err := a.library.Platforms(r.Context(), currentUser(r).ID)
 	if err != nil {

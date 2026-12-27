@@ -38,7 +38,9 @@ watch(userId, (current, previous) => {
       >Zum Inhalt</a
     >
     <header class="app-header z-30 tablet:sticky tablet:top-0">
-      <div class="page-width flex flex-wrap items-center gap-x-6 max-tablet:gap-x-2">
+      <div
+        class="page-width flex flex-wrap items-center gap-x-6 max-tablet:gap-x-2 stage:flex-nowrap"
+      >
         <NuxtLink
           :to="signedIn ? '/dashboard' : '/'"
           class="mr-auto inline-flex min-h-16 items-center text-[1.3125rem] font-bold tracking-[-0.045em] text-foreground no-underline tablet:mr-0"

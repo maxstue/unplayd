@@ -58,7 +58,7 @@ async function clear() {
   </button>
   <GameSearchField
     ref="field"
-    class="max-stage:order-last max-stage:mb-3 max-stage:basis-full stage:ml-auto stage:max-w-96 stage:flex-1"
+    class="max-stage:order-last max-stage:mb-3 max-stage:basis-full stage:ml-auto stage:w-72 stage:min-w-0 stage:focus-within:w-96 stage:motion-safe:transition-[width]"
     :class="!onOverview && !opened && 'max-stage:hidden'"
     :query="query"
     enabled

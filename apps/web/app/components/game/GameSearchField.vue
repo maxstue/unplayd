@@ -188,13 +188,21 @@ function focusout(event: FocusEvent) {
     <label class="sr-only" :for="inputId">Spiele suchen</label>
     <div class="relative">
       <div
-        class="flex items-center gap-3 rounded-lg border border-input bg-card pr-[0.3rem] pl-3.5 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring"
+        class="flex items-center rounded-full bg-foreground/10 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring hover:bg-foreground/15"
       >
+        <button
+          type="submit"
+          class="grid w-11 flex-none place-items-center border-0 bg-transparent p-0 text-stage-foreground disabled:opacity-100"
+          aria-label="Suche starten"
+          :disabled="!valid"
+        >
+          <AppIcon name="search" />
+        </button>
         <input
           :id="inputId"
           ref="input"
           v-model="draft"
-          class="min-w-0 border-0 bg-transparent px-0 py-[0.8rem] text-md outline-none [&::-webkit-search-cancel-button]:hidden"
+          class="min-w-0 rounded-none border-0 bg-transparent py-0 pr-4 pl-0 text-md text-ellipsis outline-none placeholder:text-stage-foreground [&::-webkit-search-cancel-button]:hidden"
           type="search"
           role="combobox"
           aria-autocomplete="list"
@@ -218,7 +226,7 @@ function focusout(event: FocusEvent) {
         <button
           v-if="draft"
           type="button"
-          class="grid min-w-11 place-items-center border-0 bg-transparent p-2 text-muted-foreground"
+          class="grid w-11 flex-none place-items-center border-0 bg-transparent p-0 text-stage-foreground"
           aria-label="Suchfeld leeren"
           @click="
             draft = '';
@@ -227,34 +235,7 @@ function focusout(event: FocusEvent) {
             emit('clear');
           "
         >
-          <svg
-            class="size-5 flex-none"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.8"
-            aria-hidden="true"
-          >
-            <path d="m6 6 12 12M6 18 18 6" />
-          </svg>
-        </button>
-        <button
-          type="submit"
-          class="grid min-w-11 place-items-center border-0 bg-transparent p-2 text-muted-foreground"
-          aria-label="Suche starten"
-          :disabled="!valid"
-        >
-          <svg
-            class="size-5 flex-none text-primary"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.8"
-            aria-hidden="true"
-          >
-            <circle cx="10.5" cy="10.5" r="7.5" />
-            <path d="m16 16 6 6" />
-          </svg>
+          <AppIcon name="close" />
         </button>
       </div>
       <!-- Options keep focus in the input: mousedown.prevent stops the blur before the click. -->

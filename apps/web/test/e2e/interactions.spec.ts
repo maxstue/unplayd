@@ -794,9 +794,11 @@ test("the overview pauses a running game and picks it up again", async ({ page, 
   await startKnight(request);
   await page.goto("/dashboard");
   await page.getByRole("button", { name: "Hollow Knight pausieren" }).click();
-  const paused = page.getByRole("region", { name: "Liegt gerade" });
-  await expect(paused.getByRole("link", { name: /Hollow Knight/ })).toBeVisible();
-  await paused.getByRole("button", { name: "Hollow Knight weiterspielen" }).click();
+  const paused = page.getByRole("region", { name: "Pausiert" });
+  // Picking a listed game puts it in front, where its actions are.
+  await paused.getByRole("button", { name: /Hollow Knight/ }).click();
+  await expect(page.getByRole("heading", { name: "Hollow Knight", level: 1 })).toBeFocused();
+  await page.getByRole("button", { name: "Hollow Knight weiterspielen" }).click();
   await expect(paused).toBeHidden();
   await expect(page.getByRole("heading", { name: "Hollow Knight", level: 1 })).toBeVisible();
   expect((await knightEntry(request))?.status).toBe("playing");

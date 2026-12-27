@@ -324,10 +324,11 @@ async function addToLibrary() {
       <PlayedToday
         v-if="entry?.status === 'playing'"
         class="mt-12"
-        :entries="[entry]"
+        :entry="entry"
         :disabled="timeline.saving.value || entryBusy"
         :log="timeline.log"
-      />
+        ><template #heading><h2 class="mb-3">Heute gespielt?</h2></template></PlayedToday
+      >
       <div class="mt-12 grid grid-cols-2 items-start gap-x-14 gap-y-12 max-stage:grid-cols-1">
         <template v-if="entry">
           <div v-if="timeline.failed.value" role="alert">

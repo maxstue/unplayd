@@ -9,6 +9,7 @@ import {
   type LibraryPatch,
   type PlayStatus,
 } from "#shared/library";
+import type { Command } from "~/utils/commands";
 definePageMeta({ middleware: "auth", key: (route) => route.params.gameId as string });
 const route = useRoute();
 const returnTo = computed(() => libraryReturnPath(route.query.returnTo));
@@ -234,6 +235,33 @@ async function addToLibrary() {
     saving.value = false;
   }
 }
+
+useCommands(() => {
+  if (!canWritePersonal.value || entryBusy.value || saving.value) {
+    return [];
+  }
+  const current = entry.value;
+  const statuses = Object.entries(statusLabels) as [PlayStatus, string][];
+  return [
+    {
+      id: "favorite",
+      label: current?.favorite ? "Aus Favoriten entfernen" : "Als Favorit markieren",
+      group: "Auf dieser Seite",
+      hotkey: "F",
+      run: toggleFavorite,
+    },
+    // The digit is the position of the status in the picker.
+    ...statuses
+      .map(([status, label], index) => ({
+        id: `status-${status}`,
+        label: `Status: ${label}`,
+        group: "Auf dieser Seite" as const,
+        hotkey: ["S", `${index + 1}`] as Command["hotkey"],
+        run: () => changeStatus(status),
+      }))
+      .filter(({ id }) => current && id !== `status-${current.status}`),
+  ];
+});
 </script>
 
 <template>

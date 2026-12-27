@@ -122,6 +122,19 @@ const announcement = computed(() => {
   }
   return onlyCandidate.value ? `${title}: ${onlyCandidateText}` : `${title} gewürfelt.`;
 });
+useCommands(() =>
+  starting.value || completing.value
+    ? []
+    : [
+        {
+          id: "draw",
+          label: entry.value ? "Nochmal würfeln" : "Würfeln",
+          group: "Auf dieser Seite",
+          hotkey: "W",
+          run: draw,
+        },
+      ],
+);
 const addedMonth = (createdAt: string) =>
   new Date(createdAt).toLocaleDateString("de", { month: "short", year: "numeric" });
 function selectPlatform(value: string) {

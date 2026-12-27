@@ -28,6 +28,20 @@ async function toggle() {
     field.value?.focus();
   }
 }
+useCommands(() => [
+  {
+    id: "search",
+    label: "Spiel suchen",
+    group: "Allgemein",
+    keywords: "hinzufügen finden",
+    hotkey: "/",
+    run: async () => {
+      opened.value = true;
+      await nextTick();
+      field.value?.focus();
+    },
+  },
+]);
 async function search(term: string) {
   if (onOverview.value && term === query.value) {
     attempt.value++;

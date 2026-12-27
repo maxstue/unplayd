@@ -241,6 +241,7 @@ async function library(
     const candidates = entries.filter(
       (item) =>
         item.status === "backlog" &&
+        item.ownership !== "wishlist" &&
         (!has("platformId") || item.platformId === param("platformId")),
     );
     const drawn =
@@ -255,7 +256,11 @@ async function library(
       (item) =>
         (!has("status") || item.status === param("status")) &&
         (!has("platformId") || item.platformId === param("platformId")) &&
-        (!has("favorite") || item.favorite),
+        (!has("favorite") || item.favorite) &&
+        (!has("playable") || item.ownership !== "wishlist") &&
+        view(item)
+          .game.title.toLowerCase()
+          .includes(param("query")?.toLowerCase() ?? ""),
     );
     return json(response, { items: items.map(view), nextCursor: null });
   }

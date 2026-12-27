@@ -3,10 +3,12 @@ import type { GameDetailView } from "#shared/catalog";
 import {
   libraryReturnPath,
   ownershipLabels,
+  platformLabel,
   ratingWords,
   statusLabels,
   type LibraryEntryView,
   type LibraryPatch,
+  type Ownership,
   type PlayStatus,
 } from "#shared/library";
 definePageMeta({ middleware: "auth", key: (route) => route.params.gameId as string });
@@ -52,7 +54,7 @@ const timeline = useTimeline(
   useNotify(),
 );
 const knownEntries = useKnownEntries();
-const ownership = ref<keyof typeof ownershipLabels>("owned");
+const ownership = ref<Ownership>("owned");
 const platformId = ref("");
 const saving = ref(false);
 const saveError = ref("");
@@ -76,7 +78,7 @@ watch(
 useHead({ title: () => `${detail.value?.game.title ?? "Spieldetails"} · Unplayd` });
 
 /**
- * Writes favorite, rating or note. Without an entry, the first write adds the game to the wishlist
+ * Writes everything but the status. Without an entry, the first write adds the game to the wishlist
  * in the backlog; the API answers with the saved entry either way.
  */
 async function writePersonal(change: Omit<LibraryPatch, "status">) {
@@ -101,6 +103,43 @@ async function writePersonal(change: Omit<LibraryPatch, "status">) {
   } finally {
     personalSaving.value = false;
   }
+}
+
+/** The game's platforms, plus the entry's own if the catalog no longer lists it. */
+const platformChoices = computed(() => {
+  const platforms = detail.value?.game.platforms ?? [];
+  const own = entry.value?.platform;
+  return own && !platforms.some(({ id: known }) => known === own.id)
+    ? [...platforms, own]
+    : platforms;
+});
+
+/** Shows the new ownership or platform immediately and restores the previous one on failure. */
+async function changeOwnership(change: { ownership: Ownership } | { platformId: string | null }) {
+  const before = entry.value;
+  if (!before || entryBusy.value) {
+    return;
+  }
+  entry.value =
+    "ownership" in change
+      ? { ...before, ...change }
+      : {
+          ...before,
+          platform: platformChoices.value.find((item) => item.id === change.platformId) ?? null,
+        };
+  if (await writePersonal(change)) {
+    notify.success(
+      `${quotedTitle()}: ${"ownership" in change ? ownershipLabels[change.ownership] : platformLabel(entry.value)} gespeichert.`,
+      toastKey,
+    );
+    return;
+  }
+  // Restore only these two; a status changed meanwhile stays.
+  entry.value = { ...entry.value, ownership: before.ownership, platform: before.platform };
+  notify.error(
+    `${quotedTitle()}: Die Änderung konnte nicht gespeichert werden. Bitte versuche es erneut.`,
+    toastKey,
+  );
 }
 
 async function toggleFavorite() {
@@ -318,6 +357,16 @@ async function addToLibrary() {
           Bibliothek hinzu.
         </p>
       </div>
+      <OwnershipFields
+        v-if="entry"
+        class="mt-5 max-w-lg"
+        :ownership="entry.ownership"
+        :platform-id="entry.platform?.id ?? ''"
+        :platforms="platformChoices"
+        :disabled="entryBusy"
+        @ownership="changeOwnership({ ownership: $event })"
+        @platform="changeOwnership({ platformId: $event || null })"
+      />
       <PlayedToday
         v-if="entry?.status === 'playing'"
         class="mt-12"
@@ -349,27 +398,14 @@ async function addToLibrary() {
           @submit.prevent="addToLibrary()"
         >
           <h2>Zu deiner Bibliothek hinzufügen</h2>
-          <div>
-            <label for="ownership">Besitz</label
-            ><select id="ownership" v-model="ownership" :disabled="saving">
-              <option value="owned">In Besitz</option>
-              <option value="wishlist">Wunschliste</option>
-              <option value="subscription">Abonnement</option>
-            </select>
-          </div>
-          <div>
-            <label for="platform">Plattform</label
-            ><select id="platform" v-model="platformId" :disabled="saving">
-              <option value="">Keine Plattform auswählen</option>
-              <option
-                v-for="platform in detail.game.platforms"
-                :key="platform.id"
-                :value="platform.id"
-              >
-                {{ platform.name }}
-              </option>
-            </select>
-          </div>
+          <OwnershipFields
+            :ownership="ownership"
+            :platform-id="platformId"
+            :platforms="detail.game.platforms"
+            :disabled="saving"
+            @ownership="ownership = $event"
+            @platform="platformId = $event"
+          />
           <button type="submit" class="max-phone:w-full" :disabled="saving">
             {{ saving ? "Wird hinzugefügt …" : "Zur Bibliothek hinzufügen" }}
           </button>

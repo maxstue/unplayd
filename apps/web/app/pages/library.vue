@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
   libraryFilters,
+  queryMaxLength,
   statusLabels,
   timeSort,
   type LibraryEntryView,
@@ -151,6 +152,58 @@ function metaOf(entry: LibraryEntryView) {
 const filtered = computed(
   () => !!(filters.value.status || filters.value.platformId || filters.value.favorite),
 );
+/** The title search as typed; the address follows once typing pauses. */
+const search = ref(filters.value.query ?? "");
+let searched = filters.value.query;
+let searchTimer: ReturnType<typeof setTimeout> | undefined;
+function searchNow() {
+  clearTimeout(searchTimer);
+  const query = libraryFilters({ query: search.value }).query;
+  if (query !== filters.value.query) {
+    searched = query;
+    void router.replace({
+      path: "/library",
+      query: { ...filters.value, query, cursor: undefined },
+    });
+  }
+}
+function searchSoon() {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(searchNow, 250);
+}
+watch(
+  () => filters.value.query,
+  (query) => {
+    // Going back or resetting the filters changes the field, the own search must not: typing goes on.
+    if (query !== searched) {
+      clearTimeout(searchTimer);
+      searched = query;
+      search.value = query ?? "";
+    }
+  },
+);
+// A late search would call the user back to this page.
+onBeforeRouteLeave(() => clearTimeout(searchTimer));
+const emptyState = computed(() => {
+  if (filters.value.query) {
+    return {
+      title: `Kein Spiel mit „${filters.value.query}“ im Titel`,
+      hint: "Ändere die Suche oder die Filter, oder such das Spiel im Katalog.",
+      link: "Im Katalog suchen",
+    };
+  }
+  return filtered.value || filters.value.cursor
+    ? {
+        title: "Keine Spiele auf dieser Seite",
+        hint: "Ändere die Filter oder kehre zur ersten Seite zurück.",
+        link: "Spiele entdecken",
+      }
+    : {
+        title: "Deine Bibliothek wartet auf das erste Spiel",
+        hint: "Entdecke ein Spiel und füge es deiner Bibliothek hinzu.",
+        link: "Spiele entdecken",
+      };
+});
 function filter(key: "platformId" | "favorite" | "sort", value?: string) {
   return router.push({
     path: "/library",
@@ -181,6 +234,20 @@ function filter(key: "platformId" | "favorite" | "sort", value?: string) {
       >
     </nav>
     <div class="mt-5 mb-7 flex flex-wrap items-center gap-2">
+      <form role="search" class="basis-56 max-phone:basis-full" @submit.prevent="searchNow()">
+        <label class="sr-only" for="library-search">Bibliothek durchsuchen</label>
+        <input
+          id="library-search"
+          v-model="search"
+          type="search"
+          class="py-2"
+          placeholder="Titel suchen …"
+          :maxlength="queryMaxLength"
+          autocomplete="off"
+          enterkeyhint="search"
+          @input="searchSoon()"
+        />
+      </form>
       <fieldset class="segments" aria-label="Ordnen">
         <button
           v-for="order in orders"
@@ -219,7 +286,7 @@ function filter(key: "platformId" | "favorite" | "sort", value?: string) {
         Nur Favoriten
       </button>
       <NuxtLink
-        v-if="filters.platformId || filters.favorite || filters.cursor"
+        v-if="filters.query || filters.platformId || filters.favorite || filters.cursor"
         class="button button-ghost"
         to="/library"
         >Filter zurücksetzen</NuxtLink
@@ -237,22 +304,14 @@ function filter(key: "platformId" | "favorite" | "sort", value?: string) {
       <button type="button" class="mt-4" @click="refresh()">Erneut versuchen</button>
     </div>
     <template v-if="page">
-      <div v-if="!page.items.length && !pending" class="state-message">
-        <h2>
-          {{
-            filtered || filters.cursor
-              ? "Keine Spiele auf dieser Seite"
-              : "Deine Bibliothek wartet auf das erste Spiel"
-          }}
-        </h2>
-        <p>
-          {{
-            filtered || filters.cursor
-              ? "Ändere die Filter oder kehre zur ersten Seite zurück."
-              : "Entdecke ein Spiel und füge es deiner Bibliothek hinzu."
-          }}
-        </p>
-        <NuxtLink to="/" class="button mt-4 inline-block">Spiele entdecken</NuxtLink>
+      <div v-if="!page.items.length && !pending && !refreshing" class="state-message">
+        <h2 class="wrap-anywhere">{{ emptyState.title }}</h2>
+        <p>{{ emptyState.hint }}</p>
+        <NuxtLink
+          :to="{ path: '/', query: { query: filters.query } }"
+          class="button mt-4 inline-block"
+          >{{ emptyState.link }}</NuxtLink
+        >
       </div>
       <section v-for="shelf in shelves" :key="shelf.key" class="not-first:mt-9">
         <div v-if="shelf.key" class="mb-3 flex items-baseline gap-3.5">

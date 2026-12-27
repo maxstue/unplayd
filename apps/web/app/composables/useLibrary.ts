@@ -27,6 +27,12 @@ function confirmation(entry: LibraryEntryView, change?: LibraryChange) {
   }
   return change.favorite ? `${title} als Favorit gespeichert.` : `${title} aus Favoriten entfernt.`;
 }
+/** Whether only the searched title differs, so the listed entries stay a useful preview. */
+function searchedOn(next: LibraryFilters, previous?: LibraryFilters) {
+  const others = ({ status, platformId, favorite, sort }: LibraryFilters) =>
+    JSON.stringify([status, platformId, favorite, sort]);
+  return !!previous && next.query !== previous.query && others(next) === others(previous);
+}
 /**
  * Loads a library page for the current filters and applies optimistic status, favorite and removal
  * changes. Failed mutations restore the previous page.
@@ -35,7 +41,8 @@ function confirmation(entry: LibraryEntryView, change?: LibraryChange) {
  * a confirmed write is reported as success although a following refresh may fail, and optimistic
  * changes alone report nothing.
  *
- * @param filters - Current {@link LibraryFilters}; changes reload the page.
+ * @param filters - Current {@link LibraryFilters}; changes reload the page. While
+ *   only the searched title changes, the previous entries stay until the new ones arrive.
  * @param transport - {@link LibraryTransport} for listing and mutating entries.
  * @param enabled - Pauses loading while `false`.
  * @param notify - {@link Notifier} for confirmed and failed writes, keyed per game.
@@ -79,8 +86,10 @@ export function useLibrary(
   }
   watch(
     [filters, enabled],
-    () => {
-      page.value = null;
+    ([next], [previous]) => {
+      if (!searchedOn(next, previous)) {
+        page.value = null;
+      }
       if (enabled.value) {
         void refresh();
       } else {

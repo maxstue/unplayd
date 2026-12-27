@@ -13,7 +13,7 @@ export interface NextGameTransport {
 }
 
 /**
- * Draws random games from the own backlog. Drawing never changes any state; only {@link start}
+ * Draws random games from the own backlog, without the wishlist. Drawing never changes any state; only {@link start}
  * sets the drawn game to `playing`, and only {@link complete} then marks it as `completed`. A
  * redraw excludes the current game, so returning the same game again means it is the only
  * candidate.
@@ -23,7 +23,7 @@ export interface NextGameTransport {
  * @returns Reactive draw state plus `draw`, `start` and `complete`.
  */
 export function useNextGame(platformId: Ref<string | undefined>, transport: NextGameTransport) {
-  /** `undefined` before the first draw, `null` when no backlog game matches. */
+  /** `undefined` before the first draw, `null` when no playable backlog game matches. */
   const entry = ref<LibraryEntryView | null>();
   const drawing = ref(false);
   const failed = ref(false);

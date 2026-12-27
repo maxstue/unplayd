@@ -187,6 +187,23 @@ it("passes status, platform and opaque cursor and discards late results after a 
   expect(flow.page.value).toEqual(latest);
 });
 
+it("keeps the listed entries only while the searched title changes", async () => {
+  const { flow, transport, filters, initial } = await setup();
+  const found = deferred<LibraryPageView>();
+  transport.list.mockReturnValueOnce(found.promise);
+  filters.value = { query: "had" };
+  expect(transport.list.mock.lastCall![0]).toEqual({ query: "had" });
+  expect(flow.page.value).toEqual(initial);
+  expect(flow.refreshing.value).toBe(true);
+  const latest = fixture();
+  found.resolve(latest);
+  await vi.waitFor(() => expect(flow.refreshing.value).toBe(false));
+  expect(flow.page.value).toEqual(latest);
+  transport.list.mockReturnValueOnce(new Promise(() => {}));
+  filters.value = { query: "hades", status: "playing" };
+  expect(flow.page.value).toBeNull();
+});
+
 it("does not restore an obsolete page when a pending mutation fails after navigation", async () => {
   const { flow, transport, filters, notify, id } = await setup();
   const pending = deferred<unknown>();
@@ -288,6 +305,11 @@ it("validates URL filters and permits only local library return destinations", (
   expect(libraryReturnPath(path)).toBe(path);
   expect(libraryFilters({ sort: "title" })).toEqual({ sort: "title" });
   expect(libraryFilters({ sort: "rating" })).toEqual({});
+  expect(libraryFilters({ query: " wild hunt " })).toEqual({ query: "wild hunt" });
+  expect(libraryFilters({ query: "🎮".repeat(200) })).toEqual({ query: "🎮".repeat(200) });
+  for (const query of ["", "  ", "a".repeat(201), ["a"]]) {
+    expect(libraryFilters({ query })).toEqual({});
+  }
   expect(libraryReturnPath("/diary?year=2025")).toBe("/diary?year=2025");
   expect(libraryReturnPath("/diary/../sign-in")).toBeNull();
   expect(libraryReturnPath("/dashboard")).toBe("/dashboard");

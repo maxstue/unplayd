@@ -201,6 +201,57 @@ test("library load and removal failures allow recovery without losing the entry"
   ).toBeVisible();
 });
 
+test("the library is searched by title while typing", async ({ page, request }) => {
+  await request.patch(`http://127.0.0.1:9347/library/${celeste}`, {
+    headers: { authorization: "Bearer alice" },
+    data: { favorite: true },
+  });
+  await page.goto("/library");
+  const knightTitle = page.getByRole("heading", { name: "Hollow Knight", exact: true });
+  const celesteTitle = page.getByRole("heading", { name: "Celeste", exact: true });
+  await expect(knightTitle).toBeVisible();
+  const field = page.getByRole("searchbox", { name: "Bibliothek durchsuchen" });
+  await field.pressSequentially("cele");
+  await expect(page).toHaveURL(/\/library\?query=cele$/);
+  await expect(knightTitle).toBeHidden();
+  await expect(celesteTitle).toBeVisible();
+  await expect(field).toBeFocused();
+
+  // The search stays when the status changes, survives a reload and comes back from a game.
+  await statusTab(page, "Backlog").click();
+  await expect(page).toHaveURL(/query=cele/);
+  await expect(page).toHaveURL(/status=backlog/);
+  await page.reload();
+  await expect(field).toHaveValue("cele");
+  await page.getByRole("link", { name: /Celeste/ }).click();
+  await page.getByRole("link", { name: "Zurück zur Bibliothek" }).click();
+  await expect(field).toHaveValue("cele");
+  await expect(celesteTitle).toBeVisible();
+
+  await field.fill("zelda");
+  await field.press("Enter");
+  await expect(
+    page.getByRole("heading", { name: "Kein Spiel mit „zelda“ im Titel" }),
+  ).toBeVisible();
+  await expect(page.getByRole("link", { name: "Im Katalog suchen" })).toHaveAttribute(
+    "href",
+    "/?query=zelda",
+  );
+  await page.getByRole("link", { name: "Filter zurücksetzen" }).click();
+  await expect(field).toHaveValue("");
+  await expect(knightTitle).toBeVisible();
+});
+
+test("a search typed right before leaving does not lead back to the library", async ({ page }) => {
+  await page.goto("/library");
+  await expect(page.getByRole("heading", { name: "Hollow Knight", exact: true })).toBeVisible();
+  await page.getByRole("searchbox", { name: "Bibliothek durchsuchen" }).fill("hollow");
+  await page.getByRole("link", { name: "Tagebuch", exact: true }).click();
+  await expect(page).toHaveURL(/\/diary$/);
+  await page.waitForTimeout(400);
+  await expect(page).toHaveURL(/\/diary$/);
+});
+
 test("logout clears cached ownership before another user signs in", async ({ page }) => {
   await page.goto(`/games/${knight}`);
   await expect(statusButton(page, "Backlog")).toBeVisible();
@@ -421,15 +472,34 @@ test("drawing the next game never changes state until the game is explicitly sta
 
   await page.getByRole("button", { name: "Nochmal würfeln" }).click();
   await expect(
-    page.getByRole("heading", { name: "Kein Backlog-Spiel für diese Plattform" }),
+    page.getByRole("heading", { name: "Kein Spiel zum Würfeln auf dieser Plattform" }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Alle Plattformen" }).click();
   await expect(page).toHaveURL(/\/next-game$/);
   await expect(page.getByRole("button", { name: "Würfeln", exact: true })).toBeFocused();
   await page.getByRole("button", { name: "Würfeln", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Dein Backlog ist leer" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Kein Spiel zum Würfeln", exact: true }),
+  ).toBeVisible();
   await page.goto("/dashboard");
   await expect(page.getByRole("heading", { name: "Hollow Knight", exact: true })).toBeVisible();
+});
+
+test("the die and its backlog leave out the wishlist", async ({ page, request }) => {
+  await request.patch(`http://127.0.0.1:9347/library/${celeste}`, {
+    headers: { authorization: "Bearer alice" },
+    data: { favorite: true },
+  });
+  await page.goto("/next-game");
+  const backlog = page.getByRole("region", { name: "So lange warten sie" });
+  await expect(backlog.getByRole("link")).toHaveCount(1);
+  await expect(backlog.getByRole("link", { name: /Hollow Knight/ })).toBeVisible();
+  await page.getByRole("button", { name: "Würfeln", exact: true }).click();
+  await expect(page.getByRole("article", { name: "Hollow Knight" })).toBeVisible();
+  await page.getByRole("button", { name: "Nochmal würfeln" }).click();
+  await expect(
+    page.getByText("Das ist das einzige passende Spiel in deinem Backlog.", { exact: true }),
+  ).toBeVisible();
 });
 
 test("a game the catalog no longer lists can still be drawn without motion when reduced", async ({
@@ -632,6 +702,47 @@ test("the detail page changes the status and removes a library game", async ({ p
   ).toBeVisible();
   await expect(page.getByRole("heading", { name: "Hollow Knight", exact: true })).toBeFocused();
   expect(await knightEntry(request)).toBeUndefined();
+});
+
+test("the detail page changes ownership and platform of a library game", async ({
+  page,
+  request,
+}) => {
+  await page.goto(`/games/${knight}`);
+  const ownership = page.getByLabel("Besitz");
+  const platform = page.getByLabel("Plattform");
+  await expect(ownership).toHaveValue("owned");
+  await expect(platform.locator("option:checked")).toHaveText("PC");
+  await ownership.focus();
+  await ownership.selectOption("subscription");
+  await expect(toast(page, "„Hollow Knight“: Abonnement gespeichert.")).toBeVisible();
+  await expect(page.getByText("Abonnement · PC")).toBeVisible();
+  await expect(ownership).toBeFocused();
+  await platform.selectOption({ label: "Ohne Plattform" });
+  await expect(toast(page, "„Hollow Knight“: Ohne Plattform gespeichert.")).toBeVisible();
+  expect(await knightEntry(request)).toMatchObject({
+    ownership: "subscription",
+    platformId: null,
+    status: "backlog",
+  });
+
+  // A failed write restores the saved value.
+  const entryApi = `**/api/library/${knight}`;
+  await page.route(entryApi, (route) => route.fulfill({ status: 503 }));
+  await platform.selectOption({ label: "PC" });
+  await expect(
+    toast(
+      page,
+      "„Hollow Knight“: Die Änderung konnte nicht gespeichert werden. Bitte versuche es erneut.",
+    ),
+  ).toBeVisible();
+  await expect(platform).toHaveValue("");
+  await page.unroute(entryApi);
+  await platform.selectOption({ label: "PC" });
+  await expect(toast(page, "„Hollow Knight“: PC gespeichert.")).toBeVisible();
+  await page.reload();
+  await expect(ownership).toHaveValue("subscription");
+  await expect(platform.locator("option:checked")).toHaveText("PC");
 });
 
 test("the detail page takes the library entry from the game response", async ({ page }) => {

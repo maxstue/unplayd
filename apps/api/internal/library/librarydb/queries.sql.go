@@ -254,19 +254,21 @@ WHERE e.user_id = $1
   AND ($3::text IS NULL OR e.ownership = $3)
   AND ($4::uuid IS NULL OR e.platform_id = $4)
   AND (NOT $5::boolean OR e.favorite)
-  AND ($6::uuid IS NULL OR CASE $7::text
-       WHEN 'title' THEN (lower(left(g.title, 32)), e.id) > (lower($8::text), $6::uuid)
-       WHEN 'oldest' THEN (e.created_at, e.id) > ($9::timestamptz, $6::uuid)
-       WHEN 'status_changed' THEN (coalesce(e.status_changed_at, 'epoch'), e.id) < ($9::timestamptz, $6::uuid)
-       ELSE (e.created_at, e.id) < ($9::timestamptz, $6::uuid)
+  AND (NOT $6::boolean OR e.ownership <> 'wishlist')
+  AND g.title ILIKE ALL($7::text[])
+  AND ($8::uuid IS NULL OR CASE $9::text
+       WHEN 'title' THEN (lower(left(g.title, 32)), e.id) > (lower($10::text), $8::uuid)
+       WHEN 'oldest' THEN (e.created_at, e.id) > ($11::timestamptz, $8::uuid)
+       WHEN 'status_changed' THEN (coalesce(e.status_changed_at, 'epoch'), e.id) < ($11::timestamptz, $8::uuid)
+       ELSE (e.created_at, e.id) < ($11::timestamptz, $8::uuid)
        END)
-ORDER BY CASE WHEN $7 = 'title' THEN lower(left(g.title, 32)) END,
-         CASE WHEN $7 = 'oldest' THEN e.created_at END,
-         CASE $7 WHEN 'newest' THEN e.created_at
+ORDER BY CASE WHEN $9 = 'title' THEN lower(left(g.title, 32)) END,
+         CASE WHEN $9 = 'oldest' THEN e.created_at END,
+         CASE $9 WHEN 'newest' THEN e.created_at
                     WHEN 'status_changed' THEN coalesce(e.status_changed_at, 'epoch') END DESC,
-         CASE WHEN $7 IN ('title', 'oldest') THEN e.id END,
+         CASE WHEN $9 IN ('title', 'oldest') THEN e.id END,
          e.id DESC
-LIMIT $10
+LIMIT $12
 `
 
 type ListEntriesParams struct {
@@ -275,6 +277,8 @@ type ListEntriesParams struct {
 	Ownership     *string
 	PlatformID    *string
 	FavoritesOnly bool
+	PlayableOnly  bool
+	TitlePatterns []string
 	AfterID       *string
 	Sort          string
 	AfterTitle    *string
@@ -310,6 +314,8 @@ func (q *Queries) ListEntries(ctx context.Context, arg ListEntriesParams) ([]Lis
 		arg.Ownership,
 		arg.PlatformID,
 		arg.FavoritesOnly,
+		arg.PlayableOnly,
+		arg.TitlePatterns,
 		arg.AfterID,
 		arg.Sort,
 		arg.AfterTitle,
@@ -427,7 +433,7 @@ func (q *Queries) ListEvents(ctx context.Context, arg ListEventsParams) ([]ListE
 }
 
 const lockEntry = `-- name: LockEntry :one
-SELECT status, favorite, rating, note
+SELECT ownership, platform_id, status, favorite, rating, note
 FROM library_entries
 WHERE user_id = $1 AND game_id = $2
 FOR UPDATE
@@ -439,16 +445,20 @@ type LockEntryParams struct {
 }
 
 type LockEntryRow struct {
-	Status   string
-	Favorite bool
-	Rating   *int16
-	Note     *string
+	Ownership  string
+	PlatformID *string
+	Status     string
+	Favorite   bool
+	Rating     *int16
+	Note       *string
 }
 
 func (q *Queries) LockEntry(ctx context.Context, arg LockEntryParams) (LockEntryRow, error) {
 	row := q.db.QueryRow(ctx, lockEntry, arg.UserID, arg.GameID)
 	var i LockEntryRow
 	err := row.Scan(
+		&i.Ownership,
+		&i.PlatformID,
 		&i.Status,
 		&i.Favorite,
 		&i.Rating,
@@ -517,7 +527,7 @@ SELECT e.id, e.game_id, g.title AS game_title, g.kind AS game_kind, g.cover_url 
 FROM library_entries e
 JOIN games g ON g.id = e.game_id
 LEFT JOIN platforms p ON p.id = e.platform_id
-WHERE e.user_id = $1 AND e.status = 'backlog'
+WHERE e.user_id = $1 AND e.status = 'backlog' AND e.ownership <> 'wishlist'
   AND ($2::uuid IS NULL OR e.platform_id = $2)
 ORDER BY e.game_id IS NOT DISTINCT FROM $3::uuid, random()
 LIMIT 1
@@ -548,8 +558,8 @@ type NextGameRow struct {
 	StatusChangedAt *time.Time
 }
 
-// A random backlog entry. The excluded game sorts last, so it is drawn only
-// when it is the sole candidate.
+// A random backlog entry the user can play, so none from the wishlist. The
+// excluded game sorts last, so it is drawn only when it is the sole candidate.
 func (q *Queries) NextGame(ctx context.Context, arg NextGameParams) (NextGameRow, error) {
 	row := q.db.QueryRow(ctx, nextGame, arg.UserID, arg.PlatformID, arg.ExcludeGameID)
 	var i NextGameRow
@@ -633,22 +643,27 @@ func (q *Queries) StatusCounts(ctx context.Context, userID string) ([]StatusCoun
 
 const updateEntry = `-- name: UpdateEntry :exec
 UPDATE library_entries
-SET status = $1, favorite = $2, rating = $3, note = $4, updated_at = now(),
-    status_changed_at = CASE WHEN status = $1 THEN status_changed_at ELSE now() END
-WHERE user_id = $5 AND game_id = $6
+SET ownership = $1, platform_id = $2, status = $3, favorite = $4,
+    rating = $5, note = $6, updated_at = now(),
+    status_changed_at = CASE WHEN status = $3 THEN status_changed_at ELSE now() END
+WHERE user_id = $7 AND game_id = $8
 `
 
 type UpdateEntryParams struct {
-	Status   string
-	Favorite bool
-	Rating   *int16
-	Note     *string
-	UserID   string
-	GameID   string
+	Ownership  string
+	PlatformID *string
+	Status     string
+	Favorite   bool
+	Rating     *int16
+	Note       *string
+	UserID     string
+	GameID     string
 }
 
 func (q *Queries) UpdateEntry(ctx context.Context, arg UpdateEntryParams) error {
 	_, err := q.db.Exec(ctx, updateEntry,
+		arg.Ownership,
+		arg.PlatformID,
 		arg.Status,
 		arg.Favorite,
 		arg.Rating,

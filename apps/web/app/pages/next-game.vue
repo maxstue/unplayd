@@ -62,6 +62,7 @@ const { data: backlog, refresh: refreshBacklog } = useLazyFetch<LibraryPageView>
   query: computed(() => ({
     status: "backlog",
     sort: "oldest",
+    playable: "true",
     limit: 24,
     platformId: platformId.value,
   })),
@@ -90,12 +91,12 @@ const waitingText = computed(() => {
 const emptyState = computed(() =>
   platformId.value
     ? {
-        title: "Kein Backlog-Spiel für diese Plattform",
+        title: "Kein Spiel zum Würfeln auf dieser Plattform",
         hint: "Wähle eine andere Plattform oder würfle mit allen Plattformen.",
       }
     : {
-        title: "Dein Backlog ist leer",
-        hint: "Füge Spiele mit dem Status „Backlog“ hinzu, damit hier etwas auf dich wartet.",
+        title: "Kein Spiel zum Würfeln",
+        hint: "Der Würfel nimmt Spiele aus deinem Backlog, die du besitzt oder im Abo hast. Die Wunschliste zählt nicht.",
       },
 );
 const rollingText = "Der Würfel rollt …";
@@ -245,7 +246,7 @@ async function startGame() {
           {{
             drawing
               ? rollingText
-              : "Der Würfel sucht ein Spiel aus deinem Backlog aus. Nichts ändert sich, bis du startest."
+              : "Der Würfel sucht ein Spiel aus deinem Backlog aus, ohne die Wunschliste. Nichts ändert sich, bis du startest."
           }}
         </p>
 

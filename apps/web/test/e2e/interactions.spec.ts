@@ -387,7 +387,7 @@ test("an unsaved note survives the first rating that adds the game", async ({ pa
 
 test("ownership and platform change without losing rating or note", async ({ page, request }) => {
   await page.goto(`/games/${celeste}`);
-  await page.getByLabel("Bewertung (1–10)").selectOption("9");
+  await ratingButton(page, 9).click();
   const ownership = page.getByLabel("Besitz");
   const platform = page.getByLabel("Plattform");
   await expect(ownership).toHaveValue("wishlist");
@@ -400,7 +400,7 @@ test("ownership and platform change without losing rating or note", async ({ pag
   await page.reload();
   await expect(ownership).toHaveValue("owned");
   await expect(platform.locator("option:checked")).toHaveText("PC");
-  await expect(page.getByLabel("Bewertung (1–10)")).toHaveValue("9");
+  await expect(ratingButton(page, 9)).toHaveAttribute("aria-pressed", "true");
 
   await request.post(`${fixture}/config`, { data: { failCopy: true } });
   await ownership.selectOption("subscription");

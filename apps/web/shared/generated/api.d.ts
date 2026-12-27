@@ -129,7 +129,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List the caller's library, newest first */
+        /** List the caller's library */
         get: operations["listLibrary"];
         put?: never;
         /**
@@ -189,6 +189,47 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/library/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's timeline, newest first
+         * @description Every status change and logged evening of games in the library. Answers with the 1000 latest matches.
+         */
+        get: operations["listLibraryEvents"];
+        put?: never;
+        /** Log that a library game was played now */
+        post: operations["logPlayed"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/library/events/{eventId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove an event from the timeline
+         * @description The game's status stays as it is.
+         */
+        delete: operations["deleteLibraryEvent"];
         options?: never;
         head?: never;
         patch?: never;
@@ -370,6 +411,11 @@ export interface components {
              * @description Changes only when a value changes.
              */
             updatedAt: string;
+            /**
+             * Format: date-time
+             * @description When the status last changed; null while no change is recorded.
+             */
+            statusChangedAt: string | null;
         };
         LibraryEntry: {
             /** Format: uuid */
@@ -391,6 +437,11 @@ export interface components {
              */
             updatedAt: string;
             game: components["schemas"]["LibraryGame"];
+            /**
+             * Format: date-time
+             * @description When the status last changed; null while no change is recorded.
+             */
+            statusChangedAt: string | null;
         };
         LibraryPage: {
             items: components["schemas"]["LibraryEntry"][];
@@ -429,6 +480,29 @@ export interface components {
         };
         NextGame: {
             entry: components["schemas"]["LibraryEntry"] | null;
+        };
+        LibraryEvent: {
+            /** Format: uuid */
+            id: string;
+            game: components["schemas"]["LibraryGame"];
+            /**
+             * @description played is a logged evening, every other kind the status the game got.
+             * @enum {string}
+             */
+            kind: "played" | "backlog" | "playing" | "paused" | "completed" | "dropped";
+            note: string | null;
+            /** @description The entry's current rating. */
+            rating: number | null;
+            /** Format: date-time */
+            occurredAt: string;
+        };
+        LibraryEvents: {
+            items: components["schemas"]["LibraryEvent"][];
+        };
+        LogPlayed: {
+            /** Format: uuid */
+            gameId: string;
+            note?: string | null;
         };
     };
     responses: {
@@ -754,8 +828,10 @@ export interface operations {
                 platformId?: string;
                 /** @description Only favorites. */
                 favorite?: "true";
+                /** @description newest and oldest order by when the game was added, status_changed by the latest status change. */
+                sort?: "newest" | "oldest" | "title" | "status_changed";
                 limit?: number;
-                /** @description Opaque nextCursor, only valid with the same filters. */
+                /** @description Opaque nextCursor, only valid with the same filters and sort. */
                 cursor?: string;
             };
             header?: {
@@ -896,6 +972,96 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["NextGame"];
                 };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    listLibraryEvents: {
+        parameters: {
+            query?: {
+                /** @description Only events of this game. */
+                gameId?: string;
+                /** @description Only events at or after this time. */
+                from?: string;
+                /** @description Only events before this time. */
+                to?: string;
+            };
+            header?: {
+                "X-Request-ID"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryEvents"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    logPlayed: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Request-ID"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LogPlayed"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryEvent"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    deleteLibraryEvent: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Request-ID"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed or unknown */
+            204: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];

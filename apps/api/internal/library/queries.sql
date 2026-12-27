@@ -4,17 +4,18 @@
 -- name: GetEntry :one
 SELECT e.id, e.game_id, g.title AS game_title, g.kind AS game_kind, g.cover_url AS game_cover_url,
        g.is_active AS game_is_active, e.platform_id, p.name AS platform_name, e.ownership, e.status,
-       e.favorite, e.rating, e.note, e.created_at, e.updated_at
+       e.favorite, e.rating, e.note, e.created_at, e.updated_at, e.status_changed_at
 FROM library_entries e
 JOIN games g ON g.id = e.game_id
 LEFT JOIN platforms p ON p.id = e.platform_id
 WHERE e.user_id = @user_id AND e.game_id = @game_id;
 
 -- name: ListEntries :many
--- Keyset pagination over (created_at, id), newest first.
+-- Keyset pagination over the sort key and id. Titles compare by their first 32
+-- characters, so a cursor stays short.
 SELECT e.id, e.game_id, g.title AS game_title, g.kind AS game_kind, g.cover_url AS game_cover_url,
        g.is_active AS game_is_active, e.platform_id, p.name AS platform_name, e.ownership, e.status,
-       e.favorite, e.rating, e.note, e.created_at, e.updated_at
+       e.favorite, e.rating, e.note, e.created_at, e.updated_at, e.status_changed_at
 FROM library_entries e
 JOIN games g ON g.id = e.game_id
 LEFT JOIN platforms p ON p.id = e.platform_id
@@ -23,15 +24,24 @@ WHERE e.user_id = @user_id
   AND (sqlc.narg(ownership)::text IS NULL OR e.ownership = sqlc.narg(ownership))
   AND (sqlc.narg(platform_id)::uuid IS NULL OR e.platform_id = sqlc.narg(platform_id))
   AND (NOT @favorites_only::boolean OR e.favorite)
-  AND (sqlc.narg(after_created_at)::timestamptz IS NULL
-       OR (e.created_at, e.id) < (sqlc.narg(after_created_at), sqlc.narg(after_id)::uuid))
-ORDER BY e.created_at DESC, e.id DESC
+  AND (sqlc.narg(after_id)::uuid IS NULL OR CASE @sort::text
+       WHEN 'title' THEN (lower(left(g.title, 32)), e.id) > (lower(sqlc.narg(after_title)::text), sqlc.narg(after_id)::uuid)
+       WHEN 'oldest' THEN (e.created_at, e.id) > (sqlc.narg(after_time)::timestamptz, sqlc.narg(after_id)::uuid)
+       WHEN 'status_changed' THEN (coalesce(e.status_changed_at, 'epoch'), e.id) < (sqlc.narg(after_time)::timestamptz, sqlc.narg(after_id)::uuid)
+       ELSE (e.created_at, e.id) < (sqlc.narg(after_time)::timestamptz, sqlc.narg(after_id)::uuid)
+       END)
+ORDER BY CASE WHEN @sort = 'title' THEN lower(left(g.title, 32)) END,
+         CASE WHEN @sort = 'oldest' THEN e.created_at END,
+         CASE @sort WHEN 'newest' THEN e.created_at
+                    WHEN 'status_changed' THEN coalesce(e.status_changed_at, 'epoch') END DESC,
+         CASE WHEN @sort IN ('title', 'oldest') THEN e.id END,
+         e.id DESC
 LIMIT @row_limit;
 
 -- name: EntriesForGames :many
 SELECT e.id, e.game_id, g.title AS game_title, g.kind AS game_kind, g.cover_url AS game_cover_url,
        g.is_active AS game_is_active, e.platform_id, p.name AS platform_name, e.ownership, e.status,
-       e.favorite, e.rating, e.note, e.created_at, e.updated_at
+       e.favorite, e.rating, e.note, e.created_at, e.updated_at, e.status_changed_at
 FROM library_entries e
 JOIN games g ON g.id = e.game_id
 LEFT JOIN platforms p ON p.id = e.platform_id
@@ -42,7 +52,7 @@ WHERE e.user_id = @user_id AND e.game_id = ANY(@game_ids::uuid[]);
 -- when it is the sole candidate.
 SELECT e.id, e.game_id, g.title AS game_title, g.kind AS game_kind, g.cover_url AS game_cover_url,
        g.is_active AS game_is_active, e.platform_id, p.name AS platform_name, e.ownership, e.status,
-       e.favorite, e.rating, e.note, e.created_at, e.updated_at
+       e.favorite, e.rating, e.note, e.created_at, e.updated_at, e.status_changed_at
 FROM library_entries e
 JOIN games g ON g.id = e.game_id
 LEFT JOIN platforms p ON p.id = e.platform_id
@@ -87,8 +97,46 @@ FOR UPDATE;
 
 -- name: UpdateEntry :exec
 UPDATE library_entries
-SET status = @status, favorite = @favorite, rating = sqlc.narg(rating), note = sqlc.narg(note), updated_at = now()
+SET status = @status, favorite = @favorite, rating = sqlc.narg(rating), note = sqlc.narg(note), updated_at = now(),
+    status_changed_at = CASE WHEN status = @status THEN status_changed_at ELSE now() END
 WHERE user_id = @user_id AND game_id = @game_id;
 
 -- name: DeleteEntry :exec
 DELETE FROM library_entries WHERE user_id = @user_id AND game_id = @game_id;
+
+-- Every event query selects the same columns, so the generated row types
+-- convert into ListEventsRow.
+
+-- name: ListEvents :many
+SELECT v.id, v.kind, v.note, v.occurred_at, e.rating, v.game_id, g.title AS game_title, g.kind AS game_kind,
+       g.cover_url AS game_cover_url, g.is_active AS game_is_active
+FROM library_events v
+JOIN library_entries e ON e.user_id = v.user_id AND e.game_id = v.game_id
+JOIN games g ON g.id = v.game_id
+WHERE v.user_id = @user_id
+  AND (sqlc.narg(game_id)::uuid IS NULL OR v.game_id = sqlc.narg(game_id))
+  AND (sqlc.narg(from_time)::timestamptz IS NULL OR v.occurred_at >= sqlc.narg(from_time))
+  AND (sqlc.narg(to_time)::timestamptz IS NULL OR v.occurred_at < sqlc.narg(to_time))
+ORDER BY v.occurred_at DESC, v.id DESC
+LIMIT @row_limit;
+
+-- name: LogPlayed :one
+-- No row means the user does not track the game.
+WITH logged AS (
+    INSERT INTO library_events (user_id, game_id, kind, note)
+    SELECT t.user_id, t.game_id, 'played', sqlc.narg(note)
+    FROM library_entries t
+    WHERE t.user_id = @user_id AND t.game_id = @game_id
+    RETURNING *
+)
+SELECT v.id, v.kind, v.note, v.occurred_at, e.rating, v.game_id, g.title AS game_title, g.kind AS game_kind,
+       g.cover_url AS game_cover_url, g.is_active AS game_is_active
+FROM logged v
+JOIN library_entries e ON e.user_id = v.user_id AND e.game_id = v.game_id
+JOIN games g ON g.id = v.game_id;
+
+-- name: InsertStatusEvent :exec
+INSERT INTO library_events (user_id, game_id, kind) VALUES (@user_id, @game_id, @status);
+
+-- name: DeleteEvent :exec
+DELETE FROM library_events WHERE user_id = @user_id AND id = @id;

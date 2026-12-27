@@ -1,13 +1,13 @@
-import RelatedGames from "../../app/components/RelatedGames.vue";
+import RelatedGames from "../../app/components/game/RelatedGames.vue";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import { render } from "vitest-browser-vue";
 import { defineComponent, h } from "vue";
-import GameSearchField from "../../app/components/GameSearchField.vue";
-import GameCover from "../../app/components/GameCover.vue";
-import GameDie from "../../app/components/GameDie.vue";
-import FavoriteButton from "../../app/components/FavoriteButton.vue";
-import PersonalReview from "../../app/components/PersonalReview.vue";
+import GameSearchField from "../../app/components/game/GameSearchField.vue";
+import GameCover from "../../app/components/game/GameCover.vue";
+import GameDie from "../../app/components/game/GameDie.vue";
+import FavoriteButton from "../../app/components/library/FavoriteButton.vue";
+import PersonalReview from "../../app/components/library/PersonalReview.vue";
 import DialogHarness from "./dialog-harness.vue";
 import type { LibraryEntryView } from "../../shared/library";
 
@@ -29,6 +29,7 @@ const entry: LibraryEntryView = {
   note: null,
   createdAt: "2026-01-01T00:00:00Z",
   updatedAt: "2026-01-01T00:00:00Z",
+  statusChangedAt: null,
 };
 
 describe("native removal dialog", () => {
@@ -220,14 +221,14 @@ describe("personal review", () => {
     const screen = await render(PersonalReview, {
       props: { rating: 7, note: null, disabled: false },
     });
-    const rating = page.getByLabelText("Bewertung (1–10)");
-    await expect.element(rating).toHaveValue("7");
-    await rating.selectOptions("9");
-    await rating.selectOptions("");
+    const rating = page.getByRole("button", { name: "7 von 10, Gut" });
+    await expect.element(rating).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("button", { name: "9 von 10, Bleibt hängen" }).click();
+    await page.getByRole("button", { name: "Bewertung entfernen" }).click();
     expect(screen.emitted("rate")).toEqual([[9], [null]]);
     await screen.rerender({ rating: 7, note: null, disabled: true });
     await screen.rerender({ rating: 7, note: null, disabled: false });
-    await expect.element(rating).toHaveValue("7");
+    await expect.element(rating).toHaveAttribute("aria-pressed", "true");
   });
 
   it("shows notes as plain text and counts code points against the limit", async () => {

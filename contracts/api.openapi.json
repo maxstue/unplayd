@@ -354,7 +354,7 @@
     "/library": {
       "get": {
         "operationId": "listLibrary",
-        "summary": "List the caller's library, newest first",
+        "summary": "List the caller's library",
         "parameters": [
           {
             "$ref": "#/components/parameters/RequestId"
@@ -395,6 +395,17 @@
             "description": "Only favorites."
           },
           {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["newest", "oldest", "title", "status_changed"],
+              "default": "newest"
+            },
+            "description": "newest and oldest order by when the game was added, status_changed by the latest status change."
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
@@ -414,7 +425,7 @@
               "minLength": 1,
               "maxLength": 512
             },
-            "description": "Opaque nextCursor, only valid with the same filters."
+            "description": "Opaque nextCursor, only valid with the same filters and sort."
           }
         ],
         "responses": {
@@ -618,6 +629,162 @@
                 "schema": {
                   "$ref": "#/components/schemas/NextGame"
                 }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/library/events": {
+      "get": {
+        "operationId": "listLibraryEvents",
+        "summary": "The caller's timeline, newest first",
+        "description": "Every status change and logged evening of games in the library. Answers with the 1000 latest matches.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "name": "gameId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Only events of this game."
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "Only events at or after this time."
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "Only events before this time."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryEvents"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      },
+      "post": {
+        "operationId": "logPlayed",
+        "summary": "Log that a library game was played now",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LogPlayed"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryEvent"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/library/events/{eventId}": {
+      "delete": {
+        "operationId": "deleteLibraryEvent",
+        "summary": "Remove an event from the timeline",
+        "description": "The game's status stays as it is.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "name": "eventId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed or unknown",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
               }
             }
           },
@@ -1185,6 +1352,12 @@
             "type": "string",
             "format": "date-time",
             "description": "Changes only when a value changes."
+          },
+          "statusChangedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "When the status last changed; null while no change is recorded."
           }
         },
         "required": [
@@ -1197,7 +1370,8 @@
           "rating",
           "note",
           "createdAt",
-          "updatedAt"
+          "updatedAt",
+          "statusChangedAt"
         ]
       },
       "LibraryEntry": {
@@ -1254,6 +1428,12 @@
           },
           "game": {
             "$ref": "#/components/schemas/LibraryGame"
+          },
+          "statusChangedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "When the status last changed; null while no change is recorded."
           }
         },
         "required": [
@@ -1267,7 +1447,8 @@
           "note",
           "createdAt",
           "updatedAt",
-          "game"
+          "game",
+          "statusChangedAt"
         ]
       },
       "LibraryPage": {
@@ -1400,6 +1581,73 @@
           }
         },
         "required": ["entry"]
+      },
+      "LibraryEvent": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "game": {
+            "$ref": "#/components/schemas/LibraryGame"
+          },
+          "kind": {
+            "type": "string",
+            "enum": ["played", "backlog", "playing", "paused", "completed", "dropped"],
+            "description": "played is a logged evening, every other kind the status the game got."
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "nullable": true
+          },
+          "rating": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10,
+            "nullable": true,
+            "description": "The entry's current rating."
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": ["id", "game", "kind", "note", "rating", "occurredAt"]
+      },
+      "LibraryEvents": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 1000,
+            "items": {
+              "$ref": "#/components/schemas/LibraryEvent"
+            }
+          }
+        },
+        "required": ["items"]
+      },
+      "LogPlayed": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "gameId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "nullable": true
+          }
+        },
+        "required": ["gameId"]
       }
     },
     "headers": {

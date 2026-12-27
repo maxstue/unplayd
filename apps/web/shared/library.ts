@@ -9,6 +9,20 @@ export const statusLabels = {
   completed: "Abgeschlossen",
   dropped: "Abgebrochen",
 } satisfies Record<PlayStatus, string>;
+/** What a rating means in words; the index is the rating. */
+export const ratingWords = [
+  "",
+  "Zeit zurück, bitte",
+  "Nein",
+  "Eher nicht",
+  "Zäh",
+  "Ging so",
+  "Ganz nett",
+  "Gut",
+  "Richtig gut",
+  "Bleibt hängen",
+  "Für immer",
+] as const;
 /** Maximum note length in Unicode code points, matching the API. */
 export const noteMaxLength = 10_000;
 export const ownershipLabels = {
@@ -29,7 +43,21 @@ export interface LibraryFilters {
   status?: PlayStatus;
   platformId?: string;
   favorite?: "true";
+  /** Orders by title; without it each status has its own order in time, see {@link timeSort}. */
+  sort?: "title";
   cursor?: string;
+}
+/**
+ * Returns the order in time that fits a status: a backlog by waiting time, finished or paused games
+ * by when that happened, everything else by when it was added.
+ *
+ * @param status - The listed status, if any.
+ */
+export function timeSort(status?: PlayStatus) {
+  if (status === "backlog") {
+    return "oldest";
+  }
+  return status && status !== "playing" ? "status_changed" : "newest";
 }
 /**
  * Picks valid library filters from a route query and drops everything else.
@@ -47,19 +75,20 @@ export function libraryFilters(query: Record<string, unknown>): LibraryFilters {
       ? { platformId: query.platformId }
       : {}),
     ...(query.favorite === "true" ? { favorite: "true" as const } : {}),
+    ...(query.sort === "title" ? { sort: "title" as const } : {}),
     ...(typeof query.cursor === "string" && query.cursor.length > 0 && query.cursor.length <= 512
       ? { cursor: query.cursor }
       : {}),
   };
 }
 /**
- * Accepts only internal library, dashboard or next-game paths as a return target, preventing open redirects.
+ * Accepts only internal library, dashboard, diary or next-game paths as a return target, preventing open redirects.
  *
  * @param value - Untrusted return path, e.g. from a query parameter.
  * @returns The path, or `null` if it is not allowed.
  */
 export function libraryReturnPath(value: unknown) {
-  return typeof value === "string" && /^\/(library|dashboard|next-game)(\?|$)/.test(value)
+  return typeof value === "string" && /^\/(library|dashboard|diary|next-game)(\?|$)/.test(value)
     ? value
     : null;
 }

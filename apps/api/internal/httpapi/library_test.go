@@ -92,6 +92,7 @@ func TestLibraryRoutesThroughPostgreSQL(t *testing.T) {
 	f.testLibraryWrites(t, game, add)
 	f.testEntryVisibility(t, game)
 	f.testLibraryReads(t, game, pc)
+	f.testLibraryEvents(t, game)
 	f.testLibraryValidation(t, game, add)
 	for range 2 {
 		if response := f.send(f.token, http.MethodDelete, "/library/"+game, ""); response.Code != http.StatusNoContent {
@@ -247,6 +248,23 @@ func (f *routeFixture) testLibraryReads(t *testing.T, game, pc string) {
 	}
 }
 
+func (f *routeFixture) testLibraryEvents(t *testing.T, game string) {
+	logged := f.send(f.token, http.MethodPost, "/library/events", `{"gameId":"`+game+`","note":"Found Ciri."}`)
+	assertEqual(t, "log status", logged.Code, http.StatusCreated)
+	events := func(query string) []libraryEventDTO {
+		return decode[map[string][]libraryEventDTO](t, f.get("/library/events"+query))["items"]
+	}
+	all := events("?gameId=" + game)
+	if len(all) != 3 || all[0].Kind != "played" || *all[0].Note != "Found Ciri." || all[0].Game.ID != game || all[1].Kind != "backlog" || all[2].Kind != "playing" {
+		t.Fatalf("events = %+v", all)
+	}
+	assertEqual(t, "events before 2020", len(events("?to=2020-01-01T00:00:00Z")), 0)
+	assertEqual(t, "events since 2020", len(events("?from=2020-01-01T00:00:00Z")), 3)
+	assertError(t, f.send(f.clerk.SessionToken(t, "user_second"), http.MethodPost, "/library/events", `{"gameId":"`+game+`"}`), http.StatusNotFound, "not_found")
+	assertEqual(t, "delete status", f.send(f.token, http.MethodDelete, "/library/events/"+all[0].ID, "").Code, http.StatusNoContent)
+	assertEqual(t, "events after delete", len(events("")), 2)
+}
+
 func (f *routeFixture) testLibraryValidation(t *testing.T, game, add string) {
 	for _, request := range [][3]string{
 		{http.MethodPost, "/library", `{"gameId":"` + game + `","ownership":"owned","status":"completed"}`},
@@ -265,10 +283,17 @@ func (f *routeFixture) testLibraryValidation(t *testing.T, game, add string) {
 		{http.MethodGet, "/library?favorite=false", ``},
 		{http.MethodGet, "/library?status=bad", ``},
 		{http.MethodGet, "/library?cursor=", ``},
-		{http.MethodGet, "/library?sort=title", ``},
+		{http.MethodGet, "/library?sort=rating", ``},
+		{http.MethodGet, "/library?sort=", ``},
 		{http.MethodGet, "/library?status=playing&status=paused", ``},
 		{http.MethodGet, "/library/next-game?platformId=", ``},
 		{http.MethodGet, "/library/next-game?excludeGameId=x", ``},
+		{http.MethodGet, "/library/events?gameId=x", ``},
+		{http.MethodGet, "/library/events?gameId=", ``},
+		{http.MethodGet, "/library/events?from=yesterday", ``},
+		{http.MethodPost, "/library/events", `{"gameId":"` + game + `","note":""}`},
+		{http.MethodPost, "/library/events", `{"gameId":"` + game + `","kind":"completed"}`},
+		{http.MethodDelete, "/library/events/x", ``},
 	} {
 		assertError(t, f.send(f.token, request[0], request[1], request[2]), http.StatusBadRequest, "invalid_request")
 	}

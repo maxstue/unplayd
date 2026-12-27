@@ -15,11 +15,13 @@ export type ChartId = Exclude<keyof GameCharts, "refreshPending">;
 export const chartLabels = {
   recent: {
     title: "Neu erschienen",
-    description: "Die meisterwarteten Spiele der letzten 60 Tage.",
+    description:
+      "Spiele, die in den letzten 60 Tagen erschienen sind. Die am meisten erwarteten stehen oben.",
   },
   upcoming: {
     title: "Kommt bald",
-    description: "Die meisterwarteten Spiele der nächsten 120 Tage, soweit der Tag feststeht.",
+    description:
+      "Spiele, die in den nächsten 120 Tagen erscheinen. Die am meisten erwarteten stehen oben.",
   },
   played: {
     title: "Wird gerade viel gespielt",

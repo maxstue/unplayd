@@ -55,6 +55,8 @@ export function useLibrary(
   notify?: Notifier,
 ) {
   const page = ref<LibraryPageView | null>(null);
+  /** Whether `page` still answers an earlier search, so its cursor does not fit the filters. */
+  const outdated = ref(false);
   const fetching = ref(true);
   const loading = computed(() => fetching.value && !page.value);
   const refreshing = computed(() => fetching.value && !!page.value);
@@ -73,6 +75,7 @@ export function useLibrary(
       const result = await transport.list(filters.value, controller.signal);
       if (current === generation && !disposed) {
         page.value = result;
+        outdated.value = false;
       }
     } catch {
       if (current === generation && !disposed) {
@@ -90,6 +93,7 @@ export function useLibrary(
       if (!searchedOn(next, previous)) {
         page.value = null;
       }
+      outdated.value = !!page.value;
       if (enabled.value) {
         void refresh();
       } else {
@@ -152,5 +156,5 @@ export function useLibrary(
       pending.value = null;
     }
   }
-  return { page, loading, refreshing, failed, pending, refresh, mutate };
+  return { page, outdated, loading, refreshing, failed, pending, refresh, mutate };
 }

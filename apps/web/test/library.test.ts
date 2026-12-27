@@ -195,13 +195,21 @@ it("keeps the listed entries only while the searched title changes", async () =>
   expect(transport.list.mock.lastCall![0]).toEqual({ query: "had" });
   expect(flow.page.value).toEqual(initial);
   expect(flow.refreshing.value).toBe(true);
+  // The kept page's cursor belongs to the previous search, also when the new one fails.
+  expect(flow.outdated.value).toBe(true);
   const latest = fixture();
   found.resolve(latest);
   await vi.waitFor(() => expect(flow.refreshing.value).toBe(false));
   expect(flow.page.value).toEqual(latest);
+  expect(flow.outdated.value).toBe(false);
+  transport.list.mockRejectedValueOnce(new Error("offline"));
+  filters.value = { query: "hade" };
+  await vi.waitFor(() => expect(flow.failed.value).toBe(true));
+  expect(flow.outdated.value).toBe(true);
   transport.list.mockReturnValueOnce(new Promise(() => {}));
   filters.value = { query: "hades", status: "playing" };
   expect(flow.page.value).toBeNull();
+  expect(flow.outdated.value).toBe(false);
 });
 
 it("does not restore an obsolete page when a pending mutation fails after navigation", async () => {

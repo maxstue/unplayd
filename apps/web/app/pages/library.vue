@@ -24,7 +24,7 @@ const enabled = ref(false);
 onMounted(() => {
   enabled.value = true;
 });
-const { page, loading, refreshing, failed, pending, refresh, mutate } = useLibrary(
+const { page, outdated, loading, refreshing, failed, pending, refresh, mutate } = useLibrary(
   filters,
   {
     list: ({ sort, ...query }, signal) =>
@@ -355,7 +355,7 @@ function filter(key: "platformId" | "favorite" | "sort", value?: string) {
           :to="{ path: '/library', query: { ...filters, cursor: undefined } }"
           >Zur ersten Seite</NuxtLink
         ><NuxtLink
-          v-if="page.nextCursor"
+          v-if="page.nextCursor && !outdated"
           class="flex min-h-11 items-center font-medium no-underline"
           :to="{ path: '/library', query: { ...filters, cursor: page.nextCursor } }"
           >Nächste Seite</NuxtLink

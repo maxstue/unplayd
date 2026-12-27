@@ -1,14 +1,14 @@
 <script setup lang="ts">
-/** The two views of looking back; both keep the chosen year. */
+/** The two views of the diary; both keep the chosen year. */
 const route = useRoute();
 const tabs = [
-  { path: "/diary", label: "Tagebuch" },
+  { path: "/diary", label: "Einträge" },
   { path: "/diary/stats", label: "Statistik" },
 ];
 </script>
 
 <template>
-  <nav aria-label="Rückblick" class="flex gap-6">
+  <nav aria-label="Tagebuch" class="flex gap-6">
     <NuxtLink
       v-for="tab in tabs"
       :key="tab.path"

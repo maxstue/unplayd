@@ -797,7 +797,7 @@ test("a logged evening shows on the overview, in the diary and on the game page"
   await expect(page.getByLabel("Ein Satz zu Hollow Knight")).toHaveValue("");
   await expect(page.getByRole("heading", { name: note, level: 1 })).toBeVisible();
 
-  await page.getByRole("navigation").getByRole("link", { name: "Rückblick" }).click();
+  await page.getByRole("navigation").getByRole("link", { name: "Tagebuch" }).click();
   await expect(page).toHaveURL(/\/diary$/);
   await expect(page.getByText("Ein Abend gespielt.")).toBeVisible();
   const entries = page.getByRole("main").getByRole("listitem");
@@ -831,7 +831,7 @@ test("the statistics count the collection and the year and lead into the library
   await expect(
     page
       .getByRole("navigation", { name: "Hauptnavigation" })
-      .getByRole("link", { name: "Rückblick" }),
+      .getByRole("link", { name: "Tagebuch" }),
   ).toHaveAttribute("aria-current", "page");
   await expect(page.getByText("8, Richtig gut: 1")).toBeAttached();
   await expect(page.getByText("Im Schnitt 8, also „Richtig gut“.")).toBeVisible();
@@ -845,8 +845,8 @@ test("the statistics count the collection and the year and lead into the library
   await expect(page.getByText("Aus diesem Jahr gibt es keine Abende.")).toBeVisible();
   // The diary shows the same year.
   await page
-    .getByRole("navigation", { name: "Rückblick" })
-    .getByRole("link", { name: "Tagebuch" })
+    .getByRole("navigation", { name: "Tagebuch" })
+    .getByRole("link", { name: "Einträge" })
     .click();
   await expect(page.getByText("Aus diesem Jahr gibt es keine Einträge.")).toBeVisible();
 

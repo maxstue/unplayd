@@ -104,7 +104,7 @@ async function change(list: typeof playing, entry: LibraryEntryView, status: Pla
     <template v-else>
       <header
         v-if="first"
-        class="grid grid-cols-[clamp(7rem,21vw,15rem)_minmax(0,1fr)] items-center gap-x-[clamp(1.125rem,4.4vw,3.5rem)] gap-y-4 tablet:pt-6"
+        class="grid grid-cols-[clamp(5.5rem,12vw,8.5rem)_minmax(0,1fr)] items-center gap-x-[clamp(1rem,2.6vw,2rem)] gap-y-4"
       >
         <NuxtLink
           :to="{ path: `/games/${first.gameId}`, query: { returnTo: '/dashboard' } }"
@@ -124,11 +124,7 @@ async function change(list: typeof playing, entry: LibraryEntryView, status: Pla
                 : lastPlayed(first, "Zuletzt")
             }}
           </p>
-          <h1
-            ref="heading"
-            class="text-[clamp(1.5625rem,4.7vw,3.75rem)] wrap-anywhere focus:outline-none"
-            tabindex="-1"
-          >
+          <h1 ref="heading" class="text-heading wrap-anywhere focus:outline-none" tabindex="-1">
             {{ firstNote ?? first.game.title }}
           </h1>
         </div>

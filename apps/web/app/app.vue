@@ -8,7 +8,7 @@ const sections = [
   { path: "/dashboard", label: "Übersicht", icon: "home" },
   { path: "/library", label: "Bibliothek", icon: "shelf" },
   { path: "/next-game", label: "Nächstes Spiel", short: "Würfeln", icon: "die" },
-  { path: "/diary", label: "Rückblick", icon: "diary" },
+  { path: "/diary", label: "Tagebuch", icon: "diary" },
 ] as const;
 // A game page belongs to the section it was opened from; the overview holds the search.
 const section = computed(() => {

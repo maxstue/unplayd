@@ -211,6 +211,7 @@ function focusout(event: FocusEvent) {
             focused = true;
             dismissed = false;
           "
+          @input="($event.target as HTMLInputElement).value || emit('clear')"
           @keydown="keydown"
         />
         <button

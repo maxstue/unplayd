@@ -67,6 +67,14 @@ test("the overview is the start page and holds the search", async ({ page }) => 
   await expect(overview).toBeVisible();
   await expect(input).toBeFocused();
 
+  // Emptying the field by keyboard does the same.
+  await page.goto("/dashboard?query=Celeste");
+  await input.press("ControlOrMeta+a");
+  await input.press("Backspace");
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(overview).toBeVisible();
+  await expect(input).toBeFocused();
+
   // Links from before the search moved keep working.
   await page.goto("/?query=Celeste");
   await expect(page).toHaveURL(/\/dashboard\?query=Celeste$/);

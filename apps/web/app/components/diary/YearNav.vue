@@ -12,16 +12,16 @@ const yearLink = (value: number) => ({
   <div class="flex">
     <NuxtLink
       :to="yearLink(year - 1)"
-      class="button button-ghost px-2.5"
+      class="button button-ghost inline-flex items-center gap-1 px-2.5 text-stage-foreground"
       :aria-label="`Jahr ${year - 1}`"
-      ><AppIcon name="back"
-    /></NuxtLink>
+      ><AppIcon name="back" />{{ year - 1 }}</NuxtLink
+    >
     <NuxtLink
       v-if="year < thisYear"
       :to="yearLink(year + 1)"
-      class="button button-ghost px-2.5"
+      class="button button-ghost inline-flex items-center gap-1 px-2.5 text-stage-foreground"
       :aria-label="`Jahr ${year + 1}`"
-      ><AppIcon name="forward"
+      >{{ year + 1 }}<AppIcon name="forward"
     /></NuxtLink>
   </div>
 </template>

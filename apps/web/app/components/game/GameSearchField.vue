@@ -15,6 +15,7 @@ const active = ref<string | null>(null);
 const form = ref<HTMLFormElement>();
 const input = ref<HTMLInputElement>();
 const popover = ref<HTMLElement>();
+defineExpose({ focus: () => input.value?.focus() });
 const uid = useId();
 const inputId = `${uid}-input`;
 const listId = `${uid}-suggestions`;

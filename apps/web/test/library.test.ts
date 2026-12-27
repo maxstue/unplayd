@@ -290,6 +290,7 @@ it("validates URL filters and permits only local library return destinations", (
   expect(libraryFilters({ sort: "rating" })).toEqual({});
   expect(libraryReturnPath("/diary?year=2025")).toBe("/diary?year=2025");
   expect(libraryReturnPath("/diary/stats?year=2025")).toBe("/diary/stats?year=2025");
+  expect(libraryReturnPath("/diary#month-11")).toBe("/diary#month-11");
   expect(libraryReturnPath("/diary/../sign-in")).toBeNull();
   expect(libraryReturnPath("/dashboard")).toBe("/dashboard");
   expect(libraryReturnPath("/next-game?platformId=x")).toBe("/next-game?platformId=x");

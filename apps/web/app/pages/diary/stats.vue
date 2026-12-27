@@ -121,7 +121,7 @@ const favorites = computed(() => mostPlayed(events.value ?? [], 5));
       <output class="state-message">Statistik wird geladen …</output>
     </template>
     <template v-else>
-      <h1 class="mt-8 max-w-4xl text-title leading-[0.94] tracking-[-0.055em]">{{ headline }}</h1>
+      <h1 class="mt-8 text-heading">{{ headline }}</h1>
       <p v-if="!overview.total" class="mt-5 text-lg text-stage-foreground">
         Such auf der <NuxtLink to="/dashboard">Übersicht</NuxtLink> dein erstes Spiel, dann füllt
         sich diese Seite.

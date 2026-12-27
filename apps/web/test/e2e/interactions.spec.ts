@@ -40,6 +40,7 @@ test("keyboard suggestion navigation retains the draft through details and retur
   await expect(page).toHaveURL(new RegExp(`/games/${knight}\\?query=Hollow\\+Knight`));
   await expect(page.getByRole("heading", { name: "Hollow Knight", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Zurück zur Suche" }).click();
+  await expect(page).toHaveURL(/\/dashboard\?query=Hollow\+Knight$/);
   await expect(page.getByRole("combobox", { name: "Spiele suchen" })).toHaveValue("Hollow Knight");
   await page.reload();
   await expect(page.getByRole("combobox", { name: "Spiele suchen" })).toHaveValue("Hollow Knight");
@@ -82,6 +83,23 @@ test("the overview is the start page and holds the search", async ({ page }) => 
   await tab.click();
   await expect(overview).toBeVisible();
   await expect(input).toHaveValue("");
+});
+
+test("the search is within reach on every page", async ({ page }) => {
+  await page.goto("/library");
+  const input = page.getByRole("combobox", { name: "Spiele suchen" });
+  // Wide screens show the field in the header, narrow ones a button for it.
+  const open = page.getByRole("button", { name: "Suche", exact: true });
+  await expect(input.or(open)).toBeVisible();
+  if (await open.isVisible()) {
+    await expect(input).toBeHidden();
+    await open.click();
+    await expect(input).toBeFocused();
+  }
+  await input.fill("Celeste");
+  await input.press("Enter");
+  await expect(page).toHaveURL(/\/dashboard\?query=Celeste$/);
+  await expect(page.getByRole("heading", { name: "Suchergebnisse für „Celeste“" })).toBeVisible();
 });
 
 test("the suggestion popover stays inside the viewport and opens all results", async ({
@@ -497,7 +515,7 @@ test("a failed draw keeps keyboard focus and does not announce the previous game
   await page.goto("/next-game");
   await page.getByRole("button", { name: "Würfeln", exact: true }).focus();
   await page.keyboard.press("Enter");
-  const status = page.getByRole("status");
+  const status = page.getByRole("main").getByRole("status");
   await expect(status).toHaveText("„Hollow Knight“ gewürfelt.");
   await expect(page.getByRole("button", { name: "Nochmal würfeln" })).toBeFocused();
   const nextGameApi = (url: URL) => url.pathname === "/api/library/next-game";
@@ -522,7 +540,7 @@ test("a draw waits for the die to land but adds no delay to slow or failed reque
   await page.clock.pauseAt(Date.now() + 60_000);
   const nextGameApi = (url: URL) => url.pathname === "/api/library/next-game";
   const card = page.getByRole("article", { name: "Hollow Knight" });
-  const status = page.getByRole("status");
+  const status = page.getByRole("main").getByRole("status");
 
   await page.route(nextGameApi, (route) => route.fulfill({ status: 503 }));
   await page.getByRole("button", { name: "Würfeln", exact: true }).click();
@@ -804,11 +822,23 @@ test("a logged evening shows on the overview, in the diary and on the game page"
   await expect(entries).toHaveCount(2);
   await expect(entries.filter({ hasText: "Gespielt" })).toContainText(note);
 
+  // A month on the shelf leads to its entries.
+  await page
+    .getByRole("navigation", { name: "Monate" })
+    .getByRole("link", { name: /, ein Abend$/ })
+    .click();
+  await expect(page).toHaveURL(/\/diary#month-\d+$/);
+
   await entries.first().getByRole("link", { name: "Hollow Knight" }).click();
   const story = page.getByRole("region", { name: "Verlauf" });
   await expect(story.getByRole("listitem").filter({ hasText: note })).toBeVisible();
   await expect(story.getByRole("listitem").last()).toContainText("Hinzugefügt");
   await expect(page.getByRole("link", { name: "Zurück zum Tagebuch" })).toBeVisible();
+  await expect(
+    page
+      .getByRole("navigation", { name: "Hauptnavigation" })
+      .getByRole("link", { name: "Tagebuch" }),
+  ).toHaveAttribute("aria-current", "page");
 });
 
 test("the statistics count the collection and the year and lead into the library", async ({

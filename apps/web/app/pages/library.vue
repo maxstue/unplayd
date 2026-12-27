@@ -107,7 +107,7 @@ function showCurrentTab() {
 }
 onMounted(showCurrentTab);
 watch(() => filters.value.status, showCurrentTab, { flush: "post" });
-const timeLabels = { oldest: "Wartezeit", newest: "Hinzugefügt am", status_changed: "Datum" };
+const timeLabels = { oldest: "Wartezeit", newest: "Hinzugefügt", status_changed: "Datum" };
 const orders = computed(() => [
   { value: undefined, label: timeLabels[timeSort(filters.value.status)] },
   { value: "title", label: "A bis Z" },
@@ -195,7 +195,7 @@ function filter(key: "platformId" | "favorite" | "sort", value?: string) {
       <label class="sr-only" for="library-platform">Plattform</label>
       <select
         id="library-platform"
-        class="w-auto max-w-full py-2 text-sm"
+        class="w-auto max-w-full py-2 text-sm max-phone:min-w-0 max-phone:flex-1 max-phone:basis-0"
         :value="filters.platformId ?? ''"
         @change="filter('platformId', ($event.target as HTMLSelectElement).value)"
       >
@@ -212,11 +212,11 @@ function filter(key: "platformId" | "favorite" | "sort", value?: string) {
       </select>
       <button
         type="button"
-        class="button-secondary aria-pressed:bg-foreground aria-pressed:text-background"
+        class="button-secondary inline-flex items-center gap-2 aria-pressed:bg-foreground aria-pressed:text-background max-phone:px-3"
         :aria-pressed="!!filters.favorite"
         @click="filter('favorite', filters.favorite ? undefined : 'true')"
       >
-        Nur Favoriten
+        <AppIcon name="heart" /><span class="max-phone:sr-only">Nur Favoriten</span>
       </button>
       <NuxtLink
         v-if="filters.status === 'backlog'"

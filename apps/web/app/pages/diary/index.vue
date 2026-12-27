@@ -51,11 +51,10 @@ const monthName = (month: number) =>
     <template v-else>
       <YearShelf class="mt-8" :year="year" :events="events" :now="now" />
       <p v-if="!events.length" class="state-message">
-        {{
-          year === thisYear
-            ? "Noch steht hier nichts. Trag auf der Übersicht ein, was du heute gespielt hast. Statuswechsel kommen von selbst dazu."
-            : "Aus diesem Jahr gibt es keine Einträge."
-        }}
+        <template v-if="year === thisYear"
+          >Noch steht hier nichts. Trag auf der <NuxtLink to="/dashboard">Übersicht</NuxtLink> ein,
+          was du heute gespielt hast. Statuswechsel kommen von selbst dazu.</template
+        ><template v-else>Aus diesem Jahr gibt es keine Einträge.</template>
       </p>
       <section
         v-for="{ key: month, items } in months"
@@ -64,7 +63,7 @@ const monthName = (month: number) =>
         :aria-labelledby="`month-${month}`"
       >
         <div class="mb-2 flex items-baseline gap-3.5">
-          <h2 :id="`month-${month}`" class="text-heading tracking-[-0.045em]">
+          <h2 :id="`month-${month}`" class="scroll-mt-24 text-heading tracking-[-0.045em]">
             {{ monthName(month) }}
           </h2>
           <span v-if="countEvenings(items)" class="text-muted-foreground">{{

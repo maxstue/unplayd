@@ -341,8 +341,15 @@ async function startGame() {
       </div>
     </div>
     <section v-if="backlog?.items.length" class="mt-10" aria-labelledby="backlog-title">
-      <h2 id="backlog-title">So lange warten sie</h2>
-      <p class="mt-1 mb-4 text-stage-foreground">
+      <div class="flex items-center justify-between gap-4">
+        <h2 id="backlog-title">So lange warten sie</h2>
+        <NuxtLink
+          :to="{ path: '/library', query: { status: 'backlog', platformId } }"
+          class="button button-ghost -mr-4"
+          >Backlog</NuxtLink
+        >
+      </div>
+      <p class="mb-4 text-stage-foreground">
         Links wartet am längsten. Die Chance ist für alle gleich.
       </p>
       <ul class="relative -mx-4 flex overflow-x-auto px-4 pb-2">

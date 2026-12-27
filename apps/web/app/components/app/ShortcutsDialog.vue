@@ -36,6 +36,7 @@ function setSingleKeys(on: boolean) {
     class="dialog outline-none"
     aria-labelledby="shortcuts-title"
     @close="opened = false"
+    @keydown.esc.prevent="dialog?.close()"
     @click="$event.target === dialog && dialog?.close()"
   >
     <div v-if="opened" class="dialog-content">

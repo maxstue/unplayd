@@ -127,6 +127,7 @@ const labelClass = "px-3 pt-3 pb-1 text-xs text-muted-foreground";
     class="dialog mt-[min(12vh,7rem)] w-[min(36rem,calc(100%-2rem))] overflow-hidden bg-popover p-0"
     aria-label="Befehlsmenü"
     @close="opened = false"
+    @keydown.esc.prevent="dialog?.close()"
     @click="$event.target === dialog && dialog?.close()"
   >
     <ListboxRoot

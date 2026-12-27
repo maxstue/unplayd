@@ -70,7 +70,8 @@ const others = computed(() =>
   [...running.value, ...resting.value].filter(({ gameId }) => gameId !== current.value?.gameId),
 );
 const maxOthers = 4;
-const showAllOthers = ref(false);
+// Running games come first, so the library opens where the first one left out is.
+const firstHidden = computed(() => others.value[maxOthers]);
 // Unsaved sentences per game, so bringing another game to the front keeps them.
 const drafts = ref<Record<string, string>>({});
 const isPaused = (entry: LibraryEntryView) => entry.status === "paused";
@@ -233,20 +234,17 @@ async function change(list: typeof playing, entry: LibraryEntryView, status: Pla
         <section v-if="others.length" aria-labelledby="others-title">
           <div class="mb-2 flex min-h-11 items-center justify-between gap-4">
             <h2 id="others-title">{{ current ? "Auch angefangen" : "Pausiert" }}</h2>
-            <button
-              v-if="others.length > maxOthers"
-              type="button"
-              class="button-ghost -mr-4"
-              :aria-expanded="showAllOthers"
-              aria-controls="others-list"
-              @click="showAllOthers = !showAllOthers"
-            >
-              {{ showAllOthers ? "Weniger anzeigen" : `Alle ${others.length} anzeigen` }}
-            </button>
+            <NuxtLink
+              v-if="firstHidden"
+              :to="{ path: '/library', query: { status: firstHidden.status } }"
+              class="button button-ghost more-link flex-none"
+              >{{ isPaused(firstHidden) ? "Alle pausierten" : "Alle laufenden"
+              }}<AppIcon name="forward"
+            /></NuxtLink>
           </div>
-          <ul id="others-list">
+          <ul>
             <LibraryEntryRow
-              v-for="entry in showAllOthers ? others : others.slice(0, maxOthers)"
+              v-for="entry in others.slice(0, maxOthers)"
               :key="entry.gameId"
               :entry="entry"
               :meta="standing(entry)"

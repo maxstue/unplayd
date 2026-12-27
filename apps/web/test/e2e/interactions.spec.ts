@@ -821,14 +821,16 @@ test("the overview keeps drafts and reaches every started game", async ({ page, 
   await page.goto("/dashboard");
   const others = page.getByRole("region", { name: "Auch angefangen" });
   await expect(others.getByRole("listitem")).toHaveCount(4);
-  await others.getByRole("button", { name: "Alle 5 anzeigen" }).click();
-  await expect(others.getByRole("listitem")).toHaveCount(5);
 
   await page.getByLabel("Ein Satz zu Hollow Knight").fill("Noch nicht fertig");
-  await others.getByRole("button", { name: /Kopie 4/ }).click();
-  await expect(page.getByLabel("Ein Satz zu Kopie 4")).toHaveValue("");
+  await others.getByRole("button", { name: /Kopie 3/ }).click();
+  await expect(page.getByLabel("Ein Satz zu Kopie 3")).toHaveValue("");
   await others.getByRole("button", { name: /Hollow Knight/ }).click();
   await expect(page.getByLabel("Ein Satz zu Hollow Knight")).toHaveValue("Noch nicht fertig");
+
+  await page.unrouteAll({ behavior: "wait" });
+  await others.getByRole("link", { name: "Alle laufenden" }).click();
+  await expect(page).toHaveURL(/\/library\?status=playing$/);
 });
 
 test("the overview survives a failing diary and a failing library", async ({ page, request }) => {

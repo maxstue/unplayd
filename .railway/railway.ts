@@ -76,7 +76,7 @@ export default defineRailway(() => {
       IGDB_CLIENT_ID: preserve(),
       IGDB_CLIENT_SECRET: preserve(),
       // PostHog project token for error tracking; off while it is missing.
-      POSTHOG_API_KEY: preserve(),
+      POSTHOG_PROJECT_TOKEN: preserve(),
       ...otel("api"),
     },
   });
@@ -118,7 +118,7 @@ export default defineRailway(() => {
       NUXT_PUBLIC_POSTHOG_KEY: preserve(),
       // Personal PostHog key with only the scope error_tracking:write. The build uploads the
       // browser source maps with it; no upload while it is missing.
-      HOG_PERSONAL_API_KEY: preserve(),
+      POSTHOG_PERSONAL_API_KEY: preserve(),
       ...otel("web"),
     },
   });

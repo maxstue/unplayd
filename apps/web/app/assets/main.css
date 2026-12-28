@@ -541,7 +541,8 @@
     width: min(480px, calc(100% - 2rem));
     max-height: calc(100dvh - 2rem);
     margin: auto;
-    border: 1px solid var(--border-strong);
+    /* The backdrop and the shadow set it apart; the line only shows in forced colors. */
+    border: 1px solid transparent;
     border-radius: 0.7rem;
     background: var(--card);
     color: var(--foreground);

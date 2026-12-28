@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useSuspendCharacterKeys } from "@tanstack/vue-hotkeys";
 import type { Command } from "~/utils/commands";
-/** Lists every hotkey that works right now and turns the ones without Ctrl or Cmd on and off. */
+/** Lists the hotkeys of the open page and turns the ones without Ctrl or Cmd on and off. */
 defineProps<{ groups: { name: string; commands: Command[] }[] }>();
 const storageKey = "unplayd:single-key-shortcuts";
 const dialog = useTemplateRef<HTMLDialogElement>("dialog");
@@ -25,7 +25,7 @@ function setSingleKeys(on: boolean) {
   try {
     localStorage.setItem(storageKey, on ? "on" : "off");
   } catch {
-    // As above.
+    // Blocked storage: the setting still applies until the page is reloaded.
   }
 }
 </script>

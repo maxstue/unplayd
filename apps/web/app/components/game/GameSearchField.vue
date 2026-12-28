@@ -22,17 +22,9 @@ const listId = `${uid}-suggestions`;
 const hintId = `${uid}-hint`;
 // Dismissing only hides the popover, so reopening it with ArrowDown reuses the loaded suggestions.
 const suggestionsWanted = computed(
-  () =>
-    focused.value && draft.value.trim().length >= 3 && draft.value.trim() !== props.query.trim(),
+  () => focused.value && draft.value.trim() !== props.query.trim(),
 );
-const { items, status } = useGameSearch(
-  draft,
-  suggestionsWanted,
-  (term, _cursor, signal) =>
-    $fetch("/api/games/suggestions", { query: { query: term }, signal, retry: 0 }),
-  { debounceMs: 250 },
-);
-const matches = computed(() => items.value.slice(0, 5).map((hit) => hit.game));
+const { games: matches, status } = useGameSuggestions(draft, suggestionsWanted);
 const valid = computed(() => draft.value.trim().length >= 2 && draft.value.trim().length <= 200);
 // The popover shows every state of the current draft; "all results" is always its last option.
 const expanded = computed(

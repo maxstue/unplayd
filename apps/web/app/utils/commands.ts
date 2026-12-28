@@ -1,7 +1,10 @@
-import type { RegisterableHotkey } from "@tanstack/vue-hotkeys";
+import type { RegisterableChordOrSequence } from "@tanstack/vue-hotkeys";
 
-/** The groups of the command menu in the order it shows them. */
-export const commandGroups = ["Auf dieser Seite", "Seiten", "Allgemein"] as const;
+/**
+ * The groups of the command menu in the order it shows them. Pages come first because Enter runs
+ * the first match: "stat" must open the statistics, not change a status.
+ */
+export const commandGroups = ["Seiten", "Auf dieser Seite", "Allgemein"] as const;
 
 export interface Command {
   id: string;
@@ -10,7 +13,7 @@ export interface Command {
   /** Further words the command menu finds this command by. */
   keywords?: string;
   /** A chord such as `"F"`, or keys pressed one after the other such as `["G", "B"]`. */
-  hotkey?: RegisterableHotkey;
+  hotkey?: RegisterableChordOrSequence;
   run: () => unknown;
 }
 

@@ -19,22 +19,20 @@ const listId = useId();
 const menuHotkey = "Mod+K";
 
 const { $commands } = useNuxtApp();
-const goTo = (id: string, label: string, path: string, key: string, keywords?: string) =>
-  ({
-    id,
-    label,
-    group: "Seiten",
-    keywords,
-    hotkey: ["G", key],
-    run: () => navigateTo(path),
-  }) as Command;
+const goTo = (
+  id: string,
+  label: string,
+  path: string,
+  hotkey: Command["hotkey"],
+  keywords: string,
+): Command => ({ id, label, group: "Seiten", keywords, hotkey, run: () => navigateTo(path) });
 useCommands(() => [
-  goTo("dashboard", "Übersicht", "/dashboard", "U", "Startseite"),
-  goTo("library", "Bibliothek", "/library", "B", "Sammlung Regal"),
-  goTo("next-game", "Nächstes Spiel", "/next-game", "N", "Würfel"),
-  goTo("diary", "Tagebuch", "/diary", "T", "Verlauf"),
-  goTo("stats", "Statistik", "/diary/stats", "S", "Zahlen Jahr"),
-  goTo("account", "Konto", "/account", "K", "Passwort Abmelden"),
+  goTo("dashboard", "Übersicht", "/dashboard", ["G", "U"], "Startseite"),
+  goTo("library", "Bibliothek", "/library", ["G", "B"], "Sammlung Regal"),
+  goTo("next-game", "Nächstes Spiel", "/next-game", ["G", "N"], "Würfel"),
+  goTo("diary", "Tagebuch", "/diary", ["G", "T"], "Verlauf"),
+  goTo("stats", "Statistik", "/diary/stats", ["G", "S"], "Zahlen Jahr"),
+  goTo("account", "Konto", "/account", ["G", "K"], "Passwort Abmelden"),
   {
     id: "shortcuts",
     label: "Tastenkürzel anzeigen",
@@ -64,14 +62,7 @@ const shortcutGroups = computed(() =>
 );
 
 const term = computed(() => query.value.trim());
-const { items, status } = useGameSearch(
-  query,
-  computed(() => opened.value && term.value.length >= 3),
-  (text, _cursor, signal) =>
-    $fetch("/api/games/suggestions", { query: { query: text }, signal, retry: 0 }),
-  { debounceMs: 250 },
-);
-const games = computed(() => items.value.slice(0, 5).map((hit) => hit.game));
+const { games, status } = useGameSuggestions(query, opened);
 const gameStatus = computed(() => {
   if (status.value === "loading") {
     return "Spiele werden gesucht …";
@@ -82,7 +73,12 @@ const gameStatus = computed(() => {
   return status.value === "success" && !games.value.length ? "Keine passenden Spiele." : "";
 });
 
-// Typing right after opening can leave no option highlighted, and Enter would then do nothing.
+const gameCount = computed(() => {
+  const count = games.value.length;
+  return count ? `${count} ${count === 1 ? "Spielvorschlag" : "Spielvorschläge"}.` : "";
+});
+
+// Enter needs a highlighted option, also after the highlighted one is gone.
 const listbox = useTemplateRef("listbox");
 watch(
   [() => listbox.value?.highlightedElement, found, games],
@@ -99,7 +95,10 @@ function open() {
   opened.value = true;
   dialog.value?.showModal();
 }
-useHotkey(menuHotkey, () => {
+useHotkey(menuHotkey, (event) => {
+  if (event.repeat) {
+    return;
+  }
   if (opened.value) {
     dialog.value?.close();
   } else if (!document.querySelector("dialog[open]")) {
@@ -113,7 +112,7 @@ function choose(run: () => unknown) {
 }
 const openGame = (game: GameCardModel) =>
   navigateTo({ path: `/games/${game.id}`, query: { query: term.value } });
-const openResults = () => navigateTo({ path: "/dashboard", query: { query: term.value } });
+const showResults = useShowResults();
 defineExpose({ openShortcuts: () => shortcuts.value?.open() });
 
 const itemClass =
@@ -134,7 +133,8 @@ const labelClass = "px-3 pt-3 pb-1 text-xs text-muted-foreground";
       v-if="opened"
       ref="listbox"
       highlight-on-hover
-      class="flex max-h-[min(30rem,calc(100dvh-8rem))] flex-col"
+      class="flex max-h-[min(30rem,calc(100dvh-min(12vh,7rem)-1rem))] flex-col"
+      @pointerleave.capture="$event.stopImmediatePropagation()"
     >
       <div class="flex items-center gap-3 border-b px-4">
         <AppIcon name="search" class="text-muted-foreground" />
@@ -189,9 +189,21 @@ const labelClass = "px-3 pt-3 pb-1 text-xs text-muted-foreground";
               referrerpolicy="no-referrer"
             />
             <span v-else class="h-9 w-6.5 flex-none rounded-xs bg-muted" aria-hidden="true" />
-            <span class="min-w-0 wrap-anywhere">{{ game.title }}</span>
+            <span class="flex min-w-0 flex-col"
+              ><span class="wrap-anywhere">{{ game.title }}</span
+              ><span class="text-xs/snug text-muted-foreground">{{
+                game.platforms
+                  .slice(0, 2)
+                  .map((platform) => platform.name)
+                  .join(" · ")
+              }}</span></span
+            >
           </ListboxItem>
-          <ListboxItem value="all-results" :class="itemClass" @select.prevent="choose(openResults)">
+          <ListboxItem
+            value="all-results"
+            :class="itemClass"
+            @select.prevent="choose(() => showResults(term))"
+          >
             <span class="min-w-0 wrap-anywhere">Alle Ergebnisse für „{{ term }}“ anzeigen</span>
           </ListboxItem>
         </ListboxGroup>
@@ -199,6 +211,7 @@ const labelClass = "px-3 pt-3 pb-1 text-xs text-muted-foreground";
       <output class="px-4 text-xs text-muted-foreground not-empty:border-t not-empty:py-3">{{
         gameStatus || (found.length || term.length >= 2 ? "" : "Kein passender Befehl.")
       }}</output>
+      <output class="sr-only">{{ gameCount }}</output>
     </ListboxRoot>
   </dialog>
   <ShortcutsDialog ref="shortcuts" :groups="shortcutGroups" />

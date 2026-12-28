@@ -247,15 +247,16 @@ useCommands(() => {
       id: "favorite",
       label: current?.favorite ? "Aus Favoriten entfernen" : "Als Favorit markieren",
       group: "Auf dieser Seite",
-      hotkey: "F",
+      // Marking a game outside the library also adds it, which a stray key must not do.
+      hotkey: current ? "F" : undefined,
       run: toggleFavorite,
     },
     // The digit is the position of the status in the picker.
     ...statuses
-      .map(([status, label], index) => ({
+      .map(([status, label], index): Command => ({
         id: `status-${status}`,
         label: `Status: ${label}`,
-        group: "Auf dieser Seite" as const,
+        group: "Auf dieser Seite",
         hotkey: ["S", `${index + 1}`] as Command["hotkey"],
         run: () => changeStatus(status),
       }))

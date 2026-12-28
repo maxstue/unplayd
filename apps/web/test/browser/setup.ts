@@ -3,6 +3,7 @@ import * as vue from "vue";
 import { afterEach, vi } from "vite-plus/test";
 import "../../app/assets/main.css";
 import { useGameSearch } from "../../app/composables/useGameSearch";
+import { useGameSuggestions } from "../../app/composables/useGameSuggestions";
 
 // The isolated component build has no Nuxt auto-import transform.
 Object.assign(globalThis, {
@@ -13,5 +14,6 @@ Object.assign(globalThis, {
   useId: vue.useId,
   onBeforeUnmount: vue.onBeforeUnmount,
   useGameSearch,
+  useGameSuggestions,
 });
 afterEach(() => vi.unstubAllGlobals());

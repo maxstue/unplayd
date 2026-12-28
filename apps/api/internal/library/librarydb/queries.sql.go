@@ -469,10 +469,10 @@ func (q *Queries) LockEntry(ctx context.Context, arg LockEntryParams) (LockEntry
 
 const logPlayed = `-- name: LogPlayed :one
 WITH logged AS (
-    INSERT INTO library_events (user_id, game_id, kind, note)
-    SELECT t.user_id, t.game_id, 'played', $1
+    INSERT INTO library_events (user_id, game_id, kind, note, occurred_at)
+    SELECT t.user_id, t.game_id, 'played', $1, COALESCE($2::timestamptz, now())
     FROM library_entries t
-    WHERE t.user_id = $2 AND t.game_id = $3
+    WHERE t.user_id = $3 AND t.game_id = $4
     RETURNING id, user_id, game_id, kind, note, occurred_at
 )
 SELECT v.id, v.kind, v.note, v.occurred_at, e.rating, v.game_id, g.title AS game_title, g.kind AS game_kind,
@@ -483,9 +483,10 @@ JOIN games g ON g.id = v.game_id
 `
 
 type LogPlayedParams struct {
-	Note   *string
-	UserID string
-	GameID string
+	Note       *string
+	OccurredAt *time.Time
+	UserID     string
+	GameID     string
 }
 
 type LogPlayedRow struct {
@@ -503,7 +504,12 @@ type LogPlayedRow struct {
 
 // No row means the user does not track the game.
 func (q *Queries) LogPlayed(ctx context.Context, arg LogPlayedParams) (LogPlayedRow, error) {
-	row := q.db.QueryRow(ctx, logPlayed, arg.Note, arg.UserID, arg.GameID)
+	row := q.db.QueryRow(ctx, logPlayed,
+		arg.Note,
+		arg.OccurredAt,
+		arg.UserID,
+		arg.GameID,
+	)
 	var i LogPlayedRow
 	err := row.Scan(
 		&i.ID,

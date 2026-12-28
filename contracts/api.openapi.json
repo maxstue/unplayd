@@ -873,7 +873,7 @@
       },
       "post": {
         "operationId": "logPlayed",
-        "summary": "Log that a library game was played now",
+        "summary": "Log that a library game was played",
         "parameters": [
           {
             "$ref": "#/components/parameters/RequestId"
@@ -1977,6 +1977,11 @@
             "minLength": 1,
             "maxLength": 500,
             "nullable": true
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was played, not in the future; now if left out."
           }
         },
         "required": ["gameId"]

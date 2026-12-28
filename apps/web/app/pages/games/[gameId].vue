@@ -397,7 +397,7 @@ useCommands(() => {
           :disabled="entryBusy || saving"
           @toggle="toggleFavorite()"
         />
-        <PlayedToday
+        <LogPlayed
           v-if="entry?.status === 'playing'"
           :entry="entry"
           :disabled="timeline.saving.value || entryBusy"

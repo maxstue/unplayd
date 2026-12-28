@@ -14,13 +14,18 @@ const emit = defineEmits<{ remove: [event: LibraryEventView] }>();
 const added = computed(() => new Date(props.entry.createdAt));
 /** Pauses shorter than this are part of playing and not worth a line. */
 const noticeableDays = 21;
-/** Each event with the noticeable time that passed until the next one, or until now. */
+/**
+ * Each event with the noticeable time that passed until the next one, or until now. `null` is the
+ * day the game was added; days logged afterwards may lie before it.
+ */
 const steps = computed(() => {
-  const times = props.events.map(({ occurredAt }) => new Date(occurredAt));
+  const moments = [
+    ...props.events.map((event) => ({ event, at: new Date(event.occurredAt) })),
+    { event: null, at: added.value },
+  ].toSorted((a, b) => b.at.getTime() - a.at.getTime());
   const waits = ["backlog", "paused"].includes(props.entry.status);
-  return [...props.events, null].map((event, index) => {
-    const from = times[index] ?? added.value;
-    const until = times[index - 1] ?? (waits ? props.now : undefined);
+  return moments.map(({ event, at: from }, index) => {
+    const until = moments[index - 1]?.at ?? (waits ? props.now : undefined);
     const gap = until && daysBetween(from, until) >= noticeableDays;
     const inBacklog = !event || event.kind === "backlog";
     const length = gap ? capitalize(duration(from, until)) : "";

@@ -59,9 +59,9 @@ func (s *Store) Events(ctx context.Context, userID string, filter EventFilter) (
 	return events, nil
 }
 
-// LogPlayed records that the user played a tracked game now, optionally with
-// a note.
-func (s *Store) LogPlayed(ctx context.Context, userID, gameID string, note *string) (Event, error) {
+// LogPlayed records that the user played a tracked game, optionally with a
+// note. Without a time it was now; a later time is invalid.
+func (s *Store) LogPlayed(ctx context.Context, userID, gameID string, note *string, occurredAt *time.Time) (Event, error) {
 	gameID, err := canonicalID("gameId", gameID)
 	if err != nil {
 		return Event{}, err
@@ -69,7 +69,10 @@ func (s *Store) LogPlayed(ctx context.Context, userID, gameID string, note *stri
 	if note != nil && (!validNote(*note) || utf8.RuneCountInString(*note) > MaxEventNoteLength) {
 		return Event{}, invalid("note must contain 1 to %d characters", MaxEventNoteLength)
 	}
-	row, err := s.q.LogPlayed(ctx, librarydb.LogPlayedParams{UserID: userID, GameID: gameID, Note: note})
+	if occurredAt != nil && occurredAt.After(time.Now()) {
+		return Event{}, invalid("occurredAt must not be in the future")
+	}
+	row, err := s.q.LogPlayed(ctx, librarydb.LogPlayedParams{UserID: userID, GameID: gameID, Note: note, OccurredAt: occurredAt})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Event{}, ErrNotFound
 	}

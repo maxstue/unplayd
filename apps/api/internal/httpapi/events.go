@@ -17,8 +17,9 @@ type libraryEventDTO struct {
 }
 
 type logPlayedDTO struct {
-	GameID string  `json:"gameId"`
-	Note   *string `json:"note"`
+	GameID     string     `json:"gameId"`
+	Note       *string    `json:"note"`
+	OccurredAt *time.Time `json:"occurredAt"`
 }
 
 func (a api) libraryEvents(w http.ResponseWriter, r *http.Request) {
@@ -67,7 +68,7 @@ func (a api) logPlayed(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, http.StatusBadRequest, "invalid_request", message)
 		return
 	}
-	event, err := a.library.LogPlayed(r.Context(), currentUser(r).ID, body.GameID, body.Note)
+	event, err := a.library.LogPlayed(r.Context(), currentUser(r).ID, body.GameID, body.Note, body.OccurredAt)
 	if err != nil {
 		a.fail(w, r, err)
 		return

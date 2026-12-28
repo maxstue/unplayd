@@ -143,8 +143,8 @@ LIMIT @row_limit;
 -- name: LogPlayed :one
 -- No row means the user does not track the game.
 WITH logged AS (
-    INSERT INTO library_events (user_id, game_id, kind, note)
-    SELECT t.user_id, t.game_id, 'played', sqlc.narg(note)
+    INSERT INTO library_events (user_id, game_id, kind, note, occurred_at)
+    SELECT t.user_id, t.game_id, 'played', sqlc.narg(note), COALESCE(sqlc.narg(occurred_at)::timestamptz, now())
     FROM library_entries t
     WHERE t.user_id = @user_id AND t.game_id = @game_id
     RETURNING *

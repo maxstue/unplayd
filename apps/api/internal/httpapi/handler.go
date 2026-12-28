@@ -40,7 +40,7 @@ type Library interface {
 	Platforms(ctx context.Context, userID string) ([]library.Platform, error)
 	NextGame(ctx context.Context, userID, platformID, excludeGameID string) (*library.Entry, error)
 	Events(ctx context.Context, userID string, filter library.EventFilter) ([]library.Event, error)
-	LogPlayed(ctx context.Context, userID, gameID string, note *string) (library.Event, error)
+	LogPlayed(ctx context.Context, userID, gameID string, note *string, occurredAt *time.Time) (library.Event, error)
 	DeleteEvent(ctx context.Context, userID, eventID string) error
 }
 

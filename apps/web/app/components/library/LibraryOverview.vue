@@ -171,7 +171,7 @@ async function changeStatus(entry: LibraryEntryView, status: PlayStatus) {
               :disabled="busy"
               @toggle="playing.mutate(current.gameId, { favorite: !current.favorite })"
             />
-            <PlayedToday :entry="current" :disabled="busy" :log="timeline.log" />
+            <LogPlayed :entry="current" :disabled="busy" :log="timeline.log" />
           </div>
         </section>
         <header v-else class="grid justify-items-start gap-5 tablet:pt-10">

@@ -313,6 +313,8 @@ func (f *routeFixture) testLibraryValidation(t *testing.T, game, add string) {
 		{http.MethodGet, "/library/events?from=yesterday", ``},
 		{http.MethodPost, "/library/events", `{"gameId":"` + game + `","note":""}`},
 		{http.MethodPost, "/library/events", `{"gameId":"` + game + `","kind":"completed"}`},
+		{http.MethodPost, "/library/events", `{"gameId":"` + game + `","occurredAt":"yesterday"}`},
+		{http.MethodPost, "/library/events", `{"gameId":"` + game + `","occurredAt":"2999-01-01T12:00:00Z"}`},
 		{http.MethodDelete, "/library/events/x", ``},
 	} {
 		assertError(t, f.send(f.token, request[0], request[1], request[2]), http.StatusBadRequest, "invalid_request")

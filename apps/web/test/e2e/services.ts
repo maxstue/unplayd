@@ -79,7 +79,13 @@ type Event = Schemas["LibraryEvent"];
 let libraries: Record<string, Stored[]>;
 let events: Record<string, Event[]>;
 /** Records an event of a library game, as the API does for status changes and logged evenings. */
-function record(user: string, entry: Stored, kind: Event["kind"], note: string | null = null) {
+function record(
+  user: string,
+  entry: Stored,
+  kind: Event["kind"],
+  note: string | null = null,
+  occurredAt = new Date().toISOString(),
+) {
   const { game } = view(entry);
   const event: Event = {
     id: randomUUID(),
@@ -87,9 +93,10 @@ function record(user: string, entry: Stored, kind: Event["kind"], note: string |
     kind,
     note,
     rating: entry.rating,
-    occurredAt: new Date().toISOString(),
+    occurredAt,
   };
   events[user]!.unshift(event);
+  events[user]!.sort((a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt));
   return event;
 }
 let failLibrary = false;
@@ -237,10 +244,14 @@ async function timeline(
   user: string,
 ) {
   if (request.method === "POST") {
-    const { gameId, note } = await body(request);
+    const { gameId, note, occurredAt } = await body(request);
     const entry = libraries[user]!.find((item) => item.gameId === gameId);
     return entry
-      ? json(response, record(user, entry, "played", note as string | null), 201)
+      ? json(
+          response,
+          record(user, entry, "played", note as string | null, occurredAt as string | undefined),
+          201,
+        )
       : fail(response, 404);
   }
   if (request.method === "DELETE") {

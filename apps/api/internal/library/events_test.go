@@ -63,18 +63,18 @@ func TestLoggedEveningsBelongToTheUserAndLeaveWithTheEntry(t *testing.T) {
 	f.add(t, f.user, game)
 	f.add(t, f.user, second)
 	note := "Second room in Elysium."
-	logged, err := f.store.LogPlayed(t.Context(), f.user, game, &note)
+	logged, err := f.store.LogPlayed(t.Context(), f.user, game, &note, nil)
 	if err != nil || logged.Kind != "played" || *logged.Note != note {
 		t.Fatalf("logged = %+v, %v", logged, err)
 	}
-	if _, err := f.store.LogPlayed(t.Context(), f.user, second, nil); err != nil {
+	if _, err := f.store.LogPlayed(t.Context(), f.user, second, nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.store.LogPlayed(t.Context(), f.other, game, nil); !errors.Is(err, library.ErrNotFound) {
+	if _, err := f.store.LogPlayed(t.Context(), f.other, game, nil, nil); !errors.Is(err, library.ErrNotFound) {
 		t.Fatalf("untracked game = %v", err)
 	}
 	for _, invalid := range []string{"", strings.Repeat("ä", library.MaxEventNoteLength+1)} {
-		if _, err := f.store.LogPlayed(t.Context(), f.user, game, &invalid); !errors.Is(err, library.ErrInvalid) {
+		if _, err := f.store.LogPlayed(t.Context(), f.user, game, &invalid, nil); !errors.Is(err, library.ErrInvalid) {
 			t.Fatalf("note of %d bytes = %v", len(invalid), err)
 		}
 	}
@@ -96,6 +96,21 @@ func TestLoggedEveningsBelongToTheUserAndLeaveWithTheEntry(t *testing.T) {
 	}
 	if events := f.events(t, f.user, library.EventFilter{}); len(events) != 0 {
 		t.Fatalf("left events = %+v", events)
+	}
+}
+
+func TestAPlayedDayCanBeLoggedLaterButNotAhead(t *testing.T) {
+	f := newFixture(t)
+	game := f.game(t, "Hades", true)
+	f.add(t, f.user, game)
+	yesterday := time.Now().Add(-24 * time.Hour).Truncate(time.Second)
+	logged, err := f.store.LogPlayed(t.Context(), f.user, game, nil, &yesterday)
+	if err != nil || !logged.OccurredAt.Equal(yesterday) {
+		t.Fatalf("logged = %+v, %v", logged, err)
+	}
+	tomorrow := time.Now().Add(24 * time.Hour)
+	if _, err := f.store.LogPlayed(t.Context(), f.user, game, nil, &tomorrow); !errors.Is(err, library.ErrInvalid) {
+		t.Fatalf("future day = %v", err)
 	}
 }
 

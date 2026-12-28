@@ -1025,8 +1025,8 @@ test("a logged evening shows on the overview, in the diary and on the game page"
   await startKnight(request);
   await page.goto("/dashboard");
   const note = "Endlich an den Mantis Lords vorbei.";
-  const played = page.getByRole("button", { name: "Heute gespielt" });
-  const dialog = page.getByRole("dialog", { name: "Heute gespielt" });
+  const played = page.getByRole("button", { name: "Ins Tagebuch eintragen" });
+  const dialog = page.getByRole("dialog", { name: "Ins Tagebuch eintragen" });
   const field = dialog.getByLabel("Notiz (optional)");
   await played.click();
   await field.fill(note);
@@ -1036,9 +1036,9 @@ test("a logged evening shows on the overview, in the diary and on the game page"
   await played.click();
   await expect(field).toHaveValue(note);
   await page.route("**/api/library/events", (route) => route.abort(), { times: 1 });
-  await dialog.getByRole("button", { name: "Ins Tagebuch eintragen" }).click();
+  await dialog.getByRole("button", { name: "Eintragen" }).click();
   await expect(dialog.getByRole("alert")).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "Ins Tagebuch eintragen" })).toBeFocused();
+  await expect(dialog.getByRole("button", { name: "Eintragen" })).toBeFocused();
   // The note also outlasts a look at the game's page, which opens the same dialog.
   await field.press("Escape");
   await page
@@ -1051,7 +1051,7 @@ test("a logged evening shows on the overview, in the diary and on the game page"
   await field.press("Escape");
   await page.goBack();
   await played.click();
-  await dialog.getByRole("button", { name: "Ins Tagebuch eintragen" }).click();
+  await dialog.getByRole("button", { name: "Eintragen" }).click();
   await expect(toast(page, "„Hollow Knight“: Steht im Tagebuch.")).toBeVisible();
   await expect(dialog).toBeHidden();
   await expect(played).toBeFocused();
@@ -1081,6 +1081,37 @@ test("a logged evening shows on the overview, in the diary and on the game page"
       .getByRole("navigation", { name: "Hauptnavigation" })
       .getByRole("link", { name: "Tagebuch" }),
   ).toHaveAttribute("aria-current", "page");
+});
+
+test("a day played earlier is logged with its date", async ({ page, request }) => {
+  await startKnight(request);
+  await page.goto("/dashboard");
+  const played = page.getByRole("button", { name: "Ins Tagebuch eintragen" });
+  const dialog = page.getByRole("dialog", { name: "Ins Tagebuch eintragen" });
+  const day = dialog.getByLabel("Gespielt am");
+  const inDays = (days: number) =>
+    page.evaluate((count) => {
+      const date = new Date();
+      date.setDate(date.getDate() + count);
+      return [date.getFullYear(), date.getMonth() + 1, date.getDate()]
+        .map((part) => String(part).padStart(2, "0"))
+        .join("-");
+    }, days);
+  await played.click();
+  await expect(day).toHaveValue(await inDays(0));
+  // Tomorrow is not played yet, so the browser keeps the dialog open.
+  await day.fill(await inDays(1));
+  await dialog.getByRole("button", { name: "Eintragen" }).click();
+  await expect(dialog).toBeVisible();
+  await day.fill("2025-12-31");
+  await dialog.getByRole("button", { name: "Eintragen" }).click();
+  await expect(dialog).toBeHidden();
+
+  await page.goto("/games/10000000-0000-4000-8000-000000000001");
+  // It was played before it was added to the library.
+  const story = page.getByRole("region", { name: "Verlauf" }).getByRole("listitem");
+  await expect(story.last()).toContainText("Gespielt");
+  await expect(story.last().locator("time")).toContainText("31");
 });
 
 test("the statistics count the collection and the year and lead into the library", async ({

@@ -1026,16 +1026,24 @@ test("a logged evening shows on the overview, in the diary and on the game page"
   await page.goto("/dashboard");
   const note = "Endlich an den Mantis Lords vorbei.";
   const played = page.getByRole("button", { name: "Heute gespielt" });
-  const field = page.getByLabel("Wie weit bist du heute gekommen?");
+  const dialog = page.getByRole("dialog", { name: "Heute gespielt" });
+  const field = dialog.getByLabel("Wie weit bist du gekommen?");
   await played.click();
+  await expect(field).toBeHidden();
+  await dialog.getByRole("button", { name: "Notiz hinzufügen" }).click();
   await expect(field).toBeFocused();
+  await field.fill(note);
   await field.press("Escape");
+  await expect(dialog).toBeHidden();
   await expect(played).toBeFocused();
   await played.click();
-  await field.fill(note);
-  await page.getByRole("button", { name: "Ins Tagebuch eintragen" }).click();
+  await expect(field).toHaveValue(note);
+  await page.route("**/api/library/events", (route) => route.abort(), { times: 1 });
+  await dialog.getByRole("button", { name: "Ins Tagebuch eintragen" }).click();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await dialog.getByRole("button", { name: "Ins Tagebuch eintragen" }).click();
   await expect(toast(page, "„Hollow Knight“: Steht im Tagebuch.")).toBeVisible();
-  await expect(field).toBeHidden();
+  await expect(dialog).toBeHidden();
   await expect(played).toBeFocused();
   await expect(page.getByRole("region", { name: "Aktuelles Spiel" })).toContainText(note);
 

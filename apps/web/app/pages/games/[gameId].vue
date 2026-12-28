@@ -392,6 +392,12 @@ useCommands(() => {
           :disabled="entryBusy || saving"
           @toggle="toggleFavorite()"
         />
+        <PlayedToday
+          v-if="entry?.status === 'playing'"
+          :entry="entry"
+          :disabled="timeline.saving.value || entryBusy"
+          :log="timeline.log"
+        />
         <p v-if="!entry" class="basis-full text-compact text-muted-foreground">
           Favorit, Bewertung und Notiz fügen das Spiel als Wunschliste im Backlog zu deiner
           Bibliothek hinzu.
@@ -406,13 +412,6 @@ useCommands(() => {
         :disabled="entryBusy"
         @ownership="changeOwnership({ ownership: $event })"
         @platform="changeOwnership({ platformId: $event || null })"
-      />
-      <PlayedToday
-        v-if="entry?.status === 'playing'"
-        class="mt-12"
-        :entry="entry"
-        :disabled="timeline.saving.value || entryBusy"
-        :log="timeline.log"
       />
       <div class="mt-12 grid grid-cols-2 items-start gap-x-14 gap-y-12 max-stage:grid-cols-1">
         <template v-if="entry">

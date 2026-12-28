@@ -156,22 +156,20 @@ async function changeStatus(entry: LibraryEntryView, status: PlayStatus) {
             <p v-if="note" class="mt-3 line-clamp-3 leading-snug wrap-anywhere">„{{ note }}“</p>
           </div>
           <!-- Status, favorite and diary as on the game's page; everything else stays there. -->
-          <div class="col-span-full grid gap-6">
-            <div class="flex flex-wrap items-center gap-3">
-              <StatusPicker
-                :status="current.status"
-                :disabled="busy"
-                @change="changeStatus(current, $event)"
-              />
-              <FavoriteButton
-                class="button-secondary inline-flex items-center gap-2"
-                :active="current.favorite"
-                :title="current.game.title"
-                label="Favorit"
-                :disabled="busy"
-                @toggle="playing.mutate(current.gameId, { favorite: !current.favorite })"
-              />
-            </div>
+          <div class="col-span-full flex flex-wrap items-center gap-3">
+            <StatusPicker
+              :status="current.status"
+              :disabled="busy"
+              @change="changeStatus(current, $event)"
+            />
+            <FavoriteButton
+              class="button-secondary inline-flex items-center gap-2"
+              :active="current.favorite"
+              :title="current.game.title"
+              label="Favorit"
+              :disabled="busy"
+              @toggle="playing.mutate(current.gameId, { favorite: !current.favorite })"
+            />
             <PlayedToday :entry="current" :disabled="busy" :log="timeline.log" />
           </div>
         </section>

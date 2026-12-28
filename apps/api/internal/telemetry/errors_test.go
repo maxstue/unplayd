@@ -49,7 +49,7 @@ func TestErrorLogsAreReportedToPostHog(t *testing.T) {
 	defer server.Close()
 
 	var stdout bytes.Buffer
-	env := map[string]string{"POSTHOG_API_KEY": "phc_test", "POSTHOG_HOST": server.URL}
+	env := map[string]string{"POSTHOG_PROJECT_TOKEN": "phc_test", "POSTHOG_HOST": server.URL}
 	logger, shutdown, err := Setup(t.Context(), &stdout, func(name string) string { return env[name] })
 	if err != nil {
 		t.Fatal(err)

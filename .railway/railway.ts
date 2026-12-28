@@ -76,17 +76,19 @@ export default defineRailway(() => {
       IGDB_CLIENT_ID: preserve(),
       IGDB_CLIENT_SECRET: preserve(),
       // PostHog project token for error tracking; off while it is missing.
-      POSTHOG_API_KEY: preserve(),
+      POSTHOG_PROJECT_TOKEN: preserve(),
       ...otel("api"),
     },
   });
 
   const web = service("web", {
-    // The web image builds from the workspace root: it needs the root manifests and lockfile.
+    // Web builds from the workspace root: it needs the root manifests and lockfile.
     source: source(),
     build: {
-      builder: "DOCKERFILE",
-      dockerfilePath: "apps/web/Dockerfile",
+      // Railpack reads the Node and pnpm versions from .node-version and package.json.
+      builder: "RAILPACK",
+      dockerfilePath: null,
+      buildCommand: "pnpm run build:web",
       watchPatterns: [
         "/apps/web/**",
         // Web consumes the api contract (generated types in apps/web/shared/generated).
@@ -94,14 +96,18 @@ export default defineRailway(() => {
         "/package.json",
         "/pnpm-lock.yaml",
         "/pnpm-workspace.yaml",
+        "/.node-version",
         "/.dockerignore",
-        // Copied into the web build so the frozen workspace install resolves.
+        "/posthog.json",
+        // Part of the workspace, so the frozen workspace install resolves.
         "/apps/api/package.json",
       ],
     },
-    deploy: { sleepApplication },
+    deploy: { startCommand: "node apps/web/.output/server/index.mjs", sleepApplication },
     healthcheck: "/api/health",
     env: {
+      // Leaves development packages out of the image.
+      RAILPACK_PRUNE_DEPS: "1",
       HOST: host,
       PORT: String(ports.web),
       NUXT_APP_ORIGIN: "https://${{RAILWAY_PUBLIC_DOMAIN}}",
@@ -110,6 +116,9 @@ export default defineRailway(() => {
       NUXT_CLERK_SECRET_KEY: preserve(),
       // PostHog project token for analytics and error tracking; off while it is missing.
       NUXT_PUBLIC_POSTHOG_KEY: preserve(),
+      // Personal PostHog key with only the scope error_tracking:write. The build uploads the
+      // browser source maps with it; no upload while it is missing.
+      POSTHOG_PERSONAL_API_KEY: preserve(),
       ...otel("web"),
     },
   });

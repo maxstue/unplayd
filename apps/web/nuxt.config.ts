@@ -1,4 +1,10 @@
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
+
+// Set only in Railway. Its build then uploads the browser source maps to PostHog.
+const personalApiKey = process.env.POSTHOG_PERSONAL_API_KEY;
+const hogPath = fileURLToPath(new URL("node_modules/.bin/hog", import.meta.url));
 
 export default defineNuxtConfig({
   compatibilityDate: "2026-10-15",
@@ -58,6 +64,28 @@ export default defineNuxtConfig({
     "/games/**": { headers: { "Cache-Control": "no-store" } },
     "/sign-in/**": { headers: { "Cache-Control": "no-store" } },
     "/sign-up/**": { headers: { "Cache-Control": "no-store" } },
+  },
+  sourcemap: personalApiKey ? { client: "hidden" } : undefined,
+  hooks: {
+    // Uploading also writes an ID into each browser file. Nitro records the file sizes right
+    // after this hook, so a later upload would make it serve truncated files.
+    "nitro:build:public-assets": (nitro) => {
+      if (!personalApiKey) {
+        return;
+      }
+      const release = ["--release-name", "unplayd-web"];
+      // The build has no git repository to read the commit from.
+      const commit = process.env.RAILWAY_GIT_COMMIT_SHA;
+      if (commit) {
+        release.push("--release-version", commit);
+      }
+      execFileSync(
+        hogPath,
+        ["error-tracking", "process", nitro.options.output.publicDir, "--delete-after", ...release],
+        // hog expects its own variable name.
+        { stdio: "inherit", env: { ...process.env, HOG_PERSONAL_API_KEY: personalApiKey } },
+      );
+    },
   },
   typescript: { strict: true },
 });

@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "infisical run --env=dev --path=/Web -- nuxt dev --host 127.0.0.1 --port 8444",
+    "dev": "OTEL_SERVICE_NAME=web infisical run --env=dev --path=/Web -- nuxt dev --host 127.0.0.1 --port 8444",
     "build": "nuxt build",
     "preview": "infisical run --env=dev --path=/Web -- node .output/server/index.mjs",
     "postinstall": "nuxt prepare",
@@ -49,6 +49,7 @@
     "eslint": "10.17.0",
     "eslint-plugin-better-tailwindcss": "4.12.0",
     "eslint-plugin-oxlint": "1.99.0",
+    "hog": "1.3.4",
     "playwright": "1.66.1",
     "tailwindcss": "4.3.5",
     "typescript": "npm:@typescript/typescript6@6.0.2",

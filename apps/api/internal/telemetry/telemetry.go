@@ -26,7 +26,7 @@ import (
 //     correlated with the active trace, and traces and metrics through the global
 //     providers. It is off unless OTEL_EXPORTER_OTLP_ENDPOINT is set, and
 //     OTEL_SDK_DISABLED=true turns it off regardless.
-//   - PostHog error tracking receives error logs. It is off unless POSTHOG_API_KEY
+//   - PostHog error tracking receives error logs. It is off unless POSTHOG_PROJECT_TOKEN
 //     is set; POSTHOG_HOST replaces the EU region.
 func Setup(ctx context.Context, stdout io.Writer, getenv func(string) string) (logger *slog.Logger, shutdown func(context.Context) error, err error) {
 	handlers := []slog.Handler{slog.NewJSONHandler(stdout, nil)}
@@ -45,7 +45,7 @@ func Setup(ctx context.Context, stdout io.Writer, getenv func(string) string) (l
 		}
 		handlers, stops = append(handlers, exported), append(stops, stop)
 	}
-	if key := getenv("POSTHOG_API_KEY"); key != "" {
+	if key := getenv("POSTHOG_PROJECT_TOKEN"); key != "" {
 		tracker, stop, err := newErrorTracker(key, getenv("POSTHOG_HOST"))
 		if err != nil {
 			return nil, nil, errors.Join(err, shutdown(ctx))

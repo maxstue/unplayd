@@ -195,18 +195,8 @@ func get(ctx context.Context, q *librarydb.Queries, userID, gameID string) (Entr
 // returns the existing entry with created false; an add with another
 // ownership or platform fails with ErrConflict.
 func (s *Store) Add(ctx context.Context, userID string, request AddRequest) (entry Entry, created bool, err error) {
-	if request.GameID, err = canonicalID("gameId", request.GameID); err != nil {
+	if request, err = request.normalize(); err != nil {
 		return Entry{}, false, err
-	}
-	if request.PlatformID != nil {
-		id, err := canonicalID("platformId", *request.PlatformID)
-		if err != nil {
-			return Entry{}, false, err
-		}
-		request.PlatformID = &id
-	}
-	if !slices.Contains(ownerships, request.Ownership) {
-		return Entry{}, false, invalid("ownership must be one of %s", strings.Join(ownerships, ", "))
 	}
 	if entry, err := get(ctx, s.q, userID, request.GameID); !errors.Is(err, ErrNotFound) {
 		if err != nil {
@@ -242,6 +232,25 @@ func (s *Store) Add(ctx context.Context, userID string, request AddRequest) (ent
 	return entry, true, nil
 }
 
+// normalize checks the request and returns it with canonical IDs.
+func (r AddRequest) normalize() (AddRequest, error) {
+	var err error
+	if r.GameID, err = canonicalID("gameId", r.GameID); err != nil {
+		return AddRequest{}, err
+	}
+	if r.PlatformID != nil {
+		id, err := canonicalID("platformId", *r.PlatformID)
+		if err != nil {
+			return AddRequest{}, err
+		}
+		r.PlatformID = &id
+	}
+	if !slices.Contains(ownerships, r.Ownership) {
+		return AddRequest{}, invalid("ownership must be one of %s", strings.Join(ownerships, ", "))
+	}
+	return r, nil
+}
+
 func matches(entry Entry, request AddRequest) error {
 	platform := ""
 	if entry.Platform != nil {
@@ -275,51 +284,65 @@ func (s *Store) Update(ctx context.Context, userID, gameID string, patch Patch) 
 	var entry Entry
 	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
-		key := librarydb.LockEntryParams{UserID: userID, GameID: gameID}
-		current, err := q.LockEntry(ctx, key)
-		if errors.Is(err, pgx.ErrNoRows) {
-			if !patch.setsValue() {
-				return ErrNotFound
-			}
-			if _, err := q.InsertEntry(ctx, librarydb.InsertEntryParams{UserID: userID, GameID: gameID, Ownership: "wishlist"}); err != nil {
-				return err
-			}
-			// Also finds an entry a concurrent request inserted meanwhile.
-			current, err = q.LockEntry(ctx, key)
-			if errors.Is(err, pgx.ErrNoRows) {
-				return invalid(msgUnknownGame)
-			}
-		}
+		current, err := lockOrAdd(ctx, q, userID, gameID, patch.setsValue())
 		if err != nil {
 			return err
 		}
 		if next := patch.apply(current); !sameValues(next, current) {
-			// An unchanged platform stays valid when the catalog drops it.
-			if !equal(next.PlatformID, current.PlatformID) {
-				available, err := q.GameAvailability(ctx, librarydb.GameAvailabilityParams{GameID: gameID, PlatformID: next.PlatformID})
-				if err != nil {
-					return err
-				}
-				if !available.PlatformAvailable {
-					return invalid(msgUnavailablePlatform)
-				}
-			}
-			if err := q.UpdateEntry(ctx, librarydb.UpdateEntryParams{
-				UserID: userID, GameID: gameID, Ownership: next.Ownership, PlatformID: next.PlatformID,
-				Status: next.Status, Favorite: next.Favorite, Rating: next.Rating, Note: next.Note,
-			}); err != nil {
+			if err := save(ctx, q, userID, gameID, current, next); err != nil {
 				return err
-			}
-			if next.Status != current.Status {
-				if err := q.InsertStatusEvent(ctx, librarydb.InsertStatusEventParams{UserID: userID, GameID: gameID, Status: next.Status}); err != nil {
-					return err
-				}
 			}
 		}
 		entry, err = get(ctx, q, userID, gameID)
 		return err
 	})
 	return entry, err
+}
+
+// lockOrAdd locks the user's entry for the transaction. An untracked game is
+// first added to the wishlist if add is set and fails with ErrNotFound otherwise.
+func lockOrAdd(ctx context.Context, q *librarydb.Queries, userID, gameID string, add bool) (librarydb.LockEntryRow, error) {
+	key := librarydb.LockEntryParams{UserID: userID, GameID: gameID}
+	current, err := q.LockEntry(ctx, key)
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return current, err
+	}
+	if !add {
+		return current, ErrNotFound
+	}
+	if _, err := q.InsertEntry(ctx, librarydb.InsertEntryParams{UserID: userID, GameID: gameID, Ownership: "wishlist"}); err != nil {
+		return current, err
+	}
+	// Also finds an entry a concurrent request inserted meanwhile.
+	current, err = q.LockEntry(ctx, key)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return current, invalid(msgUnknownGame)
+	}
+	return current, err
+}
+
+// save writes the changed values of a locked entry and records a new status as an event.
+func save(ctx context.Context, q *librarydb.Queries, userID, gameID string, current, next librarydb.LockEntryRow) error {
+	// An unchanged platform stays valid when the catalog drops it.
+	if !equal(next.PlatformID, current.PlatformID) {
+		available, err := q.GameAvailability(ctx, librarydb.GameAvailabilityParams{GameID: gameID, PlatformID: next.PlatformID})
+		if err != nil {
+			return err
+		}
+		if !available.PlatformAvailable {
+			return invalid(msgUnavailablePlatform)
+		}
+	}
+	if err := q.UpdateEntry(ctx, librarydb.UpdateEntryParams{
+		UserID: userID, GameID: gameID, Ownership: next.Ownership, PlatformID: next.PlatformID,
+		Status: next.Status, Favorite: next.Favorite, Rating: next.Rating, Note: next.Note,
+	}); err != nil {
+		return err
+	}
+	if next.Status == current.Status {
+		return nil
+	}
+	return q.InsertStatusEvent(ctx, librarydb.InsertStatusEventParams{UserID: userID, GameID: gameID, Status: next.Status})
 }
 
 func (p Patch) validate() error {

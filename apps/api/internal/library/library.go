@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/maxstue/unplayd/apps/api/internal/db"
 	"github.com/maxstue/unplayd/apps/api/internal/library/librarydb"
+	"go.opentelemetry.io/otel/attribute"
 )
 
 var (
@@ -241,6 +242,7 @@ func (s *Store) Add(ctx context.Context, userID string, request AddRequest) (ent
 		// A concurrent request added the game first.
 		return entry, false, matches(entry, request)
 	}
+	count(ctx, gamesAdded, attribute.String("ownership", entry.Ownership))
 	return entry, true, nil
 }
 
@@ -275,9 +277,10 @@ func (s *Store) Update(ctx context.Context, userID, gameID string, patch Patch) 
 		patch.PlatformID = To(id)
 	}
 	var entry Entry
+	var added, statusChanged bool
 	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
-		current, err := lockOrAdd(ctx, q, userID, gameID, patch.setsValue())
+		current, inserted, err := lockOrAdd(ctx, q, userID, gameID, patch.setsValue())
 		if err != nil {
 			return err
 		}
@@ -287,31 +290,43 @@ func (s *Store) Update(ctx context.Context, userID, gameID string, patch Patch) 
 			}
 		}
 		entry, err = get(ctx, q, userID, gameID)
+		added, statusChanged = inserted, entry.Status != current.Status
 		return err
 	})
-	return entry, err
+	if err != nil {
+		return Entry{}, err
+	}
+	if added {
+		count(ctx, gamesAdded, attribute.String("ownership", entry.Ownership))
+	}
+	if statusChanged {
+		count(ctx, statusChanges, attribute.String("status", entry.Status))
+	}
+	return entry, nil
 }
 
 // lockOrAdd locks the user's entry for the transaction. An untracked game is
-// first added to the wishlist if add is set and fails with ErrNotFound otherwise.
-func lockOrAdd(ctx context.Context, q *librarydb.Queries, userID, gameID string, add bool) (librarydb.LockEntryRow, error) {
+// first added to the wishlist if add is set, which added reports, and fails with
+// ErrNotFound otherwise.
+func lockOrAdd(ctx context.Context, q *librarydb.Queries, userID, gameID string, add bool) (current librarydb.LockEntryRow, added bool, err error) {
 	key := librarydb.LockEntryParams{UserID: userID, GameID: gameID}
-	current, err := q.LockEntry(ctx, key)
+	current, err = q.LockEntry(ctx, key)
 	if !errors.Is(err, pgx.ErrNoRows) {
-		return current, err
+		return current, false, err
 	}
 	if !add {
-		return current, ErrNotFound
+		return current, false, ErrNotFound
 	}
-	if _, err := q.InsertEntry(ctx, librarydb.InsertEntryParams{UserID: userID, GameID: gameID, Ownership: "wishlist"}); err != nil {
-		return current, err
+	inserted, err := q.InsertEntry(ctx, librarydb.InsertEntryParams{UserID: userID, GameID: gameID, Ownership: "wishlist"})
+	if err != nil {
+		return current, false, err
 	}
 	// Also finds an entry a concurrent request inserted meanwhile.
 	current, err = q.LockEntry(ctx, key)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return current, invalid(msgUnknownGame)
+		return current, false, invalid(msgUnknownGame)
 	}
-	return current, err
+	return current, inserted > 0, err
 }
 
 // save writes the changed values of a locked entry and records a new status as an event.
@@ -661,11 +676,13 @@ func (s *Store) NextGame(ctx context.Context, userID, platformID, excludeGameID 
 		*field.target = &id
 	}
 	row, err := s.q.NextGame(ctx, params)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
+	found := !errors.Is(err, pgx.ErrNoRows)
+	if found && err != nil {
 		return nil, err
+	}
+	count(ctx, nextGameDraws, attribute.Bool("found", found), attribute.Bool("redraw", excludeGameID != ""))
+	if !found {
+		return nil, nil
 	}
 	entry := newEntry(librarydb.GetEntryRow(row))
 	return &entry, nil

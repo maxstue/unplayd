@@ -56,6 +56,11 @@ Der Browser sendet Ereignisse nur an die eigene Domain (`/ingest/e/`); der Nuxt-
 - **Traces:** Mit der `traceId` findet man die ganze Anfrage: Nuxt, API, Datenbank und IGDB-Aufrufe sind eigene Spans.
 - **Logs** tragen dieselbe `requestId` und `traceId`. Die `requestId` steht auch in jeder Fehlerantwort und im Header `X-Request-ID`.
 - **Metrics** zeigen Anzahl, Dauer und Statuscodes der Anfragen je Route (`http.server.request.duration`), der IGDB-Aufrufe (`http.client.request.duration`) und der Datenbankabfragen (`db.client.operation.duration`). Sie gehen höchstens einmal pro Minute raus und nur nach Aktivität, damit Railway die Dienste schlafen legen kann.
+- **Nutzung** zählt die API ebenfalls unter Metrics, ohne Nutzer und Spiel:
+  - `unplayd.next_game.draws`: Würfe, mit `found` (Spiel gefunden) und `redraw` (nochmal gewürfelt)
+  - `unplayd.library.games_added`: hinzugefügte Spiele nach `ownership`
+  - `unplayd.library.status_changes`: Statuswechsel nach neuem `status`
+  - `unplayd.library.evenings_logged`: Tagebucheinträge, mit `note` (mit Notiz)
 - **Railway-Logs** bleiben der Rückfall. Nur dort stehen die Fehlertexte der API.
 
 PostHog bekommt keine Fehlertexte, Query-Strings, Header, Bodies, Notizen oder Tokens. In Error Tracking steht deshalb statt der Fehlermeldung der Fehlertyp (Web) oder die feste Log-Meldung (API).

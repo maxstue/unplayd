@@ -149,15 +149,14 @@ async function changeStatus(entry: LibraryEntryView, status: PlayStatus) {
               :travels="current.gameId"
           /></NuxtLink>
           <div>
-            <p class="mb-2.5 text-stage-foreground">
-              {{ note ? `${current.game.title} · ${standing(current)}` : standing(current) }}
-            </p>
             <h1 ref="heading" class="text-heading wrap-anywhere focus:outline-none" tabindex="-1">
-              {{ note ?? current.game.title }}
+              {{ current.game.title }}
             </h1>
+            <p class="mt-2 text-stage-foreground">{{ standing(current) }}</p>
+            <p v-if="note" class="mt-3 line-clamp-3 leading-snug wrap-anywhere">„{{ note }}“</p>
           </div>
           <!-- The same actions as on the game's page. -->
-          <div class="col-span-full grid gap-8">
+          <div class="col-span-full grid gap-6">
             <div class="flex flex-wrap items-center gap-3">
               <StatusPicker
                 :status="current.status"
@@ -173,9 +172,7 @@ async function changeStatus(entry: LibraryEntryView, status: PlayStatus) {
                 @toggle="playing.mutate(current.gameId, { favorite: !current.favorite })"
               />
             </div>
-            <PlayedToday :entry="current" :disabled="busy" :log="timeline.log"
-              ><template #heading><h2 class="mb-3">Heute gespielt?</h2></template></PlayedToday
-            >
+            <PlayedToday :entry="current" :disabled="busy" :log="timeline.log" />
           </div>
         </section>
         <header v-else class="grid justify-items-start gap-5 tablet:pt-10">
@@ -203,7 +200,9 @@ async function changeStatus(entry: LibraryEntryView, status: PlayStatus) {
 
         <section v-if="others.length" aria-labelledby="others-title">
           <div class="mb-2 flex min-h-11 items-center justify-between gap-4">
-            <h2 id="others-title">{{ current ? "Auch angefangen" : "Pausiert" }}</h2>
+            <h2 id="others-title" class="text-lg">
+              {{ current ? "Auch angefangen" : "Pausiert" }}
+            </h2>
             <NuxtLink
               v-if="firstHidden"
               :to="{ path: '/library', query: { status: firstHidden.status } }"

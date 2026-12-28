@@ -20,7 +20,7 @@ defineProps<{ entry: LibraryEntryView; meta: string; returnTo: string }>();
       /></span>
       <span class="grid min-w-0 flex-1 gap-1">
         <strong
-          class="text-base font-strong wrap-anywhere underline-offset-3 group-hover/row:underline"
+          class="text-base font-medium wrap-anywhere underline-offset-3 group-hover/row:underline"
           >{{ entry.game.title }}</strong
         >
         <span class="font-normal text-stage-foreground">{{ meta }}</span>

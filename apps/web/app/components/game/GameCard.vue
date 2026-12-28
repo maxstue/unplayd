@@ -44,7 +44,7 @@ const route = useRoute();
         ></GameCover
       >
       <h3
-        class="mt-[0.65rem] wrap-anywhere underline-offset-3 group-hover/card:underline max-phone:text-sm"
+        class="mt-[0.65rem] font-medium wrap-anywhere underline-offset-3 group-hover/card:underline max-phone:text-sm"
       >
         {{ game.title }}
       </h3>

@@ -1025,11 +1025,11 @@ test("a logged evening shows on the overview, in the diary and on the game page"
   await startKnight(request);
   await page.goto("/dashboard");
   const note = "Endlich an den Mantis Lords vorbei.";
-  await page.getByLabel("Ein Satz zu Hollow Knight").fill(note);
+  await page.getByLabel("Heute gespielt?").fill(note);
   await page.getByRole("button", { name: "Ins Tagebuch eintragen" }).click();
   await expect(toast(page, "„Hollow Knight“: Steht im Tagebuch.")).toBeVisible();
-  await expect(page.getByLabel("Ein Satz zu Hollow Knight")).toHaveValue("");
-  await expect(page.getByRole("heading", { name: note, level: 1 })).toBeVisible();
+  await expect(page.getByLabel("Heute gespielt?")).toHaveValue("");
+  await expect(page.getByRole("region", { name: "Aktuelles Spiel" })).toContainText(note);
 
   await page.getByRole("navigation").getByRole("link", { name: "Tagebuch" }).click();
   await expect(page).toHaveURL(/\/diary$/);

@@ -21,32 +21,25 @@ async function save() {
 </script>
 
 <template>
-  <form aria-label="Heute gespielt?" class="w-full max-w-3xl" @submit.prevent="save()">
-    <slot name="heading" />
-    <label class="sr-only" :for="`${id}-note`">Ein Satz zu {{ entry.game.title }}</label>
-    <textarea
-      :id="`${id}-note`"
-      v-model="note"
-      class="block field-sizing-content min-h-0 resize-none rounded-none border-0 border-b-2 border-border-strong bg-transparent px-0 pt-0 pb-2 text-note/snug font-medium outline-none placeholder:text-stage-foreground focus:border-brand"
-      rows="1"
-      placeholder="Wie weit bist du heute gekommen?"
-      :aria-invalid="tooLong"
-      :aria-describedby="`${id}-hint`"
-      :disabled="disabled"
-    />
-    <div class="mt-3 flex flex-wrap items-center gap-2">
-      <button type="submit" :disabled="disabled || tooLong">Ins Tagebuch eintragen</button>
-      <p
-        :id="`${id}-hint`"
-        class="basis-full text-sm"
-        :class="tooLong ? 'text-destructive' : 'text-stage-foreground'"
-      >
-        {{
-          tooLong
-            ? `Höchstens ${eventNoteMaxLength} Zeichen.`
-            : "Hält fest, dass du heute gespielt hast. Der Satz ist freiwillig."
-        }}
-      </p>
+  <form class="w-full max-w-3xl" @submit.prevent="save()">
+    <label class="font-medium text-foreground" :for="`${id}-note`">Heute gespielt?</label>
+    <div class="flex items-start gap-2 max-phone:flex-col">
+      <textarea
+        :id="`${id}-note`"
+        v-model="note"
+        class="block field-sizing-content resize-none leading-snug placeholder:text-stage-foreground"
+        rows="1"
+        placeholder="Wie weit bist du gekommen? (freiwillig)"
+        :aria-invalid="tooLong"
+        :aria-describedby="tooLong ? `${id}-error` : undefined"
+        :disabled="disabled"
+      />
+      <button type="submit" class="button-secondary flex-none" :disabled="disabled || tooLong">
+        Ins Tagebuch eintragen
+      </button>
     </div>
+    <p v-if="tooLong" :id="`${id}-error`" class="mt-2 text-sm text-destructive">
+      Höchstens {{ eventNoteMaxLength }} Zeichen.
+    </p>
   </form>
 </template>

@@ -58,7 +58,9 @@ watch(
           >
         </GameCover>
       </div>
-      <h3 class="mt-2.5 px-2 leading-snug wrap-anywhere">{{ entry.game.title }}</h3></NuxtLink
+      <h3 class="mt-2.5 px-2 leading-snug font-medium wrap-anywhere">
+        {{ entry.game.title }}
+      </h3></NuxtLink
     >
     <FavoriteButton
       class="cover-action top-3.5 left-3.5 disabled:cursor-wait disabled:opacity-100"

@@ -75,7 +75,8 @@ const gameStatus = computed(() => {
 
 const gameCount = computed(() => {
   const count = games.value.length;
-  return count ? `${count} ${count === 1 ? "Spielvorschlag" : "Spielvorschläge"}.` : "";
+  const noun = count === 1 ? "Spielvorschlag" : "Spielvorschläge";
+  return count ? `${count} ${noun}.` : "";
 });
 
 // Enter needs a highlighted option, also after the highlighted one is gone.

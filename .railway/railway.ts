@@ -87,7 +87,6 @@ export default defineRailway(() => {
     build: {
       // Railpack reads the Node and pnpm versions from .node-version and package.json.
       builder: "RAILPACK",
-      dockerfilePath: null,
       buildCommand: "pnpm run build:web",
       watchPatterns: [
         "/apps/web/**",

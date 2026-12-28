@@ -22,6 +22,7 @@ const section = computed(() => {
 // Tells screen readers about a new page, which loads without the browser announcing it.
 const { message: pageAnnouncement } = useRouteAnnouncer();
 const knownEntries = useKnownEntries();
+const commandMenu = useTemplateRef<{ openShortcuts: () => void }>("commandMenu");
 watch(userId, (current, previous) => {
   if (previous && current !== previous) {
     knownEntries.value = {};
@@ -101,14 +102,26 @@ watch(userId, (current, previous) => {
       <NuxtPage />
     </main>
     <footer class="py-6 text-sm text-muted-foreground">
-      <div class="page-width">
-        Spieldaten von
-        <a href="https://www.igdb.com/" target="_blank" rel="noopener noreferrer">IGDB</a>
+      <div class="page-width flex items-center justify-between gap-4">
+        <span
+          >Spieldaten von
+          <a href="https://www.igdb.com/" target="_blank" rel="noopener noreferrer">IGDB</a></span
+        >
+        <!-- Touch devices rarely have a keyboard. -->
+        <button
+          v-if="signedIn"
+          type="button"
+          class="button-link hidden text-muted-foreground can-hover:block"
+          @click="commandMenu?.openShortcuts()"
+        >
+          Tastenkürzel
+        </button>
       </div>
     </footer>
     <ClientOnly>
       <p class="sr-only" aria-live="polite">{{ pageAnnouncement }}</p>
     </ClientOnly>
+    <CommandMenu v-if="signedIn" ref="commandMenu" />
     <AppToaster />
   </div>
 </template>

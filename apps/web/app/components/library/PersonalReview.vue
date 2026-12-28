@@ -89,7 +89,7 @@ function save() {
         v-model="draft"
         class="block resize-y leading-normal"
         rows="5"
-        :disabled="disabled"
+        :readonly="disabled"
         :aria-invalid="tooLong"
         aria-describedby="note-length"
       />

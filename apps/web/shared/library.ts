@@ -1,3 +1,4 @@
+import { chartIds } from "./catalog";
 import type { components } from "./generated/api";
 
 type Schemas = components["schemas"];
@@ -34,13 +35,16 @@ export const ownershipLabels = {
 /** A library entry with the current catalog state of its game. */
 export type LibraryEntryView = Schemas["LibraryEntry"];
 export type LibraryPageView = Schemas["LibraryPage"];
-/** A random backlog draw; `entry` is `null` when no backlog entry outside the wishlist matches. */
+/** A random backlog draw; `entry` is `null` when no backlog entry matches the filter. */
 export type NextGameView = Schemas["NextGame"];
 export type LibraryOverview = Schemas["LibraryOverview"];
+export type LibraryStats = Schemas["LibraryStats"];
 export type LibraryPlatforms = Schemas["LibraryPlatforms"];
 /** Fields a PATCH changes; `null` removes a platform, rating or note. */
 export type LibraryPatch = Schemas["LibraryEntryPatch"];
 export interface LibraryFilters {
+  /** Only titles that contain every word. */
+  query?: string;
   status?: PlayStatus;
   platformId?: string;
   favorite?: "true";
@@ -60,6 +64,8 @@ export function timeSort(status?: PlayStatus) {
   }
   return status && status !== "playing" ? "status_changed" : "newest";
 }
+/** Maximum length of a title search in Unicode code points, matching the API. */
+export const queryMaxLength = 200;
 /**
  * Picks valid library filters from a route query and drops everything else.
  *
@@ -67,7 +73,9 @@ export function timeSort(status?: PlayStatus) {
  * @returns The valid {@link LibraryFilters}.
  */
 export function libraryFilters(query: Record<string, unknown>): LibraryFilters {
+  const title = typeof query.query === "string" ? query.query.trim() : "";
   return {
+    ...(title && [...title].length <= queryMaxLength ? { query: title } : {}),
     ...(typeof query.status === "string" && Object.hasOwn(statusLabels, query.status)
       ? { status: query.status as PlayStatus }
       : {}),
@@ -82,16 +90,18 @@ export function libraryFilters(query: Record<string, unknown>): LibraryFilters {
       : {}),
   };
 }
+const returnPath = new RegExp(
+  `^/(library|dashboard|charts/(?:${chartIds.join("|")})|diary|diary/stats|next-game)([?#]|$)`,
+);
 /**
- * Accepts only internal library, dashboard, diary or next-game paths as a return target, preventing open redirects.
+ * Accepts only internal library, dashboard, chart, diary, statistics or next-game paths as a return
+ * target, preventing open redirects.
  *
  * @param value - Untrusted return path, e.g. from a query parameter.
  * @returns The path, or `null` if it is not allowed.
  */
 export function libraryReturnPath(value: unknown) {
-  return typeof value === "string" && /^\/(library|dashboard|diary|next-game)(\?|$)/.test(value)
-    ? value
-    : null;
+  return typeof value === "string" && returnPath.test(value) ? value : null;
 }
 /**
  * Returns the display name of an entry's platform.

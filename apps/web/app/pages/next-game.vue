@@ -62,6 +62,7 @@ const { data: backlog, refresh: refreshBacklog } = useLazyFetch<LibraryPageView>
   query: computed(() => ({
     status: "backlog",
     sort: "oldest",
+    playable: "true",
     limit: 24,
     platformId: platformId.value,
   })),
@@ -90,12 +91,12 @@ const waitingText = computed(() => {
 const emptyState = computed(() =>
   platformId.value
     ? {
-        title: "Kein Backlog-Spiel für diese Plattform",
-        hint: "Wähle eine andere Plattform oder würfle mit allen Plattformen. Spiele auf der Wunschliste zählen nicht mit.",
+        title: "Kein Spiel zum Würfeln auf dieser Plattform",
+        hint: "Wähle eine andere Plattform oder würfle mit allen Plattformen.",
       }
     : {
         title: "Kein Spiel zum Würfeln",
-        hint: "Der Würfel zieht Backlog-Spiele, die du besitzt oder im Abo hast. Spiele auf der Wunschliste zählen nicht mit.",
+        hint: "Der Würfel nimmt Spiele aus deinem Backlog, die du besitzt oder im Abo hast. Die Wunschliste zählt nicht.",
       },
 );
 const rollingText = "Der Würfel rollt …";
@@ -122,6 +123,19 @@ const announcement = computed(() => {
   }
   return onlyCandidate.value ? `${title}: ${onlyCandidateText}` : `${title} gewürfelt.`;
 });
+useCommands(() =>
+  starting.value || completing.value
+    ? []
+    : [
+        {
+          id: "draw",
+          label: entry.value ? "Nochmal würfeln" : "Würfeln",
+          group: "Auf dieser Seite",
+          hotkey: "W",
+          run: draw,
+        },
+      ],
+);
 const addedMonth = (createdAt: string) =>
   new Date(createdAt).toLocaleDateString("de", { month: "short", year: "numeric" });
 function selectPlatform(value: string) {
@@ -245,7 +259,7 @@ async function startGame() {
           {{
             drawing
               ? rollingText
-              : "Der Würfel sucht ein Spiel aus deinem Backlog aus. Nichts ändert sich, bis du startest."
+              : "Der Würfel sucht ein Spiel aus deinem Backlog aus, ohne die Wunschliste. Nichts ändert sich, bis du startest."
           }}
         </p>
 
@@ -255,7 +269,7 @@ async function startGame() {
           <button v-if="platformId" type="button" @click="showAllPlatforms()">
             Alle Plattformen
           </button>
-          <NuxtLink v-else to="/" class="button inline-block">Spiele entdecken</NuxtLink>
+          <NuxtLink v-else to="/dashboard" class="button inline-block">Spiele entdecken</NuxtLink>
         </div>
 
         <article
@@ -341,8 +355,15 @@ async function startGame() {
       </div>
     </div>
     <section v-if="backlog?.items.length" class="mt-10" aria-labelledby="backlog-title">
-      <h2 id="backlog-title">So lange warten sie</h2>
-      <p class="mt-1 mb-4 text-stage-foreground">
+      <div class="flex items-center justify-between gap-4">
+        <h2 id="backlog-title">So lange warten sie</h2>
+        <NuxtLink
+          :to="{ path: '/library', query: { status: 'backlog', platformId } }"
+          class="button button-ghost more-link"
+          >Backlog<AppIcon name="forward"
+        /></NuxtLink>
+      </div>
+      <p class="mb-4 text-stage-foreground">
         Links wartet am längsten. Die Chance ist für alle gleich.
       </p>
       <ul class="relative -mx-4 flex overflow-x-auto px-4 pb-2">

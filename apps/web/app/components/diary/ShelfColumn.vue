@@ -7,6 +7,7 @@ defineProps<{ games: LibraryEventView["game"][]; current?: boolean }>();
 <template>
   <div class="flex min-w-0 flex-col text-center text-compact text-stage-foreground">
     <div
+      aria-hidden="true"
       class="flex flex-1 flex-col justify-end gap-1 border-b-3 border-shelf px-[clamp(1px,0.3vw,6px)]"
     >
       <GameCover

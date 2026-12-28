@@ -155,3 +155,21 @@ func assertLiveUpdatedAt(t *testing.T, client *igdb.Client) {
 		}
 	}
 }
+
+// TestLiveIGDBCharts checks the chart queries against the real IGDB API, like
+// TestLiveIGDBBundling.
+func TestLiveIGDBCharts(t *testing.T) {
+	if os.Getenv("IGDB_LIVE") != "1" {
+		t.Skip("set IGDB_LIVE=1 with IGDB credentials to check against the real IGDB API")
+	}
+	client := igdb.NewClient(os.Getenv("IGDB_CLIENT_ID"), os.Getenv("IGDB_CLIENT_SECRET"))
+	for _, chart := range []catalog.Chart{catalog.ChartRecent, catalog.ChartUpcoming, catalog.ChartPlayed} {
+		games, err := client.Chart(t.Context(), chart, time.Now(), 120)
+		if err != nil || len(games) < 6 {
+			t.Errorf("%s: %d games, %v", chart, len(games), err)
+		}
+		for _, game := range games {
+			t.Log(chart, game.Title, game.ReleasedAt.Format(time.DateOnly))
+		}
+	}
+}

@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import type { GameDetailView } from "#shared/catalog";
+import { chartLabels, isChartId, type GameDetailView } from "#shared/catalog";
 import {
   libraryReturnPath,
   ownershipLabels,
+  platformLabel,
   ratingWords,
   statusLabels,
   type LibraryEntryView,
@@ -10,15 +11,23 @@ import {
   type Ownership,
   type PlayStatus,
 } from "#shared/library";
+import type { Command } from "~/utils/commands";
 definePageMeta({ middleware: "auth", key: (route) => route.params.gameId as string });
 const route = useRoute();
 const returnTo = computed(() => libraryReturnPath(route.query.returnTo));
 const backLabel = computed(() => {
   if (!returnTo.value) {
-    return "Zurück zur Suche";
+    return route.query.query ? "Zurück zur Suche" : "Zurück zur Übersicht";
+  }
+  const chart = returnTo.value.match(/^\/charts\/(\w+)/)?.[1];
+  if (isChartId(chart)) {
+    return `Zurück zu „${chartLabels[chart].title}“`;
   }
   if (returnTo.value.startsWith("/next-game")) {
     return "Zurück zur Spielauswahl";
+  }
+  if (returnTo.value.startsWith("/diary/stats")) {
+    return "Zurück zur Statistik";
   }
   if (returnTo.value.startsWith("/diary")) {
     return "Zurück zum Tagebuch";
@@ -54,7 +63,7 @@ const timeline = useTimeline(
 );
 const knownEntries = useKnownEntries();
 const ownership = ref<Ownership>("owned");
-const platformId = ref<string | null>(null);
+const platformId = ref("");
 const saving = ref(false);
 const saveError = ref("");
 const personalSaving = ref(false);
@@ -108,6 +117,43 @@ async function writePersonal(change: Omit<LibraryPatch, "status">) {
   }
 }
 
+/** The game's platforms, plus the entry's own if the catalog no longer lists it. */
+const platformChoices = computed(() => {
+  const platforms = detail.value?.game.platforms ?? [];
+  const own = entry.value?.platform;
+  return own && !platforms.some(({ id: known }) => known === own.id)
+    ? [...platforms, own]
+    : platforms;
+});
+
+/** Shows the new ownership or platform immediately and restores the previous one on failure. */
+async function changeOwnership(change: { ownership: Ownership } | { platformId: string | null }) {
+  const before = entry.value;
+  if (!before || entryBusy.value) {
+    return;
+  }
+  entry.value =
+    "ownership" in change
+      ? { ...before, ...change }
+      : {
+          ...before,
+          platform: platformChoices.value.find((item) => item.id === change.platformId) ?? null,
+        };
+  if (await writePersonal(change)) {
+    notify.success(
+      `${quotedTitle()}: ${"ownership" in change ? ownershipLabels[change.ownership] : platformLabel(entry.value)} gespeichert.`,
+      toastKey,
+    );
+    return;
+  }
+  // Restore only these two; a status changed meanwhile stays.
+  entry.value = { ...entry.value, ownership: before.ownership, platform: before.platform };
+  notify.error(
+    `${quotedTitle()}: Die Änderung konnte nicht gespeichert werden. Bitte versuche es erneut.`,
+    toastKey,
+  );
+}
+
 async function toggleFavorite() {
   const favorite = !entry.value?.favorite;
   if (await writePersonal({ favorite })) {
@@ -145,43 +191,6 @@ async function saveNote(note: string | null) {
   } else {
     reviewError.value = "Die Notiz konnte nicht gespeichert werden. Bitte versuche es erneut.";
   }
-}
-
-/** The game's platforms, and the entry's own if the catalog no longer lists it. */
-const platformOptions = computed(() => {
-  const platforms = detail.value?.game.platforms ?? [];
-  const own = entry.value?.platform;
-  return own && !platforms.some((platform) => platform.id === own.id)
-    ? [...platforms, own]
-    : platforms;
-});
-
-/** Shows the new ownership or platform immediately and restores the previous one on failure. */
-async function changeCopy(change: Pick<LibraryPatch, "ownership" | "platformId">) {
-  const before = entry.value;
-  if (!before || entryBusy.value) {
-    return;
-  }
-  entry.value = {
-    ...before,
-    ownership: change.ownership ?? before.ownership,
-    platform:
-      change.platformId === undefined
-        ? before.platform
-        : (platformOptions.value.find((platform) => platform.id === change.platformId) ?? null),
-  };
-  if (await writePersonal(change)) {
-    notify.success(change.ownership ? "Besitz gespeichert." : "Plattform gespeichert.", toastKey);
-    return;
-  }
-  // Restore only these fields; a status saved meanwhile stays.
-  if (entry.value) {
-    entry.value = { ...entry.value, ownership: before.ownership, platform: before.platform };
-  }
-  notify.error(
-    `${quotedTitle()}: Die Änderung konnte nicht gespeichert werden. Bitte versuche es erneut.`,
-    toastKey,
-  );
 }
 
 const statusSaving = ref(false);
@@ -258,7 +267,7 @@ async function addToLibrary() {
   try {
     entry.value = await $fetch<LibraryEntryView>("/api/library", {
       method: "POST",
-      body: { gameId: id, ownership: ownership.value, platformId: platformId.value },
+      body: { gameId: id, ownership: ownership.value, platformId: platformId.value || null },
     });
     knownEntries.value[id] = true;
     track("game_added", { source: "form" });
@@ -269,14 +278,42 @@ async function addToLibrary() {
     saving.value = false;
   }
 }
+
+useCommands(() => {
+  if (!canWritePersonal.value || entryBusy.value || saving.value) {
+    return [];
+  }
+  const current = entry.value;
+  const statuses = Object.entries(statusLabels) as [PlayStatus, string][];
+  return [
+    {
+      id: "favorite",
+      label: current?.favorite ? "Aus Favoriten entfernen" : "Als Favorit markieren",
+      group: "Auf dieser Seite",
+      // Marking a game outside the library also adds it, which a stray key must not do.
+      hotkey: current ? "F" : undefined,
+      run: toggleFavorite,
+    },
+    // The digit is the position of the status in the picker.
+    ...statuses
+      .map(([status, label], index): Command => ({
+        id: `status-${status}`,
+        label: `Status: ${label}`,
+        group: "Auf dieser Seite",
+        hotkey: ["S", `${index + 1}`] as Command["hotkey"],
+        run: () => changeStatus(status),
+      }))
+      .filter(({ id }) => current && id !== `status-${current.status}`),
+  ];
+});
 </script>
 
 <template>
   <section>
     <PageBackground :loading="!detail && !error" :src="detail?.game.coverUrl" />
     <NuxtLink
-      :to="returnTo ?? { path: '/', query: { query: route.query.query } }"
-      class="mb-6 inline-block py-2 text-sm text-stage-foreground"
+      :to="returnTo ?? { path: '/dashboard', query: { query: route.query.query } }"
+      class="mb-4 inline-flex min-h-11 items-center text-sm text-stage-foreground"
       >{{ backLabel }}</NuxtLink
     >
     <output v-if="status === 'pending'" class="state-message">
@@ -299,7 +336,7 @@ async function addToLibrary() {
     </div>
     <template v-else-if="detail">
       <header
-        class="grid grid-cols-[clamp(7rem,21vw,15rem)_minmax(0,1fr)] items-end gap-x-[clamp(1.125rem,4.4vw,3.5rem)] gap-y-6"
+        class="grid grid-cols-[clamp(min(7rem,32vw),21vw,15rem)_minmax(0,1fr)] items-end gap-x-[clamp(1.125rem,4.4vw,3.5rem)] gap-y-6"
       >
         <GameCover
           :src="detail.game.coverUrl"
@@ -360,23 +397,24 @@ async function addToLibrary() {
           Bibliothek hinzu.
         </p>
       </div>
-      <div v-if="entry" class="mt-6 grid max-w-lg grid-cols-2 gap-3 max-phone:grid-cols-1">
-        <OwnershipFields
-          :ownership="entry.ownership"
-          :platform-id="entry.platform?.id ?? null"
-          :platforms="platformOptions"
-          :disabled="entryBusy"
-          @update:ownership="changeCopy({ ownership: $event })"
-          @update:platform-id="changeCopy({ platformId: $event })"
-        />
-      </div>
+      <OwnershipFields
+        v-if="entry"
+        class="mt-5 max-w-lg"
+        :ownership="entry.ownership"
+        :platform-id="entry.platform?.id ?? ''"
+        :platforms="platformChoices"
+        :disabled="entryBusy"
+        @ownership="changeOwnership({ ownership: $event })"
+        @platform="changeOwnership({ platformId: $event || null })"
+      />
       <PlayedToday
         v-if="entry?.status === 'playing'"
         class="mt-12"
-        :entries="[entry]"
+        :entry="entry"
         :disabled="timeline.saving.value || entryBusy"
         :log="timeline.log"
-      />
+        ><template #heading><h2 class="mb-3">Heute gespielt?</h2></template></PlayedToday
+      >
       <div class="mt-12 grid grid-cols-2 items-start gap-x-14 gap-y-12 max-stage:grid-cols-1">
         <template v-if="entry">
           <div v-if="timeline.failed.value" role="alert">
@@ -402,10 +440,12 @@ async function addToLibrary() {
         >
           <h2>Zu deiner Bibliothek hinzufügen</h2>
           <OwnershipFields
-            v-model:ownership="ownership"
-            v-model:platform-id="platformId"
+            :ownership="ownership"
+            :platform-id="platformId"
             :platforms="detail.game.platforms"
             :disabled="saving"
+            @ownership="ownership = $event"
+            @platform="platformId = $event"
           />
           <button type="submit" class="max-phone:w-full" :disabled="saving">
             {{ saving ? "Wird hinzugefügt …" : "Zur Bibliothek hinzufügen" }}

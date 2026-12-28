@@ -1,6 +1,7 @@
 import { onScopeDispose, ref, shallowRef, watch, type Ref } from "vue";
 import type { CatalogPage, SearchHit } from "#shared/catalog";
 import { retryAfterSeconds } from "#shared/http";
+import { wait } from "../utils/wait";
 
 type FetchPage = (
   query: string,
@@ -24,20 +25,6 @@ function pendingSearchDelayMs(error: unknown) {
       return seconds * 1000;
     }
   }
-}
-
-async function waitForSearchRetry(signal: AbortSignal, delayMs: number) {
-  signal.throwIfAborted();
-  await new Promise<void>((resolve) => {
-    const timeout = setTimeout(finish, delayMs);
-    function finish() {
-      clearTimeout(timeout);
-      signal.removeEventListener("abort", finish);
-      resolve();
-    }
-    signal.addEventListener("abort", finish, { once: true });
-  });
-  signal.throwIfAborted();
 }
 
 async function fetchSearchPage(
@@ -67,7 +54,7 @@ async function fetchSearchPage(
     if (Date.now() + delayMs >= retryUntil) {
       throw pendingError;
     }
-    await waitForSearchRetry(signal, delayMs);
+    await wait(delayMs, signal);
     if (Date.now() >= retryUntil) {
       throw pendingError;
     }

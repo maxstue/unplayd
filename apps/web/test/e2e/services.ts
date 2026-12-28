@@ -32,7 +32,17 @@ const edition = { ...extra("Voidheart Edition", 0), kind: "edition" as const };
 const dlcs = ["Hidden Dreams", "The Grimm Troupe", "Lifeblood", "Godmaster"].map((title, index) =>
   extra(title, index + 1),
 );
-const catalog = [...games, edition, ...dlcs];
+const silksong = game("10000000-0000-4000-8000-000000000003", "Hollow Knight: Silksong");
+const hades = game("10000000-0000-4000-8000-000000000004", "Hades II");
+/** Enough new games for a second page. */
+const newGames = [
+  silksong,
+  games[0]!,
+  ...Array.from({ length: 28 }, (_, index) =>
+    game(`50000000-0000-4000-8000-0000000000${index + 10}`, `Neuheit ${index + 3}`),
+  ),
+];
+const catalog = [...new Set([...games, silksong, hades, edition, ...dlcs, ...newGames])];
 
 function stored(gameId: string, ownership: Stored["ownership"] = "owned"): Stored {
   return {
@@ -86,10 +96,10 @@ let failLibrary = false;
 let failDelete = false;
 let inactive = false;
 let pendingSearch = false;
+let showCharts = false;
 let pendingStoredSearch = false;
 let holdStatus = false;
 let failStatus = false;
-let failCopy = false;
 let releaseStatus: (() => void) | undefined;
 function reset() {
   releaseStatus?.();
@@ -100,10 +110,10 @@ function reset() {
   failDelete = false;
   inactive = false;
   pendingSearch = false;
+  showCharts = false;
   pendingStoredSearch = false;
   holdStatus = false;
   failStatus = false;
-  failCopy = false;
 }
 reset();
 
@@ -141,8 +151,8 @@ async function control(path: string, request: IncomingMessage, response: ServerR
       typeof config.pendingStoredSearch === "boolean"
         ? config.pendingStoredSearch
         : pendingStoredSearch;
+    showCharts = typeof config.showCharts === "boolean" ? config.showCharts : showCharts;
     failStatus = typeof config.failStatus === "boolean" ? config.failStatus : failStatus;
-    failCopy = typeof config.failCopy === "boolean" ? config.failCopy : failCopy;
     holdStatus = typeof config.holdStatus === "boolean" ? config.holdStatus : holdStatus;
   } else if (path === "/control/state") {
     return json(response, { statusPending: Boolean(releaseStatus), libraries });
@@ -178,6 +188,28 @@ function catalogRoute(path: string, url: URL, response: ServerResponse, entries:
       nextCursor: null,
       ...(refreshPending ? { refreshPending: true } : {}),
     });
+  }
+  if (path === "/games/charts") {
+    return json(response, {
+      recent: showCharts ? [{ game: silksong, releasedAt: "2026-12-04T00:00:00Z" }] : [],
+      upcoming: [],
+      played: showCharts ? [{ game: hades, releasedAt: null }] : [],
+      refreshPending: false,
+    } satisfies Schemas["GameCharts"]);
+  }
+  const chart = path.match(/^\/games\/charts\/(\w+)$/)?.[1];
+  if (chart) {
+    const from = Number(url.searchParams.get("cursor") ?? 0);
+    const listed = showCharts && chart === "recent" ? newGames : [];
+    return json(response, {
+      items: listed.slice(from, from + 24).map((item) => ({
+        game: item,
+        releasedAt: "2026-12-04T00:00:00Z",
+        libraryEntry: byGame(item.id),
+      })),
+      nextCursor: from + 24 < listed.length ? String(from + 24) : null,
+      refreshPending: false,
+    } satisfies Schemas["GameChartPage"]);
   }
   const found = catalog.find((item) => path === `/games/${item.id}`);
   if (!found) {
@@ -236,6 +268,22 @@ async function library(
     }
     return json(response, { total: entries.length, statuses });
   }
+  if (path === "/library/stats") {
+    const ownership = { owned: 0, wishlist: 0, subscription: 0 };
+    const ratings = Array.from({ length: 10 }, () => 0);
+    for (const item of entries) {
+      ownership[item.ownership]++;
+      if (item.rating) {
+        ratings[item.rating - 1]!++;
+      }
+    }
+    const games = entries.filter((item) => item.platformId).length;
+    return json(response, {
+      ownership,
+      ratings,
+      platforms: games ? [{ ...platform, games }] : [],
+    });
+  }
   if (path === "/library/platforms") {
     return json(response, { items: entries.some((item) => item.platformId) ? [platform] : [] });
   }
@@ -259,7 +307,11 @@ async function library(
       (item) =>
         (!has("status") || item.status === param("status")) &&
         (!has("platformId") || item.platformId === param("platformId")) &&
-        (!has("favorite") || item.favorite),
+        (!has("favorite") || item.favorite) &&
+        (!has("playable") || item.ownership !== "wishlist") &&
+        view(item)
+          .game.title.toLowerCase()
+          .includes(param("query")?.toLowerCase() ?? ""),
     );
     return json(response, { items: items.map(view), nextCursor: null });
   }
@@ -282,9 +334,6 @@ async function library(
       }
       selected = stored(gameId, "wishlist");
       entries.push(selected);
-    }
-    if (failCopy && ("ownership" in input || "platformId" in input)) {
-      return fail(response, 503);
     }
     if ("status" in input) {
       if (holdStatus) {

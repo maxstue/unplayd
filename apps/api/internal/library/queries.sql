@@ -24,6 +24,8 @@ WHERE e.user_id = @user_id
   AND (sqlc.narg(ownership)::text IS NULL OR e.ownership = sqlc.narg(ownership))
   AND (sqlc.narg(platform_id)::uuid IS NULL OR e.platform_id = sqlc.narg(platform_id))
   AND (NOT @favorites_only::boolean OR e.favorite)
+  AND (NOT @playable_only::boolean OR e.ownership <> 'wishlist')
+  AND g.title ILIKE ALL(@title_patterns::text[])
   AND (sqlc.narg(after_id)::uuid IS NULL OR CASE @sort::text
        WHEN 'title' THEN (lower(left(g.title, 32)), e.id) > (lower(sqlc.narg(after_title)::text), sqlc.narg(after_id)::uuid)
        WHEN 'oldest' THEN (e.created_at, e.id) > (sqlc.narg(after_time)::timestamptz, sqlc.narg(after_id)::uuid)
@@ -64,6 +66,23 @@ LIMIT 1;
 -- name: StatusCounts :many
 SELECT status, count(*) AS games FROM library_entries WHERE user_id = @user_id GROUP BY status;
 
+-- name: OwnershipCounts :many
+SELECT ownership, count(*) AS games FROM library_entries WHERE user_id = @user_id GROUP BY ownership;
+
+-- name: RatingCounts :many
+SELECT rating::smallint AS rating, count(*) AS games
+FROM library_entries
+WHERE user_id = @user_id AND rating IS NOT NULL
+GROUP BY rating;
+
+-- name: PlatformCounts :many
+SELECT p.id, p.name, count(*) AS games
+FROM library_entries e
+JOIN platforms p ON p.id = e.platform_id
+WHERE e.user_id = @user_id
+GROUP BY p.id, p.name
+ORDER BY games DESC, p.name, p.id;
+
 -- name: Platforms :many
 SELECT DISTINCT p.id, p.name
 FROM library_entries e
@@ -97,8 +116,8 @@ FOR UPDATE;
 
 -- name: UpdateEntry :exec
 UPDATE library_entries
-SET ownership = @ownership, platform_id = sqlc.narg(platform_id), status = @status, favorite = @favorite, rating = sqlc.narg(rating),
-    note = sqlc.narg(note), updated_at = now(),
+SET ownership = @ownership, platform_id = sqlc.narg(platform_id), status = @status, favorite = @favorite,
+    rating = sqlc.narg(rating), note = sqlc.narg(note), updated_at = now(),
     status_changed_at = CASE WHEN status = @status THEN status_changed_at ELSE now() END
 WHERE user_id = @user_id AND game_id = @game_id;
 

@@ -404,7 +404,7 @@ func TestServiceStopCancelsAndRejectsSearchRefreshes(t *testing.T) {
 		t.Fatal(err)
 	}
 	done := make(chan error, 1)
-	go func() { done <- service.run(t.Context(), query) }()
+	go func() { done <- service.run(t.Context(), service.searchRefresh(query)) }()
 	t.Cleanup(service.Stop)
 	select {
 	case <-source.started:
@@ -422,7 +422,7 @@ func TestServiceStopCancelsAndRejectsSearchRefreshes(t *testing.T) {
 	if !errors.Is(refreshErr, context.Canceled) {
 		t.Fatalf("refresh error: %v", refreshErr)
 	}
-	if err := service.run(t.Context(), query); !errors.Is(err, context.Canceled) {
+	if err := service.run(t.Context(), service.searchRefresh(query)); !errors.Is(err, context.Canceled) {
 		t.Fatalf("refresh started after Stop: %v", err)
 	}
 	service.Stop()

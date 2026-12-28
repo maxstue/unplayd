@@ -64,6 +64,16 @@ func (p *providerStub) UpdatedAt(_ context.Context, ids []string) (map[string]ti
 	return updated, p.err
 }
 
+func (p *providerStub) Chart(context.Context, catalog.Chart, time.Time, int) ([]catalog.SourceChartGame, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	games := []catalog.SourceChartGame{}
+	for _, game := range p.match(func(game catalog.SourceGame) bool { return game.ParentExternalID == "" }) {
+		games = append(games, catalog.SourceChartGame{SourceGame: game})
+	}
+	return games, p.err
+}
+
 func (p *providerStub) match(keep func(catalog.SourceGame) bool) []catalog.SourceGame {
 	if p.err != nil {
 		return nil

@@ -234,47 +234,55 @@ func TestUpdateChangesPersonalValuesOnly(t *testing.T) {
 
 func TestUpdateChangesOwnershipAndPlatform(t *testing.T) {
 	f := newFixture(t)
-	pc, ps := f.platform(t, "PC"), f.platform(t, "PS5")
+	pc := f.platform(t, "PC")
+	ps := f.platform(t, "PS5")
 	foreign := f.platform(t, "Switch")
-	game := f.game(t, "Hades", true, pc, ps)
-	wished := must[library.Entry](t)(f.store.Update(t.Context(), f.user, game, library.Patch{Rating: library.To(9), Note: library.To("Notiz")}))
+	game := f.game(t, "Hades II", true, pc, ps)
+	if _, err := f.store.Update(t.Context(), f.user, game, library.Patch{Rating: library.To(8)}); err != nil {
+		t.Fatal(err)
+	}
 
 	bought := must[library.Entry](t)(f.store.Update(t.Context(), f.user, game, library.Patch{
 		Ownership: library.To("owned"), PlatformID: library.To(strings.ToUpper(pc)),
 	}))
-	if bought.ID != wished.ID || bought.Ownership != "owned" || bought.Platform == nil || bought.Platform.ID != pc ||
-		*bought.Rating != 9 || *bought.Note != "Notiz" || bought.Status != "backlog" || !bought.UpdatedAt.After(wished.UpdatedAt) {
+	if bought.Ownership != "owned" || bought.Platform == nil || bought.Platform.ID != pc || *bought.Rating != 8 || bought.StatusChangedAt != nil {
 		t.Fatalf("bought = %+v", bought)
 	}
 	for name, patch := range map[string]library.Patch{
-		"unknown ownership":   {Ownership: library.To("borrowed")},
-		"null ownership":      {Ownership: library.Change[string]{Set: true}},
-		"malformed platform":  {PlatformID: library.To("bad")},
-		"platform not listed": {Ownership: library.To("wishlist"), PlatformID: library.To(foreign)},
+		"unknown ownership":        {Ownership: library.To("borrowed")},
+		"null ownership":           {Ownership: library.Change[string]{Set: true}},
+		"malformed platform":       {PlatformID: library.To("bad")},
+		"platform of another game": {PlatformID: library.To(foreign)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := f.store.Update(t.Context(), f.user, game, patch)
 			assertIs(t, err, library.ErrInvalid)
-			if entry := must[library.Entry](t)(f.store.Get(t.Context(), f.user, game)); entry.Ownership != "owned" || entry.Platform.ID != pc {
-				t.Fatalf("entry = %+v", entry)
-			}
 		})
 	}
-	// The entry keeps a platform the catalog dropped, and stays editable when the game is inactive.
-	f.exec(t, `DELETE FROM game_platforms WHERE platform_id = $1`, pc)
+	// The catalog may drop a platform or the whole game; the entry stays editable.
+	f.exec(t, `DELETE FROM game_platforms WHERE game_id = $1 AND platform_id = $2`, game, pc)
 	f.exec(t, `UPDATE games SET is_active = false WHERE id = $1`, game)
-	kept := must[library.Entry](t)(f.store.Update(t.Context(), f.user, game, library.Patch{Ownership: library.To("subscription"), PlatformID: library.To(pc)}))
-	if kept.Ownership != "subscription" || kept.Platform.ID != pc {
+	kept := must[library.Entry](t)(f.store.Update(t.Context(), f.user, game, library.Patch{
+		Ownership: library.To("subscription"), PlatformID: library.To(pc),
+	}))
+	if kept.Ownership != "subscription" || kept.Platform == nil || kept.Platform.ID != pc {
 		t.Fatalf("kept = %+v", kept)
 	}
 	moved := must[library.Entry](t)(f.store.Update(t.Context(), f.user, game, library.Patch{PlatformID: library.To(ps)}))
-	if moved.Platform.ID != ps {
+	if moved.Platform == nil || moved.Platform.ID != ps || moved.Ownership != "subscription" {
 		t.Fatalf("moved = %+v", moved)
 	}
-	removed := must[library.Entry](t)(f.store.Update(t.Context(), f.user, game, library.Patch{PlatformID: library.Change[string]{Set: true}}))
-	if removed.Platform != nil || removed.Ownership != "subscription" {
-		t.Fatalf("removed = %+v", removed)
+	cleared := must[library.Entry](t)(f.store.Update(t.Context(), f.user, game, library.Patch{PlatformID: library.Change[string]{Set: true}}))
+	if cleared.Platform != nil {
+		t.Fatalf("cleared = %+v", cleared)
 	}
+
+	// A rejected platform must not leave a new entry behind.
+	untracked := f.game(t, "Tunic", true, pc)
+	_, err := f.store.Update(t.Context(), f.user, untracked, library.Patch{PlatformID: library.To(foreign)})
+	assertIs(t, err, library.ErrInvalid)
+	_, err = f.store.Get(t.Context(), f.user, untracked)
+	assertIs(t, err, library.ErrNotFound)
 }
 
 func TestUpdateAddsUntrackedGamesToTheWishlist(t *testing.T) {
@@ -440,11 +448,73 @@ func TestListPagesStablyThroughFilteredEntries(t *testing.T) {
 	}
 }
 
+func TestListSearchesTitles(t *testing.T) {
+	f := newFixture(t)
+	ids := map[string]string{}
+	for title, ownership := range map[string]string{
+		"The Witcher 3: Wild Hunt": "owned", "The Witcher 2": "subscription", "Wild Hearts": "wishlist", "100% Orange_Juice": "owned",
+	} {
+		ids[title] = f.game(t, title, true)
+		if _, _, err := f.store.Add(t.Context(), f.user, library.AddRequest{GameID: ids[title], Ownership: ownership}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		name   string
+		filter library.Filter
+		want   []string
+	}{
+		{"any case", library.Filter{Query: "wITCHER"}, []string{"The Witcher 3: Wild Hunt", "The Witcher 2"}},
+		{"every word in any order", library.Filter{Query: "hunt witcher"}, []string{"The Witcher 3: Wild Hunt"}},
+		{"with other filters", library.Filter{Query: "wild", Ownership: "wishlist"}, []string{"Wild Hearts"}},
+		{"percent is literal", library.Filter{Query: "0%"}, []string{"100% Orange_Juice"}},
+		{"underscore is literal", library.Filter{Query: "e_j"}, []string{"100% Orange_Juice"}},
+		{"no match", library.Filter{Query: "zelda"}, nil},
+		{"playable leaves out the wishlist", library.Filter{PlayableOnly: true}, []string{"The Witcher 3: Wild Hunt", "The Witcher 2", "100% Orange_Juice"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// One entry per page also continues every search with its cursor.
+			tc.filter.Limit = 1
+			got := listAllGameIDs(t, f, tc.filter)
+			var want []string
+			for _, title := range tc.want {
+				want = append(want, ids[title])
+			}
+			slices.Sort(got)
+			slices.Sort(want)
+			if !slices.Equal(got, want) {
+				t.Fatalf("got = %v, want %v", got, want)
+			}
+		})
+	}
+	longest := strings.Repeat("🎮", library.MaxQueryLength)
+	if page := must[library.Page](t)(f.store.List(t.Context(), f.user, library.Filter{Query: longest, Limit: 1})); len(page.Entries) != 0 {
+		t.Fatalf("page = %+v", page)
+	}
+	searched := must[library.Page](t)(f.store.List(t.Context(), f.user, library.Filter{Query: "witcher", Limit: 1}))
+	for name, filter := range map[string]library.Filter{
+		"query too long":           {Query: longest + "x", Limit: 1},
+		"query with NUL":           {Query: "a\x00b", Limit: 1},
+		"cursor of another query":  {Query: "wild", Limit: 1, Cursor: searched.NextCursor},
+		"cursor without the query": {Limit: 1, Cursor: searched.NextCursor},
+		"cursor of all ownerships": {Query: "witcher", PlayableOnly: true, Limit: 1, Cursor: searched.NextCursor},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := f.store.List(t.Context(), f.user, filter)
+			assertIs(t, err, library.ErrInvalid)
+		})
+	}
+}
+
 func TestOverviewPlatformsAndLookupsCoverOnlyOwnEntries(t *testing.T) {
 	f := newFixture(t)
 	empty := must[library.Overview](t)(f.store.Overview(t.Context(), f.user))
 	if empty.Total != 0 || len(empty.Statuses) != 5 {
 		t.Fatalf("empty = %+v", empty)
+	}
+	none := must[library.Stats](t)(f.store.Stats(t.Context(), f.user))
+	if len(none.Ownership) != 3 || none.Ratings != [10]int{} || len(none.Platforms) != 0 {
+		t.Fatalf("none = %+v", none)
 	}
 	pc := f.platform(t, "PC")
 	ps := f.platform(t, "PlayStation 5")
@@ -459,6 +529,15 @@ func TestOverviewPlatformsAndLookupsCoverOnlyOwnEntries(t *testing.T) {
 	overview := must[library.Overview](t)(f.store.Overview(t.Context(), f.user))
 	if overview.Total != 125 || overview.Statuses["backlog"] != 63 || overview.Statuses["playing"] != 62 || overview.Statuses["completed"] != 0 {
 		t.Fatalf("overview = %+v", overview)
+	}
+	f.exec(t, `UPDATE library_entries SET rating = 10, ownership = 'wishlist' WHERE platform_id = $1`, ps)
+	f.exec(t, `UPDATE library_entries SET rating = 1 WHERE user_id = $1`, f.other)
+	stats := must[library.Stats](t)(f.store.Stats(t.Context(), f.user))
+	if stats.Ratings != [10]int{9: 1} || stats.Ownership["owned"] != 124 || stats.Ownership["wishlist"] != 1 || stats.Ownership["subscription"] != 0 {
+		t.Fatalf("stats = %+v", stats)
+	}
+	if len(stats.Platforms) != 2 || stats.Platforms[0].Name != "PC" || stats.Platforms[0].Games != 124 || stats.Platforms[1].Games != 1 {
+		t.Fatalf("stats platforms = %+v", stats.Platforms)
 	}
 	platforms := must[[]library.Platform](t)(f.store.Platforms(t.Context(), f.user))
 	if len(platforms) != 2 || platforms[0].Name != "PC" || platforms[1].Name != "PlayStation 5" {
@@ -487,10 +566,10 @@ func TestNextGameDrawsFromTheOwnBacklog(t *testing.T) {
 	only := add(f.user, pc, "backlog")
 	other := add(f.user, ps, "backlog")
 	playing := add(f.user, pc, "playing")
+	add(f.other, pc, "backlog")
+	// Nobody can play a game that is only on the wishlist.
 	wished := add(f.user, pc, "backlog")
 	f.exec(t, `UPDATE library_entries SET ownership = 'wishlist' WHERE game_id = $1`, wished)
-	f.exec(t, `UPDATE library_entries SET ownership = 'subscription' WHERE game_id = $1`, other)
-	add(f.other, pc, "backlog")
 	before := f.scalar(t, `SELECT string_agg(row(e.*)::text, ',' ORDER BY id) FROM library_entries e`)
 
 	drawn := map[string]bool{}

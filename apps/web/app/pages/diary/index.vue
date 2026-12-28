@@ -4,30 +4,7 @@ import { countEvenings, evenings, groupRuns } from "#shared/timeline";
 definePageMeta({ middleware: "auth" });
 useHead({ title: "Tagebuch · Unplayd" });
 const route = useRoute();
-// Years and days depend on the browser's time zone, so everything starts after hydration.
-const now = ref<Date>();
-onMounted(() => {
-  now.value = new Date();
-});
-const thisYear = computed(() => now.value?.getFullYear() ?? new Date().getFullYear());
-const year = computed(() => {
-  const value = Number(route.query.year);
-  return Number.isInteger(value) && value >= 2000 && value <= thisYear.value
-    ? value
-    : thisYear.value;
-});
-const { events, failed, refresh, remove } = useTimeline(
-  computed(() =>
-    now.value
-      ? {
-          from: new Date(year.value, 0, 1).toISOString(),
-          to: new Date(year.value + 1, 0, 1).toISOString(),
-        }
-      : null,
-  ),
-  useTimelineApi(),
-  useNotify(),
-);
+const { events, failed, refresh, remove, now, year, thisYear } = useYearTimeline();
 const finished = computed(() => (events.value ?? []).filter(({ kind }) => kind === "completed"));
 const summary = computed(() => {
   const count = countEvenings(events.value ?? []);
@@ -48,33 +25,18 @@ const months = computed(() =>
 );
 const monthName = (month: number) =>
   new Date(year.value, month, 1).toLocaleDateString("de", { month: "long" });
-const yearLink = (value: number) => ({
-  path: "/diary",
-  query: { year: value === thisYear.value ? undefined : value },
-});
 </script>
 
 <template>
   <div>
     <PageBackground :loading="!events && !failed" :src="events?.[0]?.game.coverUrl" />
-    <header class="flex flex-wrap items-end justify-between gap-x-10 gap-y-4 tablet:pt-6">
-      <div class="flex items-end gap-1">
+    <DiaryTabs />
+    <header class="flex flex-wrap items-end justify-between gap-x-10 gap-y-4 pt-8">
+      <div class="flex flex-wrap items-end gap-1">
         <h1 class="-ml-1 pr-2 text-year leading-[0.8] font-strong tracking-[-0.07em]">
           <span class="sr-only">Tagebuch </span>{{ year }}
         </h1>
-        <NuxtLink
-          :to="yearLink(year - 1)"
-          class="button button-ghost px-2.5"
-          :aria-label="`Jahr ${year - 1}`"
-          ><AppIcon name="back"
-        /></NuxtLink>
-        <NuxtLink
-          v-if="year < thisYear"
-          :to="yearLink(year + 1)"
-          class="button button-ghost px-2.5"
-          :aria-label="`Jahr ${year + 1}`"
-          ><AppIcon name="forward"
-        /></NuxtLink>
+        <YearNav :year="year" :this-year="thisYear" />
       </div>
       <p v-if="events?.length" class="max-w-80 text-lg/snug">
         {{ summary }}.
@@ -89,11 +51,10 @@ const yearLink = (value: number) => ({
     <template v-else>
       <YearShelf class="mt-8" :year="year" :events="events" :now="now" />
       <p v-if="!events.length" class="state-message">
-        {{
-          year === thisYear
-            ? "Noch steht hier nichts. Trag auf der Übersicht ein, was du heute gespielt hast. Statuswechsel kommen von selbst dazu."
-            : "Aus diesem Jahr gibt es keine Einträge."
-        }}
+        <template v-if="year === thisYear"
+          >Noch steht hier nichts. Trag auf der <NuxtLink to="/dashboard">Übersicht</NuxtLink> ein,
+          was du heute gespielt hast. Statuswechsel kommen von selbst dazu.</template
+        ><template v-else>Aus diesem Jahr gibt es keine Einträge.</template>
       </p>
       <section
         v-for="{ key: month, items } in months"
@@ -102,10 +63,10 @@ const yearLink = (value: number) => ({
         :aria-labelledby="`month-${month}`"
       >
         <div class="mb-2 flex items-baseline gap-3.5">
-          <h2 :id="`month-${month}`" class="text-heading tracking-[-0.045em]">
+          <h2 :id="`month-${month}`" class="scroll-mt-4 text-heading tracking-[-0.045em]">
             {{ monthName(month) }}
           </h2>
-          <span v-if="countEvenings(items)" class="text-muted-foreground">{{
+          <span v-if="countEvenings(items)" class="text-stage-foreground">{{
             evenings(countEvenings(items))
           }}</span>
         </div>

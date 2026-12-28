@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
   libraryFilters,
+  queryMaxLength,
   statusLabels,
   timeSort,
   type LibraryEntryView,
@@ -23,7 +24,7 @@ const enabled = ref(false);
 onMounted(() => {
   enabled.value = true;
 });
-const { page, loading, refreshing, failed, pending, refresh, mutate } = useLibrary(
+const { page, outdated, loading, refreshing, failed, pending, refresh, mutate } = useLibrary(
   filters,
   {
     list: ({ sort, ...query }, signal) =>
@@ -107,7 +108,7 @@ function showCurrentTab() {
 }
 onMounted(showCurrentTab);
 watch(() => filters.value.status, showCurrentTab, { flush: "post" });
-const timeLabels = { oldest: "Wartezeit", newest: "Hinzugefügt am", status_changed: "Datum" };
+const timeLabels = { oldest: "Wartezeit", newest: "Hinzugefügt", status_changed: "Datum" };
 const orders = computed(() => [
   { value: undefined, label: timeLabels[timeSort(filters.value.status)] },
   { value: "title", label: "A bis Z" },
@@ -151,6 +152,58 @@ function metaOf(entry: LibraryEntryView) {
 const filtered = computed(
   () => !!(filters.value.status || filters.value.platformId || filters.value.favorite),
 );
+/** The title search as typed; the address follows once typing pauses. */
+const search = ref(filters.value.query ?? "");
+let searched = filters.value.query;
+let searchTimer: ReturnType<typeof setTimeout> | undefined;
+function searchNow() {
+  clearTimeout(searchTimer);
+  const query = libraryFilters({ query: search.value }).query;
+  if (query !== filters.value.query) {
+    searched = query;
+    void router.replace({
+      path: "/library",
+      query: { ...filters.value, query, cursor: undefined },
+    });
+  }
+}
+function searchSoon() {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(searchNow, 250);
+}
+watch(
+  () => filters.value.query,
+  (query) => {
+    // Going back or resetting the filters changes the field, the own search must not: typing goes on.
+    if (query !== searched) {
+      clearTimeout(searchTimer);
+      searched = query;
+      search.value = query ?? "";
+    }
+  },
+);
+// A late search would call the user back to this page.
+onBeforeRouteLeave(() => clearTimeout(searchTimer));
+const emptyState = computed(() => {
+  if (filters.value.query) {
+    return {
+      title: `Kein Spiel mit „${filters.value.query}“ im Titel`,
+      hint: "Ändere die Suche oder die Filter, oder such das Spiel im Katalog.",
+      link: "Im Katalog suchen",
+    };
+  }
+  return filtered.value || filters.value.cursor
+    ? {
+        title: "Keine Spiele auf dieser Seite",
+        hint: "Ändere die Filter oder kehre zur ersten Seite zurück.",
+        link: "Spiele entdecken",
+      }
+    : {
+        title: "Deine Bibliothek wartet auf das erste Spiel",
+        hint: "Entdecke ein Spiel und füge es deiner Bibliothek hinzu.",
+        link: "Spiele entdecken",
+      };
+});
 function filter(key: "platformId" | "favorite" | "sort", value?: string) {
   return router.push({
     path: "/library",
@@ -172,7 +225,7 @@ function filter(key: "platformId" | "favorite" | "sort", value?: string) {
         v-for="tab in tabs"
         :key="tab.label"
         :to="tab.to"
-        class="flex min-h-12 flex-none items-center gap-1.5 border-b-3 border-transparent text-xl font-strong tracking-[-0.035em] text-muted-foreground no-underline hover:text-foreground aria-[current=page]:border-brand aria-[current=page]:text-foreground max-phone:text-lg"
+        class="page-tab"
         :aria-current="filters.status === tab.status ? 'page' : undefined"
         >{{ tab.label }}
         <span v-if="tab.count !== undefined" class="text-sm font-normal tracking-normal">{{
@@ -181,6 +234,20 @@ function filter(key: "platformId" | "favorite" | "sort", value?: string) {
       >
     </nav>
     <div class="mt-5 mb-7 flex flex-wrap items-center gap-2">
+      <form role="search" class="basis-68 max-phone:basis-full" @submit.prevent="searchNow()">
+        <label class="sr-only" for="library-search">Bibliothek durchsuchen</label>
+        <input
+          id="library-search"
+          v-model="search"
+          type="search"
+          class="py-2"
+          placeholder="In deiner Bibliothek suchen …"
+          :maxlength="queryMaxLength"
+          autocomplete="off"
+          enterkeyhint="search"
+          @input="searchSoon()"
+        />
+      </form>
       <fieldset class="segments" aria-label="Ordnen">
         <button
           v-for="order in orders"
@@ -195,7 +262,7 @@ function filter(key: "platformId" | "favorite" | "sort", value?: string) {
       <label class="sr-only" for="library-platform">Plattform</label>
       <select
         id="library-platform"
-        class="w-auto max-w-full py-2 text-sm"
+        class="w-auto max-w-full py-2 text-sm max-phone:min-w-0 max-phone:flex-1 max-phone:basis-0 max-phone:px-2 max-phone:text-compact"
         :value="filters.platformId ?? ''"
         @change="filter('platformId', ($event.target as HTMLSelectElement).value)"
       >
@@ -212,14 +279,20 @@ function filter(key: "platformId" | "favorite" | "sort", value?: string) {
       </select>
       <button
         type="button"
-        class="button-secondary aria-pressed:bg-foreground aria-pressed:text-background"
+        class="button-secondary inline-flex items-center gap-2 aria-pressed:bg-foreground aria-pressed:text-background max-phone:px-3"
         :aria-pressed="!!filters.favorite"
         @click="filter('favorite', filters.favorite ? undefined : 'true')"
       >
-        Nur Favoriten
+        <AppIcon name="heart" /><span class="max-phone:sr-only">Nur Favoriten</span>
       </button>
       <NuxtLink
-        v-if="filters.platformId || filters.favorite || filters.cursor"
+        v-if="filters.status === 'backlog'"
+        :to="{ path: '/next-game', query: { platformId: filters.platformId } }"
+        class="button button-secondary inline-flex items-center gap-2"
+        ><AppIcon name="die" />Daraus würfeln</NuxtLink
+      >
+      <NuxtLink
+        v-if="filters.query || filters.platformId || filters.favorite || filters.cursor"
         class="button button-ghost"
         to="/library"
         >Filter zurücksetzen</NuxtLink
@@ -237,28 +310,20 @@ function filter(key: "platformId" | "favorite" | "sort", value?: string) {
       <button type="button" class="mt-4" @click="refresh()">Erneut versuchen</button>
     </div>
     <template v-if="page">
-      <div v-if="!page.items.length && !pending" class="state-message">
-        <h2>
-          {{
-            filtered || filters.cursor
-              ? "Keine Spiele auf dieser Seite"
-              : "Deine Bibliothek wartet auf das erste Spiel"
-          }}
-        </h2>
-        <p>
-          {{
-            filtered || filters.cursor
-              ? "Ändere die Filter oder kehre zur ersten Seite zurück."
-              : "Entdecke ein Spiel und füge es deiner Bibliothek hinzu."
-          }}
-        </p>
-        <NuxtLink to="/" class="button mt-4 inline-block">Spiele entdecken</NuxtLink>
+      <div v-if="!page.items.length && !pending && !refreshing" class="state-message">
+        <h2 class="wrap-anywhere">{{ emptyState.title }}</h2>
+        <p>{{ emptyState.hint }}</p>
+        <NuxtLink
+          :to="{ path: '/dashboard', query: { query: filters.query } }"
+          class="button mt-4 inline-block"
+          >{{ emptyState.link }}</NuxtLink
+        >
       </div>
       <section v-for="shelf in shelves" :key="shelf.key" class="not-first:mt-9">
         <div v-if="shelf.key" class="mb-3 flex items-baseline gap-3.5">
           <h2 class="text-heading tracking-[-0.045em]">{{ shelf.key }}</h2>
           <!-- Only a complete list can count a whole year. -->
-          <span v-if="!filters.cursor && !page.nextCursor" class="text-muted-foreground">{{
+          <span v-if="!filters.cursor && !page.nextCursor" class="text-stage-foreground">{{
             shelfHint(shelf.items.length)
           }}</span>
         </div>
@@ -296,7 +361,7 @@ function filter(key: "platformId" | "favorite" | "sort", value?: string) {
           :to="{ path: '/library', query: { ...filters, cursor: undefined } }"
           >Zur ersten Seite</NuxtLink
         ><NuxtLink
-          v-if="page.nextCursor"
+          v-if="page.nextCursor && !outdated"
           class="flex min-h-11 items-center font-medium no-underline"
           :to="{ path: '/library', query: { ...filters, cursor: page.nextCursor } }"
           >Nächste Seite</NuxtLink

@@ -54,6 +54,7 @@ type childGroupDTO struct {
 
 type gameDetailDTO struct {
 	Game         gameDTO          `json:"game"`
+	BackdropURL  *string          `json:"backdropUrl"`
 	Children     []childGroupDTO  `json:"children"`
 	LibraryEntry *libraryEntryDTO `json:"libraryEntry"`
 }
@@ -174,7 +175,7 @@ func (a api) detail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body := gameDetailDTO{
-		Game: newGameDTO(detail.Game), Children: make([]childGroupDTO, len(detail.Children)),
+		Game: newGameDTO(detail.Game), BackdropURL: detail.Game.BackdropURL, Children: make([]childGroupDTO, len(detail.Children)),
 		LibraryEntry: embeddedEntry(entries, detail.Game.ID),
 	}
 	for index, group := range detail.Children {

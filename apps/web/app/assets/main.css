@@ -44,6 +44,8 @@
   --stage-opacity: 0.34;
   --stage-brightness: 1;
   --shadow-color: rgb(0 0 0 / 45%);
+  /* Room above a game's title that shows its picture. */
+  --backdrop-gap: clamp(5rem, 17vw, 14rem);
 }
 @media (prefers-color-scheme: light) {
   :root {
@@ -423,6 +425,19 @@
     @variant max-phone {
       width: calc(100% - 2rem);
     }
+  }
+  /* Picture of a game behind the top of its page: faint behind the navigation and the title, so
+     text stays readable on any picture, and clear in the gap between them. */
+  .backdrop {
+    --gap-end: calc(9rem + var(--backdrop-gap));
+    height: calc(var(--gap-end) + clamp(10rem, 28vw, 20rem));
+    mask-image: linear-gradient(
+      rgb(0 0 0 / 34%) 7.5rem,
+      rgb(0 0 0 / 90%) 13rem,
+      rgb(0 0 0 / 90%) calc(var(--gap-end) - 4rem),
+      rgb(0 0 0 / 34%) calc(var(--gap-end) + 3rem),
+      transparent
+    );
   }
   /* Covers stand on a line that runs through neighbors without a gap and fades after the last. */
   .shelf {

@@ -121,7 +121,7 @@ func TestSearchMapsGamesWithCoversAndPlatforms(t *testing.T) {
 		if r.Header.Get("Authorization") != "Bearer "+issuedToken(1) {
 			t.Error("IGDB request did not use the issued app token")
 		}
-		want := `search "Zelda \"Breath\" \\"; fields name,cover.image_id,platforms.name,game_type,parent_game,version_parent,updated_at; limit 10;`
+		want := `search "Zelda \"Breath\" \\"; fields ` + gameFields + `; limit 10;`
 		if body := readBody(t, r); body != want {
 			t.Errorf("query = %q, want %q", body, want)
 		}
@@ -150,9 +150,36 @@ func TestSearchMapsGamesWithCoversAndPlatforms(t *testing.T) {
 	}
 }
 
+func TestBackdropPrefersWideOpaqueArtworksOverScreenshots(t *testing.T) {
+	const wide, tall = `"width": 1920, "height": 1080`, `"width": 1080, "height": 1920`
+	for _, tc := range []struct{ name, images, want string }{
+		{"artwork first", `"artworks": [{"image_id": "ar1", ` + wide + `}], "screenshots": [{"image_id": "sc1", ` + wide + `}]`, "ar1"},
+		{"skips tall and transparent artworks", `"artworks": [{"image_id": "ar1", ` + tall + `}, {"image_id": "ar2", "alpha_channel": true, ` + wide + `}],
+			"screenshots": [{"image_id": "sc1", ` + wide + `}]`, "sc1"},
+		{"skips small images", `"screenshots": [{"image_id": "sc1", "width": 640, "height": 360}]`, ""},
+		{"skips unsafe image IDs", `"artworks": [{"image_id": "../../evil", ` + wide + `}]`, ""},
+		{"no images", `"artworks": []`, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, client := newFakeIGDB(t, respond(http.StatusOK, `[{"id": 1, "name": "Game", `+tc.images+`}]`))
+			games, err := client.Games(t.Context(), []string{"1"})
+			if err != nil || len(games) != 1 {
+				t.Fatalf("games = %+v, %v", games, err)
+			}
+			want := tc.want
+			if want != "" {
+				want = "https://images.igdb.com/igdb/image/upload/t_1080p/" + want + ".jpg"
+			}
+			if games[0].BackdropURL != want {
+				t.Fatalf("backdrop = %q, want %q", games[0].BackdropURL, want)
+			}
+		})
+	}
+}
+
 func TestGamesRequestsDetailsByExternalID(t *testing.T) {
 	_, client := newFakeIGDB(t, func(w http.ResponseWriter, r *http.Request) {
-		want := `fields name,cover.image_id,platforms.name,game_type,parent_game,version_parent,updated_at; where id = (1942,7346); limit 2;`
+		want := `fields ` + gameFields + `; where id = (1942,7346); limit 2;`
 		if body := readBody(t, r); body != want {
 			t.Errorf("query = %q, want %q", body, want)
 		}

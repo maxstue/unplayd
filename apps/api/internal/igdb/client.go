@@ -25,16 +25,23 @@ import (
 )
 
 const (
-	source           = "igdb"
-	defaultAPIURL    = "https://api.igdb.com/v4"
-	defaultTokenURL  = "https://id.twitch.tv/oauth2/token"
-	gamesPath        = "/games"
-	coverURLPrefix   = "https://images.igdb.com/igdb/image/upload/t_cover_big/"
-	gameFields       = "name,cover.image_id,platforms.name,game_type,parent_game,version_parent,updated_at"
+	source          = "igdb"
+	defaultAPIURL   = "https://api.igdb.com/v4"
+	defaultTokenURL = "https://id.twitch.tv/oauth2/token"
+	gamesPath       = "/games"
+	coverURLPrefix  = "https://images.igdb.com/igdb/image/upload/t_cover_big/"
+	// Backdrops fill the width of a page.
+	backdropURLPrefix = "https://images.igdb.com/igdb/image/upload/t_1080p/"
+	gameFields        = "name,cover.image_id,platforms.name,game_type,parent_game,version_parent,updated_at," +
+		"artworks.image_id,artworks.width,artworks.height,artworks.alpha_channel," +
+		"screenshots.image_id,screenshots.width,screenshots.height"
+	// minBackdropWidth keeps small images from being blown up across the page.
+	minBackdropWidth = 1000
 	maxResultLimit   = 500
 	maxAttempts      = 3
 	maxRetryAfter    = 5 * time.Second
-	maxResponseBytes = 1 << 20
+	// A response holds up to maxResultLimit games with all their images.
+	maxResponseBytes = 8 << 20
 	// IGDB allows four requests per second and eight open requests per client.
 	requestsPerSecond = 4
 	maxOpenRequests   = 8
@@ -358,6 +365,27 @@ type igdbGame struct {
 		ID   int64  `json:"id"`
 		Name string `json:"name"`
 	} `json:"platforms"`
+	Artworks    []igdbImage `json:"artworks"`
+	Screenshots []igdbImage `json:"screenshots"`
+}
+
+type igdbImage struct {
+	ImageID      string `json:"image_id"`
+	Width        int    `json:"width"`
+	Height       int    `json:"height"`
+	AlphaChannel bool   `json:"alpha_channel"`
+}
+
+// backdropURL returns the first artwork that can fill a wide page, else the
+// first such screenshot, or "". Transparent artworks are mostly logos.
+func (g igdbGame) backdropURL() string {
+	for _, image := range slices.Concat(g.Artworks, g.Screenshots) {
+		wide := image.Width >= minBackdropWidth && image.Width*2 >= image.Height*3
+		if wide && !image.AlphaChannel && imageIDPattern.MatchString(image.ImageID) {
+			return backdropURLPrefix + image.ImageID + ".jpg"
+		}
+	}
+	return ""
 }
 
 func (c *Client) games(ctx context.Context, operation, query string) ([]catalog.SourceGame, error) {
@@ -410,6 +438,7 @@ func mapGame(game igdbGame) (catalog.SourceGame, bool) {
 	if game.Cover != nil && imageIDPattern.MatchString(game.Cover.ImageID) {
 		mapped.CoverURL = coverURLPrefix + game.Cover.ImageID + ".jpg"
 	}
+	mapped.BackdropURL = game.backdropURL()
 	for _, platform := range game.Platforms {
 		if name := strings.TrimSpace(platform.Name); platform.ID > 0 && name != "" {
 			mapped.Platforms = append(mapped.Platforms, catalog.SourcePlatform{ExternalID: strconv.FormatInt(platform.ID, 10), Name: name})

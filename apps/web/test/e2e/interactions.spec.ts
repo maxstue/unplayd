@@ -1272,3 +1272,39 @@ test("every page has one background, and a list takes the cover of its first gam
   await page.goto("/library");
   await expect(stage.locator("img")).toHaveAttribute("src", coverUrl);
 });
+
+test("a game page shows the picture of its game, or the cover if that fails to load", async ({
+  page,
+}) => {
+  const coverUrl = "https://covers.example/knight.svg";
+  const backdropUrl = "https://covers.example/backdrop.svg";
+  const svg = {
+    contentType: "image/svg+xml",
+    body: '<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080"/>',
+  };
+  await page.route(coverUrl, (route) => route.fulfill(svg));
+  await page.route(backdropUrl, (route) => route.fulfill(svg));
+  await page.route(/\/api\/games\/[\w-]+$/, async (route) => {
+    const response = await route.fetch();
+    const detail = await response.json();
+    detail.game.coverUrl = coverUrl;
+    await route.fulfill({ response, json: { ...detail, backdropUrl } });
+  });
+  const open = async () => {
+    // Opening the game in the browser loads it through the route above.
+    await page.goto("/library");
+    await page.getByRole("link", { name: "Hollow Knight" }).first().click();
+    await expect(page.getByRole("heading", { name: "Hollow Knight", level: 1 })).toBeVisible();
+  };
+  const stage = page.locator("[data-stage]");
+  const cover = stage.locator("div").first();
+  const picture = stage.locator(`img[src="${backdropUrl}"]`);
+  await open();
+  await expect(picture).toHaveCSS("opacity", "1");
+  await expect(cover).toHaveCSS("opacity", "0");
+
+  await page.route(backdropUrl, (route) => route.abort());
+  await open();
+  await expect(picture).toHaveCSS("opacity", "0");
+  await expect(cover).toHaveCSS("opacity", "1");
+});

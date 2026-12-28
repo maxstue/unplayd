@@ -126,12 +126,17 @@ func NewHandler(deps Dependencies) http.Handler {
 }
 
 // named names the request span after the matched route, such as
-// "GET /games/{gameId}", so traces group by route instead of by URL.
+// "GET /games/{gameId}", so traces and metrics group by route instead of by URL.
 func named(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		span := trace.SpanFromContext(r.Context())
 		span.SetName(r.Pattern)
-		span.SetAttributes(semconv.HTTPRoute(strings.TrimPrefix(r.Pattern, r.Method+" ")))
+		route := semconv.HTTPRoute(strings.TrimPrefix(r.Pattern, r.Method+" "))
+		span.SetAttributes(route)
+		// The outer otelhttp handler cannot see the matched route, so its metrics get it from here.
+		if labeler, ok := otelhttp.LabelerFromContext(r.Context()); ok {
+			labeler.Add(route)
+		}
 		next.ServeHTTP(w, r)
 	})
 }

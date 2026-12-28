@@ -493,6 +493,44 @@ test("an unsaved note survives the first rating that adds the game", async ({ pa
   await expect(note).toHaveValue("Ungespeicherter Entwurf");
 });
 
+test("leaving with an unsaved note asks first", async ({ page }) => {
+  await page.goto(`/games/${knight}?returnTo=/library`);
+  const note = page.getByLabel("Persönliche Notiz");
+  const dialog = page.getByRole("dialog", { name: "Notiz nicht gespeichert" });
+  await note.fill("Entwurf");
+  await page.getByRole("link", { name: "Zurück zur Bibliothek" }).click();
+  await expect(dialog.getByRole("button", { name: "Weiter bearbeiten" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(note).toHaveValue("Entwurf");
+
+  // A related game uses the same route.
+  await page.getByRole("link", { name: /Voidheart Edition/ }).click();
+  await dialog.getByRole("button", { name: "Weiter bearbeiten" }).click();
+  await expect(page).toHaveURL(new RegExp(`/games/${knight}`));
+  await expect(note).toHaveValue("Entwurf");
+
+  // Reloading shows the browser's own prompt.
+  const prompt = page.waitForEvent("dialog");
+  const reload = page.evaluate(() => location.reload());
+  expect((await prompt).type()).toBe("beforeunload");
+  await (await prompt).dismiss();
+  await reload;
+  await expect(note).toHaveValue("Entwurf");
+
+  await page.getByRole("link", { name: "Zurück zur Bibliothek" }).click();
+  await dialog.getByRole("button", { name: "Verwerfen" }).click();
+  await expect(page).toHaveURL(/\/library$/);
+
+  // A saved note does not hold anything back.
+  await page.goto(`/games/${knight}?returnTo=/library`);
+  await note.fill("Fertig");
+  await page.getByRole("button", { name: "Notiz speichern" }).click();
+  await expect(toast(page, "Notiz gespeichert.")).toBeVisible();
+  await page.getByRole("link", { name: "Zurück zur Bibliothek" }).click();
+  await expect(page).toHaveURL(/\/library$/);
+});
+
 test("drawing the next game never changes state until the game is explicitly started", async ({
   page,
   request,
@@ -1191,7 +1229,8 @@ test("related games preserve the draft and navigation context", async ({ page })
   await expect(cards).toHaveCount(4);
   await editions.click();
   await cards.click();
-  await expect(page.getByRole("heading", { name: "Voidheart Edition" })).toBeVisible();
+  await page.getByRole("button", { name: "Verwerfen" }).click();
+  await expect(page.getByRole("heading", { name: "Voidheart Edition", level: 1 })).toBeVisible();
   expect(new URL(page.url()).searchParams.get("query")).toBe("knight");
   await expect(page.getByRole("link", { name: "Zurück zur Bibliothek" })).toHaveAttribute(
     "href",

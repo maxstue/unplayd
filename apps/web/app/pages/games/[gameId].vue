@@ -83,6 +83,10 @@ watch(
   },
   { immediate: true },
 );
+const review = useTemplateRef<{ dirty: boolean }>("review");
+const { userId } = useAuth();
+// Signing out must always leave the page.
+const { asking, settle } = useLeaveGuard(() => !!userId.value && !!review.value?.dirty);
 useHead({ title: () => `${detail.value?.game.title ?? "Spieldetails"} · Unplayd` });
 
 /**
@@ -450,6 +454,7 @@ useCommands(() => {
         </form>
         <PersonalReview
           v-if="canWritePersonal"
+          ref="review"
           :rating="entry?.rating ?? null"
           :note="entry?.note ?? null"
           :disabled="entryBusy || saving"
@@ -471,5 +476,6 @@ useCommands(() => {
       </button>
     </template>
     <RemoveGameDialog :entry="removeTarget" @cancel="cancelRemove()" @confirm="remove()" />
+    <UnsavedNoteDialog :open="asking" @stay="settle(false)" @leave="settle(true)" />
   </section>
 </template>

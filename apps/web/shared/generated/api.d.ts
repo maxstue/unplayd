@@ -241,7 +241,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Draw a random backlog game */
+        /**
+         * Draw a random backlog game
+         * @description Games on the wishlist are never drawn.
+         */
         get: operations["nextGame"];
         put?: never;
         post?: never;
@@ -307,7 +310,7 @@ export interface paths {
         delete: operations["removeFromLibrary"];
         options?: never;
         head?: never;
-        /** Change status, favorite, rating or note */
+        /** Change ownership, platform, status, favorite, rating or note */
         patch: operations["updateLibraryEntry"];
         trace?: never;
     };
@@ -548,8 +551,14 @@ export interface components {
              */
             platformId?: string | null;
         };
-        /** @description Absent fields stay unchanged; null removes rating or note. Setting a value on an untracked active game first adds it to the wishlist; a patch that only removes values answers 404 there. */
+        /** @description Absent fields stay unchanged; null removes platform, rating or note. Setting a value on an untracked active game first adds it to the wishlist; a patch that only removes values answers 404 there. */
         LibraryEntryPatch: {
+            ownership?: components["schemas"]["Ownership"];
+            /**
+             * Format: uuid
+             * @description Must be one of the game's platforms, unless it stays unchanged.
+             */
+            platformId?: string | null;
             status?: components["schemas"]["PlayStatus"];
             favorite?: boolean;
             rating?: number | null;
@@ -986,11 +995,15 @@ export interface operations {
     listLibrary: {
         parameters: {
             query?: {
+                /** @description Only titles that contain every word, ignoring case. */
+                query?: string;
                 status?: components["schemas"]["PlayStatus"];
                 ownership?: components["schemas"]["Ownership"];
                 platformId?: string;
                 /** @description Only favorites. */
                 favorite?: "true";
+                /** @description Leaves out the wishlist. */
+                playable?: "true";
                 /** @description newest and oldest order by when the game was added, status_changed by the latest status change. */
                 sort?: "newest" | "oldest" | "title" | "status_changed";
                 limit?: number;

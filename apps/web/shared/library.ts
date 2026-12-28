@@ -3,6 +3,7 @@ import type { components } from "./generated/api";
 
 type Schemas = components["schemas"];
 export type PlayStatus = Schemas["PlayStatus"];
+export type Ownership = Schemas["Ownership"];
 export const statusLabels = {
   backlog: "Backlog",
   playing: "Spiele ich gerade",
@@ -30,7 +31,7 @@ export const ownershipLabels = {
   owned: "In Besitz",
   wishlist: "Wunschliste",
   subscription: "Abonnement",
-} satisfies Record<Schemas["Ownership"], string>;
+} satisfies Record<Ownership, string>;
 /** A library entry with the current catalog state of its game. */
 export type LibraryEntryView = Schemas["LibraryEntry"];
 export type LibraryPageView = Schemas["LibraryPage"];
@@ -39,9 +40,11 @@ export type NextGameView = Schemas["NextGame"];
 export type LibraryOverview = Schemas["LibraryOverview"];
 export type LibraryStats = Schemas["LibraryStats"];
 export type LibraryPlatforms = Schemas["LibraryPlatforms"];
-/** Fields a PATCH changes; `null` removes a rating or note. */
+/** Fields a PATCH changes; `null` removes a platform, rating or note. */
 export type LibraryPatch = Schemas["LibraryEntryPatch"];
 export interface LibraryFilters {
+  /** Only titles that contain every word. */
+  query?: string;
   status?: PlayStatus;
   platformId?: string;
   favorite?: "true";
@@ -61,6 +64,8 @@ export function timeSort(status?: PlayStatus) {
   }
   return status && status !== "playing" ? "status_changed" : "newest";
 }
+/** Maximum length of a title search in Unicode code points, matching the API. */
+export const queryMaxLength = 200;
 /**
  * Picks valid library filters from a route query and drops everything else.
  *
@@ -68,7 +73,9 @@ export function timeSort(status?: PlayStatus) {
  * @returns The valid {@link LibraryFilters}.
  */
 export function libraryFilters(query: Record<string, unknown>): LibraryFilters {
+  const title = typeof query.query === "string" ? query.query.trim() : "";
   return {
+    ...(title && [...title].length <= queryMaxLength ? { query: title } : {}),
     ...(typeof query.status === "string" && Object.hasOwn(statusLabels, query.status)
       ? { status: query.status as PlayStatus }
       : {}),

@@ -464,6 +464,17 @@
             "$ref": "#/components/parameters/RequestId"
           },
           {
+            "name": "query",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "description": "Only titles that contain every word, ignoring case."
+          },
+          {
             "name": "status",
             "in": "query",
             "required": false,
@@ -497,6 +508,16 @@
               "enum": ["true"]
             },
             "description": "Only favorites."
+          },
+          {
+            "name": "playable",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["true"]
+            },
+            "description": "Leaves out the wishlist."
           },
           {
             "name": "sort",
@@ -730,6 +751,7 @@
       "get": {
         "operationId": "nextGame",
         "summary": "Draw a random backlog game",
+        "description": "Games on the wishlist are never drawn.",
         "parameters": [
           {
             "$ref": "#/components/parameters/RequestId"
@@ -982,7 +1004,7 @@
       },
       "patch": {
         "operationId": "updateLibraryEntry",
-        "summary": "Change status, favorite, rating or note",
+        "summary": "Change ownership, platform, status, favorite, rating or note",
         "parameters": [
           {
             "$ref": "#/components/parameters/RequestId"
@@ -1728,8 +1750,17 @@
         "type": "object",
         "additionalProperties": false,
         "minProperties": 1,
-        "description": "Absent fields stay unchanged; null removes rating or note. Setting a value on an untracked active game first adds it to the wishlist; a patch that only removes values answers 404 there.",
+        "description": "Absent fields stay unchanged; null removes platform, rating or note. Setting a value on an untracked active game first adds it to the wishlist; a patch that only removes values answers 404 there.",
         "properties": {
+          "ownership": {
+            "$ref": "#/components/schemas/Ownership"
+          },
+          "platformId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Must be one of the game's platforms, unless it stays unchanged.",
+            "nullable": true
+          },
           "status": {
             "$ref": "#/components/schemas/PlayStatus"
           },

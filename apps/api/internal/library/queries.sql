@@ -24,6 +24,8 @@ WHERE e.user_id = @user_id
   AND (sqlc.narg(ownership)::text IS NULL OR e.ownership = sqlc.narg(ownership))
   AND (sqlc.narg(platform_id)::uuid IS NULL OR e.platform_id = sqlc.narg(platform_id))
   AND (NOT @favorites_only::boolean OR e.favorite)
+  AND (NOT @playable_only::boolean OR e.ownership <> 'wishlist')
+  AND g.title ILIKE ALL(@title_patterns::text[])
   AND (sqlc.narg(after_id)::uuid IS NULL OR CASE @sort::text
        WHEN 'title' THEN (lower(left(g.title, 32)), e.id) > (lower(sqlc.narg(after_title)::text), sqlc.narg(after_id)::uuid)
        WHEN 'oldest' THEN (e.created_at, e.id) > (sqlc.narg(after_time)::timestamptz, sqlc.narg(after_id)::uuid)
@@ -48,15 +50,15 @@ LEFT JOIN platforms p ON p.id = e.platform_id
 WHERE e.user_id = @user_id AND e.game_id = ANY(@game_ids::uuid[]);
 
 -- name: NextGame :one
--- A random backlog entry. The excluded game sorts last, so it is drawn only
--- when it is the sole candidate.
+-- A random backlog entry the user can play, so none from the wishlist. The
+-- excluded game sorts last, so it is drawn only when it is the sole candidate.
 SELECT e.id, e.game_id, g.title AS game_title, g.kind AS game_kind, g.cover_url AS game_cover_url,
        g.is_active AS game_is_active, e.platform_id, p.name AS platform_name, e.ownership, e.status,
        e.favorite, e.rating, e.note, e.created_at, e.updated_at, e.status_changed_at
 FROM library_entries e
 JOIN games g ON g.id = e.game_id
 LEFT JOIN platforms p ON p.id = e.platform_id
-WHERE e.user_id = @user_id AND e.status = 'backlog'
+WHERE e.user_id = @user_id AND e.status = 'backlog' AND e.ownership <> 'wishlist'
   AND (sqlc.narg(platform_id)::uuid IS NULL OR e.platform_id = sqlc.narg(platform_id))
 ORDER BY e.game_id IS NOT DISTINCT FROM sqlc.narg(exclude_game_id)::uuid, random()
 LIMIT 1;
@@ -107,14 +109,15 @@ WHERE g.id = @game_id AND g.is_active
 ON CONFLICT (user_id, game_id) DO NOTHING;
 
 -- name: LockEntry :one
-SELECT status, favorite, rating, note
+SELECT ownership, platform_id, status, favorite, rating, note
 FROM library_entries
 WHERE user_id = @user_id AND game_id = @game_id
 FOR UPDATE;
 
 -- name: UpdateEntry :exec
 UPDATE library_entries
-SET status = @status, favorite = @favorite, rating = sqlc.narg(rating), note = sqlc.narg(note), updated_at = now(),
+SET ownership = @ownership, platform_id = sqlc.narg(platform_id), status = @status, favorite = @favorite,
+    rating = sqlc.narg(rating), note = sqlc.narg(note), updated_at = now(),
     status_changed_at = CASE WHEN status = @status THEN status_changed_at ELSE now() END
 WHERE user_id = @user_id AND game_id = @game_id;
 

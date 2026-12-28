@@ -43,3 +43,22 @@ Ohne die folgenden Variablen verlässt nichts die Anwendung. Lokal startet `vp r
 Railway baut Web mit [Railpack](https://railpack.com) aus GitHub, ohne Dockerfile. `POSTHOG_PERSONAL_API_KEY` ist ein persönlicher PostHog-Schlüssel, der nur `error_tracking:write` darf. Schlägt der Upload fehl, bricht der Build ab und die alte Version bleibt online.
 
 Der Browser sendet Ereignisse nur an die eigene Domain (`/ingest/e/`); der Nuxt-Server leitet sie ohne Cookies weiter. Es gibt keine Analytics-Cookies, keinen Browser-Speicher und keine Personenprofile. Suchbegriffe, Notizen und Seitentitel werden nicht übertragen. Im PostHog-Projekt muss „Cookieless server hash mode“ eingeschaltet sein, sonst verwirft PostHog die Browser-Ereignisse.
+
+### Einrichtung
+
+1. PostHog-Projekt in der EU-Region anlegen und „Cookieless server hash mode“ einschalten.
+2. Projekt-Token in Railway eintragen: `POSTHOG_PROJECT_TOKEN` (API), `NUXT_PUBLIC_POSTHOG_KEY` (Web) und `OTEL_EXPORTER_OTLP_HEADERS` (beide). Dazu `OTEL_EXPORTER_OTLP_ENDPOINT` für beide setzen.
+3. In PostHog einen persönlichen Schlüssel mit dem Recht `error_tracking:write` anlegen und in Railway bei Web als `POSTHOG_PERSONAL_API_KEY` eintragen.
+
+### Fehler nachverfolgen
+
+- **Error Tracking** zeigt Fehler aus Browser, Nuxt-Server (`service: web`) und API (`service: api`). Server-Fehler tragen `requestId` und `traceId`.
+- **Traces:** Mit der `traceId` findet man die ganze Anfrage: Nuxt, API, Datenbank und IGDB-Aufrufe sind eigene Spans.
+- **Logs** tragen dieselbe `requestId` und `traceId`. Die `requestId` steht auch in jeder Fehlerantwort und im Header `X-Request-ID`.
+- **Railway-Logs** bleiben der Rückfall. Nur dort stehen die Fehlertexte der API.
+
+PostHog bekommt keine Fehlertexte, Query-Strings, Header, Bodies, Notizen oder Tokens. In Error Tracking steht deshalb statt der Fehlermeldung der Fehlertyp (Web) oder die feste Log-Meldung (API).
+
+### Kosten
+
+Freikontingent pro Monat und Organisation ([Preise](https://posthog.com/pricing), Stand 24.12.2026): 100.000 Fehler, 10 GB Logs und 1 Mio. Analytics-Ereignisse. Logs und Traces bleiben 14 Tage gespeichert. Für Traces nennt die Preisseite kein eigenes Kontingent.

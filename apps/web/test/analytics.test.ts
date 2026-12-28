@@ -3,8 +3,8 @@ import { IncomingMessage, ServerResponse } from "node:http";
 import { Socket } from "node:net";
 import { createApp, createError, createEvent, defineEventHandler, toWebHandler } from "h3";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { analyticsConfig, removeQueries } from "../app/utils/analytics";
-import { relayEvents, reportError } from "../server/posthog";
+import { analyticsConfig, removePrivateText } from "../app/utils/analytics";
+import { createClient, relayEvents, reportError } from "../server/posthog";
 import requestId from "../server/middleware/request-id";
 
 const origin = "https://app.example";
@@ -28,7 +28,7 @@ beforeEach(() => {
 });
 
 describe("browser events", () => {
-  it("lose the query string, which can hold search terms, from every URL", () => {
+  it("lose query strings and exception messages, which can hold user input", () => {
     const event = {
       uuid: randomUUID(),
       event: "$pageview",
@@ -37,13 +37,19 @@ describe("browser events", () => {
         $referrer: "https://search.example/?q=private",
         $pathname: "/",
         results: 3,
+        $exception_list: [{ type: "TypeError", value: "private message", stacktrace: {} }],
+        $exception_message: "private message",
       },
       $set_once: { $initial_current_url: `${origin}/games/1?query=private` },
     };
-    const cleaned = removeQueries(event);
+    const cleaned = removePrivateText(event);
     expect(JSON.stringify(cleaned)).not.toContain("private");
-    expect(cleaned?.properties).toMatchObject({ $current_url: `${origin}/`, results: 3 });
-    expect(removeQueries(null)).toBeNull();
+    expect(cleaned?.properties).toMatchObject({
+      $current_url: `${origin}/`,
+      results: 3,
+      $exception_list: [{ type: "TypeError", value: "TypeError", stacktrace: {} }],
+    });
+    expect(removePrivateText(null)).toBeNull();
   });
 
   it("are configured without cookies, profiles, recordings or automatic capture", () => {
@@ -93,6 +99,7 @@ describe("server errors", () => {
   const request = new IncomingMessage(new Socket());
   request.url = "/api/games?query=private";
   request.method = "GET";
+  request.headers.traceparent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
   const event = createEvent(request, new ServerResponse(request));
   event.context.requestId = "request_test";
 
@@ -107,9 +114,22 @@ describe("server errors", () => {
         method: "GET",
         path: "/api/games",
         requestId: "request_test",
+        traceId: "4bf92f3577b34da6a3ce929d0e0e4736",
       },
       options: { process_person_profile: false },
     });
+  });
+
+  it("are sent without their message, with type, stack and trace", async () => {
+    const send = vi.fn(async () => Response.json({ status: 1 }));
+    const client = createClient("phc_test", { fetch: send, disableCompression: true });
+    reportError(client, new TypeError("private text"), event);
+    await client.shutdown();
+    const sent = JSON.stringify(send.mock.calls);
+    expect(sent).toContain("TypeError");
+    expect(sent).toContain("analytics.test.ts");
+    expect(sent).toContain("4bf92f3577b34da6a3ce929d0e0e4736");
+    expect(sent).not.toMatch(/"value\\*":\\*"private text/);
   });
 
   it("are not reported when raised on purpose", () => {

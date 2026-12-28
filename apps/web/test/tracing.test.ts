@@ -1,109 +1,168 @@
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { createServer } from "node:http";
+import { createServer, type RequestListener } from "node:http";
 import type { AddressInfo } from "node:net";
-import { SpanStatusCode, trace } from "@opentelemetry/api";
+import { logs, SpanStatusCode, trace } from "@opentelemetry/api";
 import {
   InMemorySpanExporter,
   SimpleSpanProcessor,
   TracerProvider,
 } from "@opentelemetry/sdk-trace";
-import { createApp, defineEventHandler, toWebHandler } from "h3";
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { publicError } from "../server/proxy";
-import { setupTracing, startRequestSpan } from "../server/tracing";
+import { createApp, createError, defineEventHandler, toNodeListener } from "h3";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { log } from "../server/log";
+import requestId from "../server/middleware/request-id";
+import { setupTelemetry, traceHeaders, traceRequest } from "../server/tracing";
 
-const traceId = "4bf92f3577b34da6a3ce929d0e0e4736";
+const incomingTrace = "4bf92f3577b34da6a3ce929d0e0e4736";
+const traceparent = `00-${incomingTrace}-00f067aa0ba902b7-01`;
+
+beforeEach(() => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+});
 
 afterEach(() => {
   trace.disable();
+  logs.disable();
   vi.unstubAllEnvs();
+  vi.restoreAllMocks();
 });
 
-/** Runs one request through a span and returns the headers for the API. */
-async function request(path: string, headers: Record<string, string> = {}, error?: Error) {
+/** Serves `listener` on a free port while `use` runs. */
+async function serving<T>(listener: RequestListener, use: (origin: string) => Promise<T>) {
+  const server = createServer(listener).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  try {
+    return await use(`http://127.0.0.1:${(server.address() as AddressInfo).port}`);
+  } finally {
+    server.close();
+  }
+}
+
+/** Runs one request through the app's hooks and returns the headers for the API. */
+async function request(path: string, headers: Record<string, string> = {}, status = 200) {
   let upstream: Record<string, string> = {};
-  const app = createApp().use(
-    defineEventHandler((event) => {
-      const span = startRequestSpan(event, "request_test");
-      upstream = span.headers;
-      if (error) {
-        span.fail(error);
-      }
-      span.end();
-      return "ok";
-    }),
-  );
-  await toWebHandler(app)(new Request(`https://app.example${path}`, { headers }));
+  const app = createApp({ onRequest: traceRequest })
+    .use(requestId)
+    .use(
+      defineEventHandler((event) => {
+        upstream = traceHeaders(event);
+        log(event, "WARN", "handled", { status, missing: null });
+        if (status !== 200) {
+          throw createError({ statusCode: status });
+        }
+        return "ok";
+      }),
+    );
+  await serving(toNodeListener(app), async (origin) => {
+    const response = await fetch(origin + path, { headers });
+    await response.arrayBuffer();
+  });
   return upstream;
+}
+
+function recordSpans() {
+  const exporter = new InMemorySpanExporter();
+  trace.setGlobalTracerProvider(
+    new TracerProvider({ spanProcessors: [new SimpleSpanProcessor({ exporter })] }),
+  );
+  return exporter;
 }
 
 describe("request spans", () => {
   it("continue the browser's trace and pass it to the API", async () => {
-    const exporter = new InMemorySpanExporter();
-    trace.setGlobalTracerProvider(
-      new TracerProvider({ spanProcessors: [new SimpleSpanProcessor({ exporter })] }),
-    );
+    const exporter = recordSpans();
     const headers = await request(`/api/games/${randomUUID()}?query=private`, {
-      traceparent: `00-${traceId}-00f067aa0ba902b7-01`,
+      traceparent,
+      "X-Request-ID": "request_test",
     });
-    await request("/api/library", {}, publicError(503, "request_test"));
-
-    const [detail, failed] = exporter.getFinishedSpans();
-    expect(detail).toMatchObject({
+    await vi.waitFor(() => expect(exporter.getFinishedSpans()).toHaveLength(1));
+    const [span] = exporter.getFinishedSpans();
+    expect(span).toMatchObject({
       name: "GET /api/games/{gameId}",
-      attributes: { "http.route": "/api/games/{gameId}", "request.id": "request_test" },
+      attributes: {
+        "http.route": "/api/games/{gameId}",
+        "http.response.status_code": 200,
+        "request.id": "request_test",
+      },
     });
-    expect(detail!.spanContext().traceId).toBe(traceId);
-    expect(headers.traceparent).toBe(`00-${traceId}-${detail!.spanContext().spanId}-01`);
-    expect(failed).toMatchObject({
+    expect(JSON.stringify(span!.attributes)).not.toContain("private");
+    expect(span!.spanContext().traceId).toBe(incomingTrace);
+    expect(headers.traceparent).toBe(`00-${incomingTrace}-${span!.spanContext().spanId}-01`);
+  });
+
+  it("mark server errors and link the log line to the trace", async () => {
+    const exporter = recordSpans();
+    await request("/library", {}, 503);
+    await vi.waitFor(() => expect(exporter.getFinishedSpans()).toHaveLength(1));
+    const [span] = exporter.getFinishedSpans();
+    expect(span).toMatchObject({
       attributes: { "http.response.status_code": 503 },
       status: { code: SpanStatusCode.ERROR },
     });
+    const line = vi
+      .mocked(console.warn)
+      .mock.calls.find(([text]) => String(text).includes("handled"));
+    expect(JSON.parse(String(line?.[0])).traceId).toBe(span!.spanContext().traceId);
   });
 
-  it("add no trace context when tracing is off", async () => {
+  it("skip probes, assets and the analytics relay", async () => {
+    const exporter = recordSpans();
+    for (const path of ["/api/health", "/_nuxt/entry.js", "/ingest/e/"]) {
+      await request(path);
+    }
+    expect(exporter.getFinishedSpans()).toEqual([]);
+  });
+
+  it("only pass a valid incoming trace on when tracing is off", async () => {
     expect(await request("/api/library")).toEqual({});
+    expect(await request("/api/library", { traceparent })).toEqual({ traceparent });
   });
 });
 
 describe("setup", () => {
   it("stays off without an endpoint or when disabled", () => {
-    expect(setupTracing({})).toBeUndefined();
+    expect(setupTelemetry({})).toBeUndefined();
     expect(
-      setupTracing({ OTEL_SDK_DISABLED: "true", OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel" }),
+      setupTelemetry({ OTEL_SDK_DISABLED: "true", OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel" }),
     ).toBeUndefined();
   });
 
-  it("flushes spans to the configured endpoint on shutdown", async () => {
-    const requests: { url?: string; authorization?: string; body: string }[] = [];
-    const server = createServer((incoming, response) => {
+  it("flushes spans and logs without private values to the endpoint on shutdown", async () => {
+    const exports: { url?: string; authorization?: string; body: Buffer }[] = [];
+    const collect: RequestListener = (incoming, response) => {
       const chunks: Buffer[] = [];
       incoming.on("data", (chunk: Buffer) => chunks.push(chunk));
       incoming.on("end", () => {
-        requests.push({
+        exports.push({
           url: incoming.url,
           authorization: incoming.headers.authorization,
-          body: Buffer.concat(chunks).toString("latin1"),
+          body: Buffer.concat(chunks),
         });
         response.end();
       });
-    }).listen(0, "127.0.0.1");
-    await once(server, "listening");
-    const { port } = server.address() as AddressInfo;
-    vi.stubEnv("OTEL_EXPORTER_OTLP_ENDPOINT", `http://127.0.0.1:${port}/i`);
-    vi.stubEnv("OTEL_EXPORTER_OTLP_HEADERS", "Authorization=Bearer%20phc_test");
-    vi.stubEnv("OTEL_SERVICE_NAME", "web");
-    try {
-      const shutdown = setupTracing(process.env);
-      await request("/api/library");
+    };
+    await serving(collect, async (origin) => {
+      vi.stubEnv("OTEL_EXPORTER_OTLP_ENDPOINT", `${origin}/i`);
+      vi.stubEnv("OTEL_EXPORTER_OTLP_HEADERS", "Authorization=Bearer%20phc_test");
+      vi.stubEnv("OTEL_SERVICE_NAME", "web");
+      const shutdown = setupTelemetry(process.env);
+      await request("/api/library?query=private", {
+        traceparent,
+        Authorization: "Bearer private-token",
+        "User-Agent": "private agent",
+        "X-Request-ID": "request_test",
+      });
       await shutdown?.();
-    } finally {
-      server.close();
+    });
+    expect(exports.map(({ url }) => url).sort()).toEqual(["/i/v1/logs", "/i/v1/traces"]);
+    for (const { url, authorization, body } of exports) {
+      expect(authorization).toBe("Bearer phc_test");
+      expect(body.includes(url === "/i/v1/logs" ? "handled" : "GET /api/library")).toBe(true);
+      expect(body.includes("service.name")).toBe(true);
+      expect(body.includes("request_test")).toBe(true);
+      expect(body.includes(Buffer.from(incomingTrace, "hex"))).toBe(true);
+      expect(body.includes("private")).toBe(false);
     }
-    expect(requests).toHaveLength(1);
-    expect(requests[0]).toMatchObject({ url: "/i/v1/traces", authorization: "Bearer phc_test" });
-    expect(requests[0]!.body).toContain("GET /api/library");
-    expect(requests[0]!.body).toContain("service.name");
   });
 });

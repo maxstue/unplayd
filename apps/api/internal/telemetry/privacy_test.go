@@ -1,0 +1,85 @@
+package telemetry
+
+import (
+	"bytes"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/maxstue/unplayd/apps/api/internal/requestid"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
+)
+
+func TestExportsHoldNoPrivateText(t *testing.T) {
+	var mu sync.Mutex
+	exports := map[string]string{}
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		defer mu.Unlock()
+		exports[r.URL.Path] += string(body)
+	}))
+	defer server.Close()
+	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", server.URL)
+	t.Setenv("OTEL_EXPORTER_OTLP_PROTOCOL", "http/protobuf")
+	t.Setenv("OTEL_METRICS_EXPORTER", "none")
+
+	var stdout bytes.Buffer
+	logger, shutdown, err := Setup(t.Context(), &stdout, os.Getenv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	upstream := httptest.NewServer(http.NotFoundHandler())
+	defer upstream.Close()
+	client := http.Client{Transport: otelhttp.NewTransport(http.DefaultTransport)}
+	handler := otelhttp.NewHandler(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		ctx := requestid.With(r.Context(), "request-1")
+		span := trace.SpanFromContext(ctx)
+		span.RecordError(errors.New("private message"))
+		span.SetStatus(codes.Error, "private status")
+		logger.With("reason", "private reason").WarnContext(ctx, "call failed", "error", "private error", "status", 503)
+		call, err := http.NewRequestWithContext(ctx, http.MethodGet, upstream.URL+"/outgoing?q=private", nil)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		response, err := client.Do(call)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		_ = response.Body.Close()
+	}), "http.server")
+	request := httptest.NewRequest(http.MethodGet, "/games?query=private", nil)
+	request.Header.Set("User-Agent", "private agent")
+	request.Header.Set("Authorization", "Bearer private-token")
+	handler.ServeHTTP(httptest.NewRecorder(), request)
+	if err := shutdown(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	for path, want := range map[string][]string{
+		"/v1/traces": {"/games", "/outgoing", "exception"},
+		"/v1/logs":   {"call failed", "request-1", "status"},
+	} {
+		body := exports[path]
+		for _, text := range want {
+			if !strings.Contains(body, text) {
+				t.Errorf("%s misses %q", path, text)
+			}
+		}
+		if strings.Contains(body, "private") {
+			t.Errorf("%s holds private text: %q", path, body)
+		}
+	}
+	if logs := stdout.String(); !strings.Contains(logs, "private error") {
+		t.Errorf("stdout = %s, want the full error text", logs)
+	}
+}

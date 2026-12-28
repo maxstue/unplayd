@@ -4,6 +4,8 @@ package requestid
 import (
 	"context"
 	"log/slog"
+
+	"go.opentelemetry.io/otel/trace"
 )
 
 type contextKey struct{}
@@ -19,12 +21,15 @@ func From(ctx context.Context) string {
 	return id
 }
 
-// LogHandler adds the request ID of the logging context as requestId.
+// LogHandler adds the request ID and trace ID of the logging context as requestId and traceId.
 type LogHandler struct{ slog.Handler }
 
 func (h LogHandler) Handle(ctx context.Context, record slog.Record) error {
 	if id := From(ctx); id != "" {
 		record.AddAttrs(slog.String("requestId", id))
+	}
+	if span := trace.SpanContextFromContext(ctx); span.HasTraceID() {
+		record.AddAttrs(slog.String("traceId", span.TraceID().String()))
 	}
 	return h.Handler.Handle(ctx, record)
 }

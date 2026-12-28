@@ -51,7 +51,7 @@ func withRequestID(next http.Handler) http.Handler {
 	})
 }
 
-// withLogging writes one entry per request. Health probes log at debug
+// withLogging writes one entry per request, such as "GET /library 200". Health probes log at debug
 // level. Query strings are left out because they can carry user input.
 func withLogging(logger *slog.Logger, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -62,7 +62,8 @@ func withLogging(logger *slog.Logger, next http.Handler) http.Handler {
 			if isHealth(r) {
 				level = slog.LevelDebug
 			}
-			logger.Log(r.Context(), level, "request completed", "method", r.Method, "path", r.URL.Path,
+			message := fmt.Sprintf("%s %s %d", r.Method, r.URL.Path, recorder.code())
+			logger.Log(r.Context(), level, message, "method", r.Method, "path", r.URL.Path,
 				"status", recorder.code(), "durationMs", time.Since(started).Milliseconds())
 		}()
 		next.ServeHTTP(recorder, r)

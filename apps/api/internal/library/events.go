@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/maxstue/unplayd/apps/api/internal/library/librarydb"
+	"go.opentelemetry.io/otel/attribute"
 )
 
 const (
@@ -75,6 +76,7 @@ func (s *Store) LogPlayed(ctx context.Context, userID, gameID string, note *stri
 	if err != nil {
 		return Event{}, err
 	}
+	count(ctx, eveningsLogged, attribute.Bool("note", note != nil))
 	return newEvent(librarydb.ListEventsRow(row)), nil
 }
 

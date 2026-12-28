@@ -14,6 +14,9 @@ import (
 
 	"github.com/maxstue/unplayd/apps/api/internal/catalog"
 	"github.com/maxstue/unplayd/apps/api/internal/requestid"
+	"go.opentelemetry.io/otel"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
 
 func TestRequestIDIsValidatedAndReturned(t *testing.T) {
@@ -90,7 +93,7 @@ func TestRequestLogsCarryRequestIDWithoutCredentials(t *testing.T) {
 			t.Fatalf("log entry without request ID: %v", entry)
 		}
 	}
-	if entries[0]["error"] != "database down" || entries[1]["status"] != float64(500) || entries[1]["path"] != "/games" {
+	if entries[0]["error"] != "database down" || entries[1]["status"] != float64(500) || entries[1]["path"] != "/games" || entries[1]["msg"] != "GET /games 500" {
 		t.Fatalf("log entries = %v", entries)
 	}
 	if strings.Contains(logs.String(), testToken) || strings.Contains(logs.String(), "zelda") {
@@ -116,4 +119,31 @@ func TestPanicsAreLoggedAndAnsweredWithoutDetails(t *testing.T) {
 	if !strings.Contains(logs.String(), `"level":"ERROR","msg":"request panicked","error":"nil map write"`) {
 		t.Fatalf("logs = %s", logs.String())
 	}
+}
+
+func TestRequestMetricsGroupByRoute(t *testing.T) {
+	previous := otel.GetMeterProvider()
+	defer otel.SetMeterProvider(previous)
+	reader := sdkmetric.NewManualReader()
+	otel.SetMeterProvider(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)))
+	serve(newTestHandler(&fakeCatalog{}), http.MethodGet, "/games/"+testUser.ID, "")
+
+	var collected metricdata.ResourceMetrics
+	if err := reader.Collect(t.Context(), &collected); err != nil {
+		t.Fatal(err)
+	}
+	for _, scope := range collected.ScopeMetrics {
+		for _, metric := range scope.Metrics {
+			if metric.Name != "http.server.request.duration" {
+				continue
+			}
+			points := metric.Data.(metricdata.Histogram[float64]).DataPoints
+			route, _ := points[0].Attributes.Value("http.route")
+			if len(points) != 1 || route.AsString() != "/games/{gameId}" {
+				t.Fatalf("data points = %v, want one for the route", points)
+			}
+			return
+		}
+	}
+	t.Fatal("no request duration recorded")
 }

@@ -40,16 +40,16 @@ const sleepApplication = true;
 // (github.com/maxstue/postgres-s3-backups-cleanup, as in kijk). Keep both images on the same release.
 const backupRelease = "2026.11.0";
 
-// Traces and logs of web and api go to PostHog's EU region over OTLP. Export stays off until
+// Traces, logs and metrics of web and api go to PostHog's EU region over OTLP. Export stays off until
 // OTEL_EXPORTER_OTLP_ENDPOINT is set in Railway to https://eu.i.posthog.com/i. The headers are
-// Authorization=Bearer%20<project token>. Metrics are off: PostHog does not need them, and their
-// periodic export would keep a sleeping service awake.
+// Authorization=Bearer%20<project token>. Metrics are sent as deltas, so a minute
+// without requests sends nothing and a service can sleep.
 const otel = (name: string) => ({
   OTEL_SERVICE_NAME: name,
   OTEL_EXPORTER_OTLP_ENDPOINT: preserve(),
   OTEL_EXPORTER_OTLP_HEADERS: preserve(),
   OTEL_EXPORTER_OTLP_PROTOCOL: "http/protobuf",
-  OTEL_METRICS_EXPORTER: "none",
+  OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE: "delta",
 });
 
 export default defineRailway(() => {

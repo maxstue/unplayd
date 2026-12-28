@@ -101,17 +101,7 @@ describe("forwarding", () => {
       "x-request-id": "request_test",
       traceparent,
     });
-    expect(logged("log")).toEqual([
-      expect.objectContaining({
-        level: "INFO",
-        msg: "upstream call",
-        requestId: "request_test",
-        service: "api",
-        outcome: "ok",
-        status: 200,
-        durationMs: expect.any(Number),
-      }),
-    ]);
+    expect(logged("log")).toEqual([]);
   });
 
   it.each([
@@ -284,9 +274,7 @@ describe("upstream failures", () => {
     const response = await send("/api/me");
     expect(response.status).toBe(status);
     expect(await response.json()).toMatchObject({ data: error });
-    expect(logged("warn")).toEqual([
-      expect.objectContaining({ msg: "upstream call", outcome: "http", status }),
-    ]);
+    expect(logged("warn")).toEqual([]);
   });
 
   it("passes a pending search's Retry-After on", async () => {
@@ -311,6 +299,16 @@ describe("upstream failures", () => {
     expect(response.status).toBe(503);
     expect(text).not.toContain("private detail");
     expect(text).toContain("request_test");
+    expect(logged("warn")).toEqual([
+      expect.objectContaining({
+        level: "WARN",
+        msg: `API call failed: GET /api/me ${status}`,
+        requestId: "request_test",
+        outcome: "http",
+        status,
+        durationMs: expect.any(Number),
+      }),
+    ]);
   });
 
   it("answers 503 for an invalid JSON success body", async () => {

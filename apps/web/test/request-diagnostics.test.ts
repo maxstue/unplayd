@@ -50,7 +50,7 @@ describe("request log", () => {
     const line = String(vi.mocked(console.log).mock.calls[0]?.[0]);
     expect(JSON.parse(line)).toMatchObject({
       level: "INFO",
-      msg: "request completed",
+      msg: "GET /api/games 503",
       requestId: "request_log",
       method: "GET",
       path: "/api/games",
@@ -60,9 +60,8 @@ describe("request log", () => {
     expect(line).not.toContain("private");
   });
 
-  it("skips liveness probes", async () => {
-    const response = await serve("/api/health");
-    expect(response.status).toBe(200);
+  it.each(["/api/health", "/ingest/e/"])("skips %s", async (path) => {
+    await serve(path);
     expect(console.log).not.toHaveBeenCalled();
   });
 });

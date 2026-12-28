@@ -119,11 +119,11 @@ export async function abortable<T>(task: Promise<T>, signal: AbortSignal): Promi
 }
 
 type Session = ReturnType<typeof requireSession>;
-type Outcome = "ok" | "timeout" | "transport" | "parsing" | "http";
+type Failure = "timeout" | "transport" | "parsing" | "http";
 
-function report(event: H3Event, startedAt: number, outcome: Outcome, status: number | null) {
-  log(event, outcome === "ok" ? "INFO" : "WARN", "upstream call", {
-    service: "api",
+function reportFailure(event: H3Event, startedAt: number, outcome: Failure, status: number | null) {
+  const { pathname } = getRequestURL(event);
+  log(event, "WARN", `API call failed: ${event.method} ${pathname} ${status ?? outcome}`, {
     outcome,
     status,
     durationMs: Math.round(performance.now() - startedAt),
@@ -161,6 +161,8 @@ function route(event: H3Event, requestId: string) {
   if (!match) {
     throw publicError(404, requestId);
   }
+  // Tells the request metrics that the path is a route.
+  event.context.apiRoute = true;
   if (!match[1].includes(event.method)) {
     setResponseHeader(event, "Allow", match[1].join(", "));
     throw publicError(405, requestId);
@@ -209,8 +211,8 @@ async function errorBody(response: Response) {
  * Only routes in {@link routes} pass. The proxy requires a Clerk session (and the app origin for
  * mutations), sends its token, the request ID and the trace context, limits JSON bodies to
  * 64 KiB and bounds the whole call by `apiTimeoutMs`. API errors in the contract's shape pass
- * through; everything else becomes a 503 without upstream details. Each call is logged once as
- * `upstream call`, never with bodies, tokens or query strings.
+ * through; everything else becomes a 503 without upstream details. Failed calls are logged, never
+ * with bodies, tokens or query strings; the API logs every call itself.
  *
  * @param event - The incoming {@link H3Event}.
  * @param input - Runtime {@link ApiConfig}.
@@ -265,7 +267,6 @@ export async function callApi(
       signal,
     });
     if (response.status === 204) {
-      report(event, call.startedAt, "ok", 204);
       setResponseStatus(event, 204);
       return null;
     }
@@ -273,7 +274,6 @@ export async function callApi(
       throw await forwardedError(event, response, call);
     }
     const data = await readJson(response, call);
-    report(event, call.startedAt, "ok", response.status);
     setResponseStatus(event, response.status);
     return data;
   } catch (error) {
@@ -335,7 +335,7 @@ async function send(
   } catch (cause) {
     if (!call.clientSignal.aborted) {
       const timeout = cause instanceof Error && cause.name === "TimeoutError";
-      report(call.event, call.startedAt, timeout ? "timeout" : "transport", null);
+      reportFailure(call.event, call.startedAt, timeout ? "timeout" : "transport", null);
     }
     throw publicError(503, call.requestId);
   }
@@ -346,8 +346,11 @@ async function send(
  * their body (and `Retry-After` on 503), anything else becomes a 401 or 503 without details.
  */
 async function forwardedError(event: H3Event, response: Response, call: UpstreamCall) {
-  report(call.event, call.startedAt, "http", response.status);
   const error = passedStatuses.has(response.status) ? await errorBody(response) : undefined;
+  // Answers such as "not found" or "already tracked" are part of normal use.
+  if (!error || response.status >= 500) {
+    reportFailure(call.event, call.startedAt, "http", response.status);
+  }
   if (!error) {
     return publicError(response.status === 401 ? 401 : 503, call.requestId);
   }
@@ -368,7 +371,7 @@ async function readJson(response: Response, call: UpstreamCall): Promise<unknown
     return await response.json();
   } catch {
     if (!call.clientSignal.aborted) {
-      report(call.event, call.startedAt, "parsing", response.status);
+      reportFailure(call.event, call.startedAt, "parsing", response.status);
     }
     throw publicError(503, call.requestId);
   }

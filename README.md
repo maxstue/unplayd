@@ -32,13 +32,15 @@ Der Katalog verwendet standardmäßig drei Sekunden Verbindungsaufbau, zwei Seku
 
 Ohne die folgenden Variablen verlässt nichts die Anwendung. Lokal startet `vp run dev:otel` das Aspire Dashboard (<http://localhost:18888>) und dann `vp run dev` mit Export dorthin. `vp run db:down` beendet auch das Dashboard.
 
-| Variable                      | App      | Wirkung                                                                                        |
-| ----------------------------- | -------- | ---------------------------------------------------------------------------------------------- |
-| `POSTHOG_PROJECT_TOKEN`       | API      | Fehler-Logs und Panics gehen an PostHog Error Tracking. `POSTHOG_HOST` ersetzt die EU-Region.  |
-| `NUXT_PUBLIC_POSTHOG_KEY`     | Web      | Seitenaufrufe, Produktereignisse und Fehler aus Browser und Nuxt-Server gehen an PostHog (EU). |
-| `OTEL_EXPORTER_OTLP_ENDPOINT` | API, Web | Schaltet den OTLP-Export ein. Für PostHog: `https://eu.i.posthog.com/i`.                       |
-| `OTEL_EXPORTER_OTLP_HEADERS`  | API, Web | Für PostHog: `Authorization=Bearer%20<Projekt-Token>`.                                         |
-| `POSTHOG_PERSONAL_API_KEY`    | Web      | Nur beim Build: lädt die Sourcemaps des Browsers zu PostHog hoch.                              |
+| Variable                                            | App      | Wirkung                                                                                         |
+| --------------------------------------------------- | -------- | ----------------------------------------------------------------------------------------------- |
+| `POSTHOG_PROJECT_TOKEN`                             | API      | Fehler-Logs und Panics gehen an PostHog Error Tracking. `POSTHOG_HOST` ersetzt die EU-Region.   |
+| `NUXT_PUBLIC_POSTHOG_KEY`                           | Web      | Seitenaufrufe, Produktereignisse und Fehler aus Browser und Nuxt-Server gehen an PostHog (EU).  |
+| `OTEL_EXPORTER_OTLP_ENDPOINT`                       | API, Web | Schaltet den OTLP-Export ein. Für PostHog: `https://eu.i.posthog.com/i`.                        |
+| `OTEL_EXPORTER_OTLP_HEADERS`                        | API, Web | Für PostHog: `Authorization=Bearer%20<Projekt-Token>`.                                          |
+| `OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE` | API, Web | `delta`, sonst gehen auch ohne Anfragen jede Minute Metriken raus und die Dienste schlafen nie. |
+| `OTEL_METRICS_EXPORTER`                             | API, Web | `none` schaltet nur die Metriken ab.                                                            |
+| `POSTHOG_PERSONAL_API_KEY`                          | Web      | Nur beim Build: lädt die Sourcemaps des Browsers zu PostHog hoch.                               |
 
 Railway baut Web mit [Railpack](https://railpack.com) aus GitHub, ohne Dockerfile. `POSTHOG_PERSONAL_API_KEY` ist ein persönlicher PostHog-Schlüssel, der nur `error_tracking:write` darf. Schlägt der Upload fehl, bricht der Build ab und die alte Version bleibt online.
 
@@ -55,6 +57,12 @@ Der Browser sendet Ereignisse nur an die eigene Domain (`/ingest/e/`); der Nuxt-
 - **Error Tracking** zeigt Fehler aus Browser, Nuxt-Server (`service: web`) und API (`service: api`). Server-Fehler tragen `requestId` und `traceId`.
 - **Traces:** Mit der `traceId` findet man die ganze Anfrage: Nuxt, API, Datenbank und IGDB-Aufrufe sind eigene Spans.
 - **Logs** tragen dieselbe `requestId` und `traceId`. Die `requestId` steht auch in jeder Fehlerantwort und im Header `X-Request-ID`.
+- **Metrics** zeigen Anzahl, Dauer und Statuscodes der Anfragen je Route (`http.server.request.duration`), der IGDB-Aufrufe (`http.client.request.duration`) und der Datenbankabfragen (`db.client.operation.duration`). Sie gehen höchstens einmal pro Minute raus und nur nach Aktivität, damit Railway die Dienste schlafen legen kann.
+- **Nutzung** zählt die API ebenfalls unter Metrics, ohne Nutzer und Spiel. Anders als die ähnlichen Produktereignisse aus dem Browser hängen diese Zahlen nicht von Blockern ab:
+  - `unplayd.next_game.draws`: Würfe, mit `found` (Spiel gefunden) und `redraw` (statt des gezogenen Spiels ein anderes gewünscht)
+  - `unplayd.library.games_added`: hinzugefügte Spiele nach `ownership`
+  - `unplayd.library.status_changes`: Statuswechsel nach neuem `status`
+  - `unplayd.library.evenings_logged`: Tagebucheinträge, mit `note` (mit Notiz)
 - **Railway-Logs** bleiben der Rückfall. Nur dort stehen die Fehlertexte der API.
 
 PostHog bekommt keine Fehlertexte, Query-Strings, Header, Bodies, Notizen oder Tokens. In Error Tracking steht deshalb statt der Fehlermeldung der Fehlertyp (Web) oder die feste Log-Meldung (API).

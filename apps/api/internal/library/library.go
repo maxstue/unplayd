@@ -55,6 +55,8 @@ const (
 	msgUnknownGame = "game is unknown or inactive"
 	// msgUnavailablePlatform rejects platforms the catalog does not list for a game.
 	msgUnavailablePlatform = "platform is not available for this game"
+	// msgUnknownOwnership rejects ownerships other than the listed ones.
+	msgUnknownOwnership = "ownership must be one of %s"
 )
 
 var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
@@ -195,8 +197,18 @@ func get(ctx context.Context, q *librarydb.Queries, userID, gameID string) (Entr
 // returns the existing entry with created false; an add with another
 // ownership or platform fails with ErrConflict.
 func (s *Store) Add(ctx context.Context, userID string, request AddRequest) (entry Entry, created bool, err error) {
-	if request, err = request.normalize(); err != nil {
+	if request.GameID, err = canonicalID("gameId", request.GameID); err != nil {
 		return Entry{}, false, err
+	}
+	if request.PlatformID != nil {
+		id, err := canonicalID("platformId", *request.PlatformID)
+		if err != nil {
+			return Entry{}, false, err
+		}
+		request.PlatformID = &id
+	}
+	if !slices.Contains(ownerships, request.Ownership) {
+		return Entry{}, false, invalid(msgUnknownOwnership, strings.Join(ownerships, ", "))
 	}
 	if entry, err := get(ctx, s.q, userID, request.GameID); !errors.Is(err, ErrNotFound) {
 		if err != nil {
@@ -230,25 +242,6 @@ func (s *Store) Add(ctx context.Context, userID string, request AddRequest) (ent
 		return entry, false, matches(entry, request)
 	}
 	return entry, true, nil
-}
-
-// normalize checks the request and returns it with canonical IDs.
-func (r AddRequest) normalize() (AddRequest, error) {
-	var err error
-	if r.GameID, err = canonicalID("gameId", r.GameID); err != nil {
-		return AddRequest{}, err
-	}
-	if r.PlatformID != nil {
-		id, err := canonicalID("platformId", *r.PlatformID)
-		if err != nil {
-			return AddRequest{}, err
-		}
-		r.PlatformID = &id
-	}
-	if !slices.Contains(ownerships, r.Ownership) {
-		return AddRequest{}, invalid("ownership must be one of %s", strings.Join(ownerships, ", "))
-	}
-	return r, nil
 }
 
 func matches(entry Entry, request AddRequest) error {
@@ -350,7 +343,7 @@ func (p Patch) validate() error {
 	case !p.Ownership.Set && !p.PlatformID.Set && !p.Status.Set && !p.Favorite.Set && !p.Rating.Set && !p.Note.Set:
 		return invalid("at least one of ownership, platformId, status, favorite, rating or note is required")
 	case p.Ownership.Set && (p.Ownership.Value == nil || !slices.Contains(ownerships, *p.Ownership.Value)):
-		return invalid("ownership must be one of %s", strings.Join(ownerships, ", "))
+		return invalid(msgUnknownOwnership, strings.Join(ownerships, ", "))
 	case p.Status.Set && (p.Status.Value == nil || !slices.Contains(Statuses, *p.Status.Value)):
 		return invalid("status must be one of %s", strings.Join(Statuses, ", "))
 	case p.Favorite.Set && p.Favorite.Value == nil:
@@ -513,7 +506,7 @@ func (f *Filter) params(userID string) (librarydb.ListEntriesParams, error) {
 	case f.Status != "" && !slices.Contains(Statuses, f.Status):
 		return librarydb.ListEntriesParams{}, invalid("status must be one of %s", strings.Join(Statuses, ", "))
 	case f.Ownership != "" && !slices.Contains(ownerships, f.Ownership):
-		return librarydb.ListEntriesParams{}, invalid("ownership must be one of %s", strings.Join(ownerships, ", "))
+		return librarydb.ListEntriesParams{}, invalid(msgUnknownOwnership, strings.Join(ownerships, ", "))
 	case f.Limit < 1 || f.Limit > MaxLimit:
 		return librarydb.ListEntriesParams{}, invalid("limit must be from 1 to %d", MaxLimit)
 	}

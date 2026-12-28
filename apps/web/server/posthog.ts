@@ -1,8 +1,10 @@
 import { getHeader, getRequestURL, isError, type H3Event } from "h3";
-import type { PostHog } from "posthog-node";
+import { PostHog, type PostHogOptions } from "posthog-node";
+import { removeExceptionMessages } from "#shared/exceptions";
 import { readLimited } from "./body";
 import { safeRequestId } from "./log";
 import { publicError } from "./proxy";
+import { traceId } from "./tracing";
 
 /** PostHog's EU region, the only destination of analytics and error reports. */
 export const posthogHost = "https://eu.i.posthog.com";
@@ -52,8 +54,27 @@ export async function relayEvents(event: H3Event, key: string, fetcher = globalT
 }
 
 /**
+ * Creates the client for error reports. It sends no exception messages.
+ *
+ * @param key - Project token.
+ * @param options - Optional client settings, used in tests.
+ */
+export function createClient(key: string, options: PostHogOptions = {}) {
+  return new PostHog(key, {
+    host: posthogHost,
+    flushAt: 1,
+    beforeSend(event) {
+      removeExceptionMessages(event?.properties);
+      return event;
+    },
+    ...options,
+  });
+}
+
+/**
  * Reports an unexpected server error to PostHog. Errors raised on purpose with a status, such as
- * the proxy's public errors, are not reported. Only method, pathname and request ID go along.
+ * the proxy's public errors, are not reported. Only method, pathname,
+ * request ID and trace ID go along.
  *
  * @param client - The `posthog-node` client.
  * @param error - The error passed to Nitro's `error` hook.
@@ -71,6 +92,7 @@ export function reportError(
     method: event.method,
     path: getRequestURL(event).pathname,
     requestId: safeRequestId(event.context.requestId),
+    traceId: traceId(event),
   };
   client.captureException(isError(error) && error.cause ? error.cause : error, {
     distinctId: "web",

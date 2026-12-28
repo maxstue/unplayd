@@ -1,86 +1,119 @@
 import {
   defaultTextMapGetter,
   defaultTextMapSetter,
+  logs,
   ROOT_CONTEXT,
   SpanKind,
   SpanStatusCode,
   trace,
+  type Context,
 } from "@opentelemetry/api";
 import { W3CTraceContextPropagator } from "@opentelemetry/core";
+import { OTLPLogExporter } from "@opentelemetry/exporter-logs-otlp-proto";
 import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-proto";
 import { detectResources, envDetector } from "@opentelemetry/resources";
+import { BatchLogRecordProcessor, LoggerProvider } from "@opentelemetry/sdk-logs";
 import { BatchSpanProcessor, TracerProvider } from "@opentelemetry/sdk-trace";
 import { getHeader, getRequestURL, type H3Event } from "h3";
 
 const propagator = new W3CTraceContextPropagator();
 const uuid = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi;
+/** Paths without a span: liveness probes, build assets and the analytics relay. */
+const untraced = /^\/(?:api\/health(?:\/|$)|_nuxt\/|ingest\/|favicon\.svg$)/;
 
 /**
- * Exports spans as configured by the standard `OTEL_*` variables. Off unless
+ * Exports spans and logs as configured by the standard `OTEL_*` variables. Off unless
  * `OTEL_EXPORTER_OTLP_ENDPOINT` is set; `OTEL_SDK_DISABLED=true` turns it off regardless.
  *
  * @param env - Process environment.
- * @returns A function that flushes pending spans, or `undefined` when tracing is off.
+ * @returns A function that flushes pending spans and logs, or `undefined` when the export is off.
  */
-export function setupTracing(env: NodeJS.ProcessEnv) {
+export function setupTelemetry(env: NodeJS.ProcessEnv) {
   if (env.OTEL_SDK_DISABLED === "true" || !env.OTEL_EXPORTER_OTLP_ENDPOINT) {
     return undefined;
   }
-  const provider = new TracerProvider({
-    resource: detectResources({ detectors: [envDetector] }),
+  const resource = detectResources({ detectors: [envDetector] });
+  const spans = new TracerProvider({
+    resource,
     spanProcessors: [new BatchSpanProcessor({ exporter: new OTLPTraceExporter() })],
   });
-  trace.setGlobalTracerProvider(provider);
-  return () => provider.shutdown();
-}
-
-/** The span of one proxied request, with the headers that continue its trace in the API. */
-export interface RequestSpan {
-  headers: Record<string, string>;
-  fail: (error: unknown) => void;
-  end: () => void;
+  const records = new LoggerProvider({
+    resource,
+    processors: [new BatchLogRecordProcessor({ exporter: new OTLPLogExporter() })],
+  });
+  trace.setGlobalTracerProvider(spans);
+  logs.setGlobalLoggerProvider(records);
+  return async () => {
+    await Promise.all([spans.shutdown(), records.shutdown()]);
+  };
 }
 
 /**
- * Starts the server span of an `/api/*` request, continuing a valid incoming `traceparent`. IDs in
- * the path are replaced in the span name; the query string can carry search text and is left out.
- * Without {@link setupTracing} nothing is recorded and an incoming `traceparent` just passes on.
+ * Records the server span of a request until its response is done, continuing a valid incoming
+ * `traceparent`. IDs in the path are replaced in the span name; the query string can carry search
+ * text and is left out. Requests that a page makes to its own server while rendering become child
+ * spans, because Nuxt forwards the headers of the page request to them.
+ * Without {@link setupTelemetry} nothing is recorded.
  *
  * @param event - The incoming {@link H3Event}.
- * @param requestId - Correlation ID, set as `request.id` like in the API.
- * @returns The {@link RequestSpan}; call `end` once.
  */
-export function startRequestSpan(event: H3Event, requestId: string): RequestSpan {
-  const route = getRequestURL(event).pathname.replaceAll(uuid, "{gameId}");
-  const parent = propagator.extract(
-    ROOT_CONTEXT,
-    { traceparent: getHeader(event, "traceparent") },
-    defaultTextMapGetter,
-  );
+export function traceRequest(event: H3Event) {
+  const path = getRequestURL(event).pathname;
+  if (untraced.test(path)) {
+    return;
+  }
+  const route = path.replaceAll(uuid, "{gameId}");
+  const parent = traceContext(event);
   const span = trace.getTracer("web").startSpan(
     `${event.method} ${route}`,
     {
       kind: SpanKind.SERVER,
-      attributes: {
-        "http.request.method": event.method,
-        "http.route": route,
-        "request.id": requestId,
-      },
+      attributes: { "http.request.method": event.method, "http.route": route },
     },
     parent,
   );
-  const headers: Record<string, string> = {};
-  propagator.inject(trace.setSpan(parent, span), headers, defaultTextMapSetter);
-  return {
-    headers,
-    fail(error) {
-      const status =
-        error instanceof Error && "statusCode" in error ? Number(error.statusCode) : 500;
-      span.setAttribute("http.response.status_code", status);
-      if (status >= 500) {
-        span.setStatus({ code: SpanStatusCode.ERROR });
-      }
-    },
-    end: () => span.end(),
+  if (!span.isRecording()) {
+    return;
+  }
+  event.context.trace = trace.setSpan(parent, span);
+  Object.assign(event.node.req.headers, traceHeaders(event));
+  const { res } = event.node;
+  const end = () => {
+    res.off("finish", end);
+    res.off("close", end);
+    span.setAttribute("http.response.status_code", res.statusCode);
+    if (typeof event.context.requestId === "string") {
+      span.setAttribute("request.id", event.context.requestId);
+    }
+    if (res.statusCode >= 500) {
+      span.setStatus({ code: SpanStatusCode.ERROR });
+    }
+    span.end();
   };
+  res.once("finish", end);
+  res.once("close", end);
+}
+
+/** The trace of a request: its own span, or a valid incoming `traceparent` when tracing is off. */
+export function traceContext(event: H3Event): Context {
+  return (
+    event.context.trace ??
+    propagator.extract(
+      ROOT_CONTEXT,
+      { traceparent: getHeader(event, "traceparent") },
+      defaultTextMapGetter,
+    )
+  );
+}
+
+/** The headers that continue the trace of a request in another service. */
+export function traceHeaders(event: H3Event) {
+  const headers: Record<string, string> = {};
+  propagator.inject(traceContext(event), headers, defaultTextMapSetter);
+  return headers;
+}
+
+/** The trace ID of a request, or `undefined` when it belongs to no trace. */
+export function traceId(event: H3Event) {
+  return trace.getSpanContext(traceContext(event))?.traceId;
 }

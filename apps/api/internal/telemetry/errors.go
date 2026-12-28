@@ -23,8 +23,8 @@ const (
 // newErrorTracker returns a log handler that reports records from level Error
 // to PostHog error tracking, and a function that flushes pending reports.
 //
-// Reports hold the message, its "error" attribute, the stack trace and the
-// request and trace IDs. Other attributes stay in the logs.
+// Reports hold the message, the stack trace and the request and trace IDs.
+// Attributes, including error texts, stay in the logs.
 func newErrorTracker(key, host string) (slog.Handler, func() error, error) {
 	if host == "" {
 		host = defaultPostHogHost
@@ -54,18 +54,10 @@ func errorProperties(ctx context.Context, _ slog.Record) posthog.Properties {
 	return properties
 }
 
-// errorDescription describes a report by the record's "error" attribute, which
-// this service logs as text.
+// errorDescription repeats the log message, a constant of this service. The "error" attribute can
+// quote user input and stays in the logs, where the request and trace IDs find it.
 type errorDescription struct{}
 
 func (errorDescription) ExtractDescription(record slog.Record) string {
-	description := record.Message
-	record.Attrs(func(attr slog.Attr) bool {
-		if attr.Key != "error" {
-			return true
-		}
-		description = attr.Value.String()
-		return false
-	})
-	return description
+	return record.Message
 }

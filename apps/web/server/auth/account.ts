@@ -1,5 +1,5 @@
 import type { H3Event } from "h3";
-import { log, safeRequestId } from "../log";
+import { log } from "../log";
 import { abortable, callApi, publicError, type ApiConfig } from "../proxy";
 import { requireSession } from "./session";
 
@@ -34,7 +34,7 @@ export async function deleteAccount(
     await abortable(deleteUser(auth.userId), AbortSignal.timeout(Number(config.apiTimeoutMs)));
   } catch {
     // The only state that may need an operator: the data is gone, but the sign-in still exists.
-    log("ERROR", "account deletion incomplete", { requestId: safeRequestId(requestId) });
+    log(event, "ERROR", "account deletion incomplete");
     throw publicError(503, requestId);
   }
   return null;

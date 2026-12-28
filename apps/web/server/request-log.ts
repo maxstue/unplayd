@@ -1,5 +1,5 @@
 import { getRequestURL, type H3Event } from "h3";
-import { log, safeRequestId } from "./log";
+import { log } from "./log";
 
 /** Paths that are not logged: liveness probes and fingerprinted build assets. */
 const quiet = /^\/(?:api\/health(?:\/|$)|_nuxt\/)/;
@@ -16,8 +16,7 @@ export function logRequest(event: H3Event) {
   }
   const startedAt = performance.now();
   event.node.res.once("finish", () => {
-    log("INFO", "request completed", {
-      requestId: safeRequestId(event.context.requestId),
+    log(event, "INFO", "request completed", {
       method: event.method,
       path,
       status: event.node.res.statusCode,

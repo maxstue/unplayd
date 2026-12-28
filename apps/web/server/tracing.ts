@@ -2,6 +2,7 @@ import {
   defaultTextMapGetter,
   defaultTextMapSetter,
   logs,
+  metrics,
   ROOT_CONTEXT,
   SpanKind,
   SpanStatusCode,
@@ -10,23 +11,26 @@ import {
 } from "@opentelemetry/api";
 import { W3CTraceContextPropagator } from "@opentelemetry/core";
 import { OTLPLogExporter } from "@opentelemetry/exporter-logs-otlp-proto";
+import { OTLPMetricExporter } from "@opentelemetry/exporter-metrics-otlp-proto";
 import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-proto";
 import { detectResources, envDetector } from "@opentelemetry/resources";
 import { BatchLogRecordProcessor, LoggerProvider } from "@opentelemetry/sdk-logs";
+import { MeterProvider, PeriodicExportingMetricReader } from "@opentelemetry/sdk-metrics";
 import { BatchSpanProcessor, TracerProvider } from "@opentelemetry/sdk-trace";
 import { getHeader, getRequestURL, type H3Event } from "h3";
 
 const propagator = new W3CTraceContextPropagator();
 const uuid = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi;
-/** Paths without a span: liveness probes, build assets and the analytics relay. */
-const untraced = /^\/(?:api\/health(?:\/|$)|_nuxt\/|ingest\/|favicon\.svg$)/;
+/** Paths without telemetry: liveness probes, build assets and the analytics relay. */
+export const untraced = /^\/(?:api\/health(?:\/|$)|_nuxt\/|ingest\/|favicon\.svg$)/;
 
 /**
- * Exports spans and logs as configured by the standard `OTEL_*` variables. Off unless
- * `OTEL_EXPORTER_OTLP_ENDPOINT` is set; `OTEL_SDK_DISABLED=true` turns it off regardless.
+ * Exports spans, logs and metrics as configured by the standard `OTEL_*` variables. Off unless
+ * `OTEL_EXPORTER_OTLP_ENDPOINT` is set; `OTEL_SDK_DISABLED=true` turns it off regardless, and
+ * `OTEL_METRICS_EXPORTER=none` only the metrics.
  *
  * @param env - Process environment.
- * @returns A function that flushes pending spans and logs, or `undefined` when the export is off.
+ * @returns A function that flushes pending data, or `undefined` when the export is off.
  */
 export function setupTelemetry(env: NodeJS.ProcessEnv) {
   if (env.OTEL_SDK_DISABLED === "true" || !env.OTEL_EXPORTER_OTLP_ENDPOINT) {
@@ -41,15 +45,36 @@ export function setupTelemetry(env: NodeJS.ProcessEnv) {
     resource,
     processors: [new BatchLogRecordProcessor({ exporter: new OTLPLogExporter() })],
   });
+  const meters = new MeterProvider({
+    resource,
+    readers:
+      env.OTEL_METRICS_EXPORTER === "none"
+        ? []
+        : [new PeriodicExportingMetricReader({ exporter: new OTLPMetricExporter() })],
+  });
   trace.setGlobalTracerProvider(spans);
+  metrics.setGlobalMeterProvider(meters);
   logs.setGlobalLoggerProvider(records);
   return async () => {
-    await Promise.all([spans.shutdown(), records.shutdown()]);
+    await Promise.all([spans.shutdown(), records.shutdown(), meters.shutdown()]);
   };
 }
 
+/** The duration of all requests in seconds, with the buckets OpenTelemetry recommends for HTTP. */
+function requestDuration() {
+  return metrics.getMeter("web").createHistogram("http.server.request.duration", {
+    unit: "s",
+    description: "Duration of HTTP server requests.",
+    advice: {
+      explicitBucketBoundaries: [
+        0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1, 2.5, 5, 7.5, 10,
+      ],
+    },
+  });
+}
+
 /**
- * Records the server span of a request until its response is done, continuing a valid incoming
+ * Records the server span and the duration of a request until its response is done, continuing a valid incoming
  * `traceparent`. IDs in the path are replaced in the span name; the query string can carry search
  * text and is left out. Requests that a page makes to its own server while rendering become child
  * spans, because Nuxt forwards the headers of the page request to them.
@@ -78,6 +103,7 @@ export function traceRequest(event: H3Event) {
   event.context.trace = trace.setSpan(parent, span);
   Object.assign(event.node.req.headers, traceHeaders(event));
   const { res } = event.node;
+  const startedAt = performance.now();
   const end = () => {
     res.off("finish", end);
     res.off("close", end);
@@ -89,6 +115,12 @@ export function traceRequest(event: H3Event) {
       span.setStatus({ code: SpanStatusCode.ERROR });
     }
     span.end();
+    requestDuration().record((performance.now() - startedAt) / 1000, {
+      "http.request.method": event.method,
+      "http.response.status_code": res.statusCode,
+      // Unknown paths are left out: each one would become a time series of its own.
+      ...(res.statusCode === 404 ? {} : { "http.route": route }),
+    });
   };
   res.once("finish", end);
   res.once("close", end);

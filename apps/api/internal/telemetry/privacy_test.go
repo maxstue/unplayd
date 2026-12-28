@@ -29,7 +29,6 @@ func TestExportsHoldNoPrivateText(t *testing.T) {
 	defer server.Close()
 	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", server.URL)
 	t.Setenv("OTEL_EXPORTER_OTLP_PROTOCOL", "http/protobuf")
-	t.Setenv("OTEL_METRICS_EXPORTER", "none")
 
 	var stdout bytes.Buffer
 	logger, shutdown, err := Setup(t.Context(), &stdout, os.Getenv)
@@ -66,8 +65,9 @@ func TestExportsHoldNoPrivateText(t *testing.T) {
 	}
 
 	for path, want := range map[string][]string{
-		"/v1/traces": {"/games", "/outgoing", "exception"},
-		"/v1/logs":   {"call failed", "request-1", "status"},
+		"/v1/traces":  {"/games", "/outgoing", "exception"},
+		"/v1/logs":    {"call failed", "request-1", "status"},
+		"/v1/metrics": {"http.server.request.duration", "http.client.request.duration"},
 	} {
 		body := exports[path]
 		for _, text := range want {

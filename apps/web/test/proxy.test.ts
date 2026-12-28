@@ -101,17 +101,7 @@ describe("forwarding", () => {
       "x-request-id": "request_test",
       traceparent,
     });
-    expect(logged("log")).toEqual([
-      expect.objectContaining({
-        level: "INFO",
-        msg: "upstream call",
-        requestId: "request_test",
-        service: "api",
-        outcome: "ok",
-        status: 200,
-        durationMs: expect.any(Number),
-      }),
-    ]);
+    expect(logged("log")).toEqual([]);
   });
 
   it.each([
@@ -285,7 +275,14 @@ describe("upstream failures", () => {
     expect(response.status).toBe(status);
     expect(await response.json()).toMatchObject({ data: error });
     expect(logged("warn")).toEqual([
-      expect.objectContaining({ msg: "upstream call", outcome: "http", status }),
+      expect.objectContaining({
+        level: "WARN",
+        msg: `API call failed: ${status}`,
+        requestId: "request_test",
+        outcome: "http",
+        status,
+        durationMs: expect.any(Number),
+      }),
     ]);
   });
 

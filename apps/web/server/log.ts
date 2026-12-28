@@ -12,7 +12,7 @@ type Field = string | number | boolean | null;
  *
  * @param event - The request the entry belongs to; links it to the request's trace.
  * @param level - INFO goes to stdout, WARN and ERROR to stderr.
- * @param msg - Stable event name, e.g. `request completed`.
+ * @param msg - Short text that says what happened, e.g. `GET /library 200`.
  * @param fields - Flat, typed fields such as `status` or `durationMs`.
  */
 export function log(event: H3Event, level: Level, msg: string, fields: Record<string, Field> = {}) {

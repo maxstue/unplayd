@@ -41,7 +41,7 @@ func Setup(ctx context.Context, stdout io.Writer, getenv func(string) string) (l
 		return errors.Join(errs...)
 	}
 	if getenv("OTEL_SDK_DISABLED") != "true" && getenv("OTEL_EXPORTER_OTLP_ENDPOINT") != "" {
-		exported, stop, err := newExporter(ctx)
+		exported, stop, err := newExporter(ctx, getenv)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -60,7 +60,7 @@ func Setup(ctx context.Context, stdout io.Writer, getenv func(string) string) (l
 
 // newExporter installs the global tracer, meter and logger providers. It returns
 // a log handler that exports OTLP records and a function that flushes all three.
-func newExporter(ctx context.Context) (slog.Handler, func(context.Context) error, error) {
+func newExporter(ctx context.Context, getenv func(string) string) (slog.Handler, func(context.Context) error, error) {
 	// The resource reads OTEL_SERVICE_NAME and OTEL_RESOURCE_ATTRIBUTES.
 	res, err := resource.New(ctx, resource.WithFromEnv(), resource.WithTelemetrySDK())
 	if err != nil {
@@ -70,7 +70,7 @@ func newExporter(ctx context.Context) (slog.Handler, func(context.Context) error
 	if err != nil {
 		return nil, nil, err
 	}
-	metrics, err := autoexport.NewMetricReader(ctx)
+	metrics, err := newMetricReader(ctx, getenv)
 	if err != nil {
 		return nil, nil, errors.Join(err, spans.Shutdown(ctx))
 	}
@@ -79,7 +79,7 @@ func newExporter(ctx context.Context) (slog.Handler, func(context.Context) error
 		return nil, nil, errors.Join(err, spans.Shutdown(ctx), metrics.Shutdown(ctx))
 	}
 	tracerProvider := sdktrace.NewTracerProvider(sdktrace.WithBatcher(privateSpanExporter{spans}), sdktrace.WithResource(res))
-	meterProvider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(metrics), sdkmetric.WithResource(res))
+	meterProvider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(metrics), sdkmetric.WithResource(res), sdkmetric.WithView(withoutBodySizes))
 	loggerProvider := sdklog.NewLoggerProvider(sdklog.WithProcessor(sdklog.NewBatchProcessor(logs)), sdklog.WithResource(res))
 	otel.SetTracerProvider(tracerProvider)
 	otel.SetMeterProvider(meterProvider)

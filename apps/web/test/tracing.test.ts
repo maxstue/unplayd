@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { createServer, type RequestListener } from "node:http";
 import type { AddressInfo } from "node:net";
-import { logs, SpanStatusCode, trace } from "@opentelemetry/api";
+import { logs, metrics, SpanStatusCode, trace } from "@opentelemetry/api";
 import {
   InMemorySpanExporter,
   SimpleSpanProcessor,
@@ -24,6 +24,7 @@ beforeEach(() => {
 afterEach(() => {
   trace.disable();
   logs.disable();
+  metrics.disable();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
@@ -128,7 +129,7 @@ describe("setup", () => {
     ).toBeUndefined();
   });
 
-  it("flushes spans and logs without private values to the endpoint on shutdown", async () => {
+  it("flushes spans, logs and metrics without private values to the endpoint on shutdown", async () => {
     const exports: { url?: string; authorization?: string; body: Buffer }[] = [];
     const collect: RequestListener = (incoming, response) => {
       const chunks: Buffer[] = [];
@@ -155,14 +156,23 @@ describe("setup", () => {
       });
       await shutdown?.();
     });
-    expect(exports.map(({ url }) => url).sort()).toEqual(["/i/v1/logs", "/i/v1/traces"]);
+    expect(exports.map(({ url }) => url).sort()).toEqual([
+      "/i/v1/logs",
+      "/i/v1/metrics",
+      "/i/v1/traces",
+    ]);
+    const metric = exports.find(({ url }) => url === "/i/v1/metrics")!;
+    expect(metric.body.includes("http.server.request.duration")).toBe(true);
+    expect(metric.body.includes("/api/library")).toBe(true);
     for (const { url, authorization, body } of exports) {
       expect(authorization).toBe("Bearer phc_test");
-      expect(body.includes(url === "/i/v1/logs" ? "handled" : "GET /api/library")).toBe(true);
       expect(body.includes("service.name")).toBe(true);
-      expect(body.includes("request_test")).toBe(true);
-      expect(body.includes(Buffer.from(incomingTrace, "hex"))).toBe(true);
       expect(body.includes("private")).toBe(false);
+      if (url !== "/i/v1/metrics") {
+        expect(body.includes(url === "/i/v1/logs" ? "handled" : "GET /api/library")).toBe(true);
+        expect(body.includes("request_test")).toBe(true);
+        expect(body.includes(Buffer.from(incomingTrace, "hex"))).toBe(true);
+      }
     }
   });
 });

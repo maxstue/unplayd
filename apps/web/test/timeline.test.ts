@@ -166,7 +166,7 @@ describe("useTimeline", () => {
     const saved = flow.log("hades", "Fast geschafft.");
     expect(await flow.log("hades", null)).toBe(false);
     expect(await saved).toBe(true);
-    expect(transport.log).toHaveBeenCalledExactlyOnceWith("hades", "Fast geschafft.");
+    expect(transport.log).toHaveBeenCalledExactlyOnceWith("hades", "Fast geschafft.", undefined);
     expect(ids()).toEqual(["2", "1"]);
     expect(notify.success).toHaveBeenCalledOnce();
 
@@ -175,6 +175,15 @@ describe("useTimeline", () => {
     expect(ids()).toEqual(["2", "1"]);
     expect(notify.error).toHaveBeenCalledOnce();
     expect(flow.saving.value).toBe(false);
+  });
+
+  it("puts a day logged later in its place", async () => {
+    const { transport, flow, ids } = setup();
+    await vi.waitFor(() => expect(ids()).toEqual(["1"]));
+    transport.log.mockResolvedValueOnce(event("0", "2026-05-01"));
+    expect(await flow.log("hades", null, "2026-05-01T12:00:00Z")).toBe(true);
+    expect(transport.log).toHaveBeenCalledExactlyOnceWith("hades", null, "2026-05-01T12:00:00Z");
+    expect(ids()).toEqual(["1", "0"]);
   });
 
   it("removes an event right away and restores it when that fails", async () => {

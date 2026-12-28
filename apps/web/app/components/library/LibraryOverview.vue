@@ -43,6 +43,7 @@ const timeline = useTimeline(
 );
 const busy = computed(
   () =>
+    Boolean(moving.value) ||
     timeline.saving.value ||
     [playing, paused].some(({ pending, refreshing }) => pending.value || refreshing.value),
 );
@@ -55,25 +56,16 @@ const byLastTime = (entries: LibraryEntryView[] = []) =>
   entries.toSorted((a, b) => lastTime(b).getTime() - lastTime(a).getTime());
 const running = computed(() => byLastTime(playing.page.value?.items));
 const resting = computed(() => byLastTime(paused.page.value?.items));
-// One game is in front, the one played last unless another is picked. All others are only listed,
-// so every game and every action appears once.
-const picked = ref<string>();
-// Stays in front while a status change takes it from one list to the other.
+// The game played last is in front. All others are only listed, so every game appears once.
+// A game whose status changes stays in front until that is saved and the lists are up to date.
 const moving = ref<LibraryEntryView>();
-const current = computed(
-  () =>
-    moving.value ??
-    [...running.value, ...resting.value].find(({ gameId }) => gameId === picked.value) ??
-    running.value[0],
-);
+const current = computed(() => moving.value ?? running.value[0]);
 const others = computed(() =>
   [...running.value, ...resting.value].filter(({ gameId }) => gameId !== current.value?.gameId),
 );
 const maxOthers = 4;
 // Running games come first, so the library opens where the first one left out is.
 const firstHidden = computed(() => others.value[maxOthers]);
-// Unsaved sentences per game, so bringing another game to the front keeps them.
-const drafts = ref<Record<string, string>>({});
 const isPaused = (entry: LibraryEntryView) => entry.status === "paused";
 const note = computed(() => current.value && latestNotes.value[current.value.gameId]?.note);
 /** Where a game stands: since when it is paused or when it was last played. */
@@ -86,11 +78,6 @@ function standing(entry: LibraryEntryView) {
   return latest.value[entry.gameId]
     ? `Zuletzt ${ago(lastTime(entry), now.value)}`
     : "Spiele ich gerade";
-}
-async function pick(entry: LibraryEntryView) {
-  picked.value = entry.gameId;
-  await nextTick();
-  heading.value?.focus();
 }
 const lastYear = computed(() => {
   const sameDay = addDays(now.value, -365);
@@ -111,15 +98,13 @@ function retry() {
   void paused.refresh();
 }
 const heading = useTemplateRef<HTMLHeadingElement>("heading");
-async function change(list: typeof playing, entry: LibraryEntryView, status: PlayStatus) {
-  moving.value = entry;
+async function changeStatus(entry: LibraryEntryView, status: PlayStatus) {
+  moving.value = { ...entry, status, statusChangedAt: new Date().toISOString() };
   try {
-    if (!(await list.mutate(entry.gameId, { status }))) {
+    if (!(await playing.mutate(entry.gameId, { status }))) {
       return;
     }
-    await Promise.all([(list === playing ? paused : playing).refresh(), timeline.refresh()]);
-    // A resumed game stays in front; a paused or completed one makes room for the next.
-    picked.value = status === "playing" ? entry.gameId : undefined;
+    await Promise.all([paused.refresh(), timeline.refresh()]);
   } finally {
     moving.value = undefined;
   }
@@ -152,11 +137,11 @@ async function change(list: typeof playing, entry: LibraryEntryView, status: Pla
           v-if="current"
           :key="current.gameId"
           aria-label="Aktuelles Spiel"
-          class="grid grid-cols-[clamp(min(5.5rem,28vw),14vw,11rem)_minmax(0,1fr)] items-center gap-x-[clamp(1rem,2.6vw,2rem)] gap-y-5 tablet:items-start"
+          class="grid grid-cols-[clamp(min(5.5rem,28vw),14vw,11rem)_minmax(0,1fr)] items-center gap-x-[clamp(1rem,2.6vw,2rem)] gap-y-6"
         >
           <NuxtLink
             :to="{ path: `/games/${current.gameId}`, query: { returnTo: '/dashboard' } }"
-            class="transition-transform duration-250 tablet:row-span-2 can-hover:hover:-translate-y-1"
+            class="transition-transform duration-250 can-hover:hover:-translate-y-1"
             :aria-label="`${current.game.title} öffnen`"
             ><GameCover
               :src="current.game.coverUrl"
@@ -165,47 +150,28 @@ async function change(list: typeof playing, entry: LibraryEntryView, status: Pla
               :travels="current.gameId"
           /></NuxtLink>
           <div>
-            <p class="mb-2.5 text-stage-foreground">
-              {{ note ? `${current.game.title} · ${standing(current)}` : standing(current) }}
-            </p>
             <h1 ref="heading" class="text-heading wrap-anywhere focus:outline-none" tabindex="-1">
-              {{ note ?? current.game.title }}
+              {{ current.game.title }}
             </h1>
+            <p class="mt-2 text-stage-foreground">{{ standing(current) }}</p>
+            <p v-if="note" class="mt-3 line-clamp-3 leading-snug wrap-anywhere">„{{ note }}“</p>
           </div>
-          <div class="max-tablet:col-span-full">
-            <button
-              v-if="isPaused(current)"
-              type="button"
+          <!-- Status, favorite and diary as on the game's page; everything else stays there. -->
+          <div class="col-span-full flex flex-wrap items-center gap-3">
+            <StatusPicker
+              :status="current.status"
               :disabled="busy"
-              :aria-label="`${current.game.title} weiterspielen`"
-              @click="change(paused, current, 'playing')"
-            >
-              Weiterspielen
-            </button>
-            <PlayedToday
-              v-else
-              v-model:note="drafts[current.gameId]"
-              :entry="current"
+              @change="changeStatus(current, $event)"
+            />
+            <FavoriteButton
+              class="button-secondary inline-flex items-center gap-2"
+              :active="current.favorite"
+              :title="current.game.title"
+              label="Favorit"
               :disabled="busy"
-              :log="timeline.log"
-            >
-              <CompleteButton
-                class="button-secondary"
-                :title="current.game.title"
-                label="Abschließen"
-                :disabled="busy"
-                @complete="change(playing, current, 'completed')"
-              />
-              <button
-                type="button"
-                class="button-ghost"
-                :disabled="busy"
-                :aria-label="`${current.game.title} pausieren`"
-                @click="change(playing, current, 'paused')"
-              >
-                Pausieren
-              </button>
-            </PlayedToday>
+              @toggle="playing.mutate(current.gameId, { favorite: !current.favorite })"
+            />
+            <LogPlayed :entry="current" :disabled="busy" :log="timeline.log" />
           </div>
         </section>
         <header v-else class="grid justify-items-start gap-5 tablet:pt-10">
@@ -233,7 +199,9 @@ async function change(list: typeof playing, entry: LibraryEntryView, status: Pla
 
         <section v-if="others.length" aria-labelledby="others-title">
           <div class="mb-2 flex min-h-11 items-center justify-between gap-4">
-            <h2 id="others-title">{{ current ? "Auch angefangen" : "Pausiert" }}</h2>
+            <h2 id="others-title" class="text-lg">
+              {{ current ? "Auch angefangen" : "Pausiert" }}
+            </h2>
             <NuxtLink
               v-if="firstHidden"
               :to="{ path: '/library', query: { status: firstHidden.status } }"
@@ -248,8 +216,7 @@ async function change(list: typeof playing, entry: LibraryEntryView, status: Pla
               :key="entry.gameId"
               :entry="entry"
               :meta="standing(entry)"
-              :disabled="busy"
-              @select="pick(entry)"
+              return-to="/dashboard"
             />
           </ul>
         </section>
@@ -262,7 +229,7 @@ async function change(list: typeof playing, entry: LibraryEntryView, status: Pla
         </button>
       </div>
       <section v-if="lastYear" aria-labelledby="last-year-title">
-        <h2 id="last-year-title" class="mb-3">Vor einem Jahr um diese Zeit</h2>
+        <h2 id="last-year-title" class="mb-3 text-lg">Vor einem Jahr um diese Zeit</h2>
         <ul>
           <TimelineEvent
             :event="lastYear"

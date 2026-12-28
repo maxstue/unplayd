@@ -57,7 +57,7 @@ func TestUsageIsCountedWithoutUsersOrGames(t *testing.T) {
 		return err
 	}
 	log := func(note string) error {
-		_, err := f.store.LogPlayed(t.Context(), f.user, owned, &note)
+		_, err := f.store.LogPlayed(t.Context(), f.user, owned, &note, nil)
 		return err
 	}
 	playing := library.Patch{Status: library.To("playing")}

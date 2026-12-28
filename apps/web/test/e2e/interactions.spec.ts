@@ -747,6 +747,7 @@ const knightEntry = async (request: import("@playwright/test").APIRequestContext
     (await (await request.get(`${fixture}/state`)).json()).libraries.alice as {
       gameId: string;
       status: string;
+      favorite: boolean;
     }[]
   ).find((item) => item.gameId === knight);
 
@@ -919,7 +920,8 @@ test("the overview completes a running game optimistically and rolls back failur
   await startKnight(request);
   await page.goto("/dashboard");
   await expect(page.getByRole("heading", { name: "Hollow Knight", level: 1 })).toBeVisible();
-  const complete = page.getByRole("button", { name: "Hollow Knight abschließen" });
+  const status = page.getByRole("group", { name: "Spielstatus" });
+  const complete = status.getByRole("button", { name: "Abgeschlossen" });
 
   await request.post(`${fixture}/config`, { data: { failStatus: true } });
   await complete.click();
@@ -929,7 +931,7 @@ test("the overview completes a running game optimistically and rolls back failur
       "„Hollow Knight“: Die Änderung konnte nicht gespeichert werden. Bitte versuche es erneut.",
     ),
   ).toBeVisible();
-  await expect(complete).toBeVisible();
+  await expect(complete).toHaveAttribute("aria-pressed", "false");
   expect((await knightEntry(request))?.status).toBe("playing");
 
   await request.post(`${fixture}/config`, { data: { failStatus: false } });
@@ -939,21 +941,29 @@ test("the overview completes a running game optimistically and rolls back failur
   expect((await knightEntry(request))?.status).toBe("completed");
 });
 
-test("the overview pauses a running game and picks it up again", async ({ page, request }) => {
+test("the overview offers the actions of the game page and opens listed games", async ({
+  page,
+  request,
+}) => {
   await startKnight(request);
   await page.goto("/dashboard");
-  await page.getByRole("button", { name: "Hollow Knight pausieren" }).click();
+  const favorite = page.getByRole("button", { name: "Favorit", exact: true });
+  await favorite.click();
+  await expect(favorite).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(async () => (await knightEntry(request))?.favorite).toBe(true);
+
+  await page
+    .getByRole("group", { name: "Spielstatus" })
+    .getByRole("button", { name: "Pausiert" })
+    .click();
   const paused = page.getByRole("region", { name: "Pausiert" });
-  // Picking a listed game puts it in front, where its actions are.
-  await paused.getByRole("button", { name: /Hollow Knight/ }).click();
-  await expect(page.getByRole("heading", { name: "Hollow Knight", level: 1 })).toBeFocused();
-  await page.getByRole("button", { name: "Hollow Knight weiterspielen" }).click();
-  await expect(paused).toBeHidden();
-  await expect(page.getByRole("heading", { name: "Hollow Knight", level: 1 })).toBeVisible();
-  expect((await knightEntry(request))?.status).toBe("playing");
+  await paused.getByRole("link", { name: /Hollow Knight/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/games/${knight}\\?returnTo=/dashboard$`));
+  await expect(page.getByRole("link", { name: "Zurück zur Übersicht" })).toBeVisible();
+  expect((await knightEntry(request))?.status).toBe("paused");
 });
 
-test("the overview keeps drafts and reaches every started game", async ({ page, request }) => {
+test("the overview lists a few started games and leads to all", async ({ page, request }) => {
   await startKnight(request);
   // Six running games, copied from the one the API knows.
   await page.route("**/api/library?status=playing*", async (route) => {
@@ -970,12 +980,6 @@ test("the overview keeps drafts and reaches every started game", async ({ page, 
   await page.goto("/dashboard");
   const others = page.getByRole("region", { name: "Auch angefangen" });
   await expect(others.getByRole("listitem")).toHaveCount(4);
-
-  await page.getByLabel("Ein Satz zu Hollow Knight").fill("Noch nicht fertig");
-  await others.getByRole("button", { name: /Kopie 3/ }).click();
-  await expect(page.getByLabel("Ein Satz zu Kopie 3")).toHaveValue("");
-  await others.getByRole("button", { name: /Hollow Knight/ }).click();
-  await expect(page.getByLabel("Ein Satz zu Hollow Knight")).toHaveValue("Noch nicht fertig");
 
   await page.unrouteAll({ behavior: "wait" });
   await others.getByRole("link", { name: "Alle laufenden" }).click();
@@ -1021,11 +1025,37 @@ test("a logged evening shows on the overview, in the diary and on the game page"
   await startKnight(request);
   await page.goto("/dashboard");
   const note = "Endlich an den Mantis Lords vorbei.";
-  await page.getByLabel("Ein Satz zu Hollow Knight").fill(note);
-  await page.getByRole("button", { name: "Eintragen" }).click();
+  const played = page.getByRole("button", { name: "Ins Tagebuch eintragen" });
+  const dialog = page.getByRole("dialog", { name: "Ins Tagebuch eintragen" });
+  const field = dialog.getByLabel("Notiz (optional)");
+  await played.click();
+  await field.fill(note);
+  await field.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(played).toBeFocused();
+  await played.click();
+  await expect(field).toHaveValue(note);
+  await page.route("**/api/library/events", (route) => route.abort(), { times: 1 });
+  await dialog.getByRole("button", { name: "Eintragen" }).click();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Eintragen" })).toBeFocused();
+  // The note also outlasts a look at the game's page, which opens the same dialog.
+  await field.press("Escape");
+  await page
+    .getByRole("region", { name: "Aktuelles Spiel" })
+    .getByRole("link", { name: "Hollow Knight öffnen" })
+    .click();
+  await expect(page).toHaveURL(/\/games\//);
+  await played.click();
+  await expect(field).toHaveValue(note);
+  await field.press("Escape");
+  await page.goBack();
+  await played.click();
+  await dialog.getByRole("button", { name: "Eintragen" }).click();
   await expect(toast(page, "„Hollow Knight“: Steht im Tagebuch.")).toBeVisible();
-  await expect(page.getByLabel("Ein Satz zu Hollow Knight")).toHaveValue("");
-  await expect(page.getByRole("heading", { name: note, level: 1 })).toBeVisible();
+  await expect(dialog).toBeHidden();
+  await expect(played).toBeFocused();
+  await expect(page.getByRole("region", { name: "Aktuelles Spiel" })).toContainText(note);
 
   await page.getByRole("navigation").getByRole("link", { name: "Tagebuch" }).click();
   await expect(page).toHaveURL(/\/diary$/);
@@ -1051,6 +1081,37 @@ test("a logged evening shows on the overview, in the diary and on the game page"
       .getByRole("navigation", { name: "Hauptnavigation" })
       .getByRole("link", { name: "Tagebuch" }),
   ).toHaveAttribute("aria-current", "page");
+});
+
+test("a day played earlier is logged with its date", async ({ page, request }) => {
+  await startKnight(request);
+  await page.goto("/dashboard");
+  const played = page.getByRole("button", { name: "Ins Tagebuch eintragen" });
+  const dialog = page.getByRole("dialog", { name: "Ins Tagebuch eintragen" });
+  const day = dialog.getByLabel("Gespielt am");
+  const inDays = (days: number) =>
+    page.evaluate((count) => {
+      const date = new Date();
+      date.setDate(date.getDate() + count);
+      return [date.getFullYear(), date.getMonth() + 1, date.getDate()]
+        .map((part) => String(part).padStart(2, "0"))
+        .join("-");
+    }, days);
+  await played.click();
+  await expect(day).toHaveValue(await inDays(0));
+  // Tomorrow is not played yet, so the browser keeps the dialog open.
+  await day.fill(await inDays(1));
+  await dialog.getByRole("button", { name: "Eintragen" }).click();
+  await expect(dialog).toBeVisible();
+  await day.fill("2025-12-31");
+  await dialog.getByRole("button", { name: "Eintragen" }).click();
+  await expect(dialog).toBeHidden();
+
+  await page.goto("/games/10000000-0000-4000-8000-000000000001");
+  // It was played before it was added to the library.
+  const story = page.getByRole("region", { name: "Verlauf" }).getByRole("listitem");
+  await expect(story.last()).toContainText("Gespielt");
+  await expect(story.last().locator("time")).toContainText("31");
 });
 
 test("the statistics count the collection and the year and lead into the library", async ({
@@ -1145,6 +1206,43 @@ test("a list of new games loads on while scrolling and keeps the place", async (
   await expect(last).toBeInViewport();
 });
 
+test("the opened cover travels to the game page before its details are loaded", async ({
+  page,
+  request,
+}) => {
+  await request.post(`${fixture}/config`, { data: { showCharts: true } });
+  await page.goto("/dashboard");
+  // Records whether the cover was on both pages of each view transition.
+  await page.evaluate((id) => {
+    const travels: boolean[] = [];
+    Object.assign(window, { travels });
+    const start = document.startViewTransition.bind(document);
+    document.startViewTransition = (update) => {
+      const transition = start(update);
+      void transition.ready.then(() => {
+        const parts = document
+          .getAnimations()
+          .map(({ effect }) => (effect as KeyframeEffect).pseudoElement);
+        travels.push(
+          ["old", "new"].every((side) => parts.includes(`::view-transition-${side}(cover-${id})`)),
+        );
+      });
+      return transition;
+    };
+  }, "10000000-0000-4000-8000-000000000004");
+  const travels = () => page.evaluate(() => (window as unknown as { travels: boolean[] }).travels);
+  const game = page.getByRole("link", { name: /Hades II/ });
+  // The page must not need the game's details to show its cover.
+  await page.route("**/api/games/10000000-*", async (route) => {
+    await expect.poll(travels).toEqual([true]);
+    await route.continue();
+  });
+  await game.click();
+  await expect(page.getByRole("heading", { name: "Hades II" })).toBeVisible();
+  await expect.poll(travels).toEqual([true]);
+  await expect(page.getByText("Spieldetails werden geladen")).toBeHidden();
+});
+
 test("a list of games recovers from a failed page and rejects unknown lists", async ({
   page,
   request,
@@ -1169,17 +1267,26 @@ test("a list of games recovers from a failed page and rejects unknown lists", as
   expect((await page.goto("/charts/best"))?.status()).toBe(404);
 });
 
-test("a diary entry is only deleted after a second click", async ({ page, request }) => {
+test("a diary entry is only deleted after confirming it in the dialog", async ({
+  page,
+  request,
+}) => {
   await startKnight(request);
   await page.goto("/diary");
   const entries = page.getByRole("main").getByRole("listitem");
   await expect(entries).toHaveCount(1);
   await entries.hover();
   await entries.getByRole("button", { name: /^Eintrag löschen/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Eintrag löschen?" });
+  await dialog.getByRole("button", { name: "Abbrechen" }).click();
+  await expect(dialog).toBeHidden();
   await expect(entries).toHaveCount(1);
-  await entries.getByRole("button", { name: /^Eintrag wirklich löschen/ }).click();
+  await expect(entries.getByRole("button", { name: /^Eintrag löschen/ })).toBeFocused();
+  await entries.getByRole("button", { name: /^Eintrag löschen/ }).click();
+  await dialog.getByRole("button", { name: "Eintrag löschen" }).click();
   await expect(toast(page, "Eintrag gelöscht.")).toBeVisible();
   await expect(entries).toHaveCount(0);
+  await expect(page.getByRole("main")).toBeFocused();
   await page.reload();
   await expect(page.getByText("Noch steht hier nichts.")).toBeVisible();
   // Deleting the entry leaves the game as it is.

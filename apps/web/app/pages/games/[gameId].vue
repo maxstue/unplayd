@@ -36,6 +36,10 @@ const backLabel = computed(() => {
 });
 const id = route.params.gameId as string;
 const { data: detail, status, error, refresh } = useLazyFetch<GameDetailView>(`/api/games/${id}`);
+// Opened from its cover, the page starts with what the cover already showed.
+const openedGame = useOpenedGame();
+const preview = openedGame.value?.id === id ? openedGame.value : null;
+const shown = computed(() => detail.value?.game ?? (error.value ? null : preview));
 // The user's entry comes with the game. Writes on this page replace it, `null` after a removal.
 const writtenEntry = ref<LibraryEntryView | null>();
 const entry = computed<LibraryEntryView | null>({
@@ -87,7 +91,7 @@ const review = useTemplateRef<{ dirty: boolean }>("review");
 const { userId } = useAuth();
 // Signing out must always leave the page.
 const { asking, settle } = useLeaveGuard(() => !!userId.value && !!review.value?.dirty);
-useHead({ title: () => `${detail.value?.game.title ?? "Spieldetails"} · Unplayd` });
+useHead({ title: () => `${shown.value?.title ?? "Spieldetails"} · Unplayd` });
 
 /**
  * Writes everything but the status. Without an entry, the first write adds the game to the wishlist
@@ -311,8 +315,8 @@ useCommands(() => {
 <template>
   <section>
     <PageBackground
-      :loading="!detail && !error"
-      :src="detail?.game.coverUrl"
+      :loading="!shown && !error"
+      :src="shown?.coverUrl"
       :backdrop="detail?.backdropUrl"
     />
     <NuxtLink
@@ -321,6 +325,41 @@ useCommands(() => {
       :class="error ? 'mb-4' : 'mb-(--backdrop-gap)'"
       >{{ backLabel }}</NuxtLink
     >
+    <header
+      v-if="shown"
+      class="grid grid-cols-[clamp(min(7rem,32vw),21vw,15rem)_minmax(0,1fr)] items-end gap-x-[clamp(1.125rem,4.4vw,3.5rem)] gap-y-6"
+    >
+      <GameCover :src="shown.coverUrl" :title="shown.title" variant="hero" :travels="id" />
+      <div class="grid justify-items-start gap-3">
+        <NuxtLink
+          v-if="detail?.game.parent"
+          class="text-sm"
+          :to="{
+            path: `/games/${detail.game.parent.id}`,
+            query: { query: route.query.query, returnTo: returnTo ?? undefined },
+          }"
+          >Hauptspiel: {{ detail.game.parent.title }}</NuxtLink
+        >
+        <h1
+          ref="titleHeading"
+          class="text-[clamp(1.75rem,6.2vw,5.25rem)] leading-[0.94] tracking-[-0.055em] wrap-anywhere focus:outline-none"
+          tabindex="-1"
+        >
+          {{ shown.title }}
+        </h1>
+        <p v-if="detail" class="leading-snug text-stage-foreground">
+          {{
+            entry
+              ? `${ownershipLabels[entry.ownership]} · ${entry.platform?.name ?? "Ohne Plattformzuordnung"}`
+              : detail.game.platforms.map((platform) => platform.name).join(" · ") ||
+                "Keine Plattformangabe"
+          }}
+        </p>
+        <p v-if="entry?.rating" class="text-note/snug font-medium">
+          {{ entry.rating }}, {{ ratingWords[entry.rating] }}
+        </p>
+      </div>
+    </header>
     <output v-if="status === 'pending'" class="state-message">
       Spieldetails werden geladen …
     </output>
@@ -340,45 +379,6 @@ useCommands(() => {
       </button>
     </div>
     <template v-else-if="detail">
-      <header
-        class="grid grid-cols-[clamp(min(7rem,32vw),21vw,15rem)_minmax(0,1fr)] items-end gap-x-[clamp(1.125rem,4.4vw,3.5rem)] gap-y-6"
-      >
-        <GameCover
-          :src="detail.game.coverUrl"
-          :title="detail.game.title"
-          variant="hero"
-          :travels="id"
-        />
-        <div class="grid justify-items-start gap-3">
-          <NuxtLink
-            v-if="detail.game.parent"
-            class="text-sm"
-            :to="{
-              path: `/games/${detail.game.parent.id}`,
-              query: { query: route.query.query, returnTo: returnTo ?? undefined },
-            }"
-            >Hauptspiel: {{ detail.game.parent.title }}</NuxtLink
-          >
-          <h1
-            ref="titleHeading"
-            class="text-[clamp(1.75rem,6.2vw,5.25rem)] leading-[0.94] tracking-[-0.055em] wrap-anywhere focus:outline-none"
-            tabindex="-1"
-          >
-            {{ detail.game.title }}
-          </h1>
-          <p class="leading-snug text-stage-foreground">
-            {{
-              entry
-                ? `${ownershipLabels[entry.ownership]} · ${entry.platform?.name ?? "Ohne Plattformzuordnung"}`
-                : detail.game.platforms.map((platform) => platform.name).join(" · ") ||
-                  "Keine Plattformangabe"
-            }}
-          </p>
-          <p v-if="entry?.rating" class="text-note/snug font-medium">
-            {{ entry.rating }}, {{ ratingWords[entry.rating] }}
-          </p>
-        </div>
-      </header>
       <p v-if="!detail.game.isActive" class="notice mt-6">
         Dieses Spiel ist im Katalog nicht mehr aktiv und kann nicht hinzugefügt werden.
       </p>
@@ -397,6 +397,12 @@ useCommands(() => {
           :disabled="entryBusy || saving"
           @toggle="toggleFavorite()"
         />
+        <LogPlayed
+          v-if="entry?.status === 'playing'"
+          :entry="entry"
+          :disabled="timeline.saving.value || entryBusy"
+          :log="timeline.log"
+        />
         <p v-if="!entry" class="basis-full text-compact text-muted-foreground">
           Favorit, Bewertung und Notiz fügen das Spiel als Wunschliste im Backlog zu deiner
           Bibliothek hinzu.
@@ -412,14 +418,6 @@ useCommands(() => {
         @ownership="changeOwnership({ ownership: $event })"
         @platform="changeOwnership({ platformId: $event || null })"
       />
-      <PlayedToday
-        v-if="entry?.status === 'playing'"
-        class="mt-12"
-        :entry="entry"
-        :disabled="timeline.saving.value || entryBusy"
-        :log="timeline.log"
-        ><template #heading><h2 class="mb-3">Heute gespielt?</h2></template></PlayedToday
-      >
       <div class="mt-12 grid grid-cols-2 items-start gap-x-14 gap-y-12 max-stage:grid-cols-1">
         <template v-if="entry">
           <div v-if="timeline.failed.value" role="alert">

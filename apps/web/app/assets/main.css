@@ -610,10 +610,24 @@
   }
 }
 
-/* Changes between pages: the page crossfades, a cover travels to its place on the next page. */
+/* Changes between pages: the page crossfades, the opened cover travels to its place on the next page. */
 ::view-transition-group(*) {
   animation-duration: 380ms;
   animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+/* Both stay above the page, as they do while nothing moves. */
+::view-transition-group(header),
+::view-transition-group(tabs) {
+  z-index: 1;
+}
+/* They hardly change, so a crossfade would only show them twice. */
+::view-transition-old(header),
+::view-transition-old(tabs) {
+  display: none;
+}
+::view-transition-new(header),
+::view-transition-new(tabs) {
+  animation: none;
 }
 ::view-transition-old(page) {
   animation: page-out 120ms ease-in both;

@@ -291,12 +291,7 @@ async function startGame() {
               :style="{ '--piece': piece }"
             />
           </span>
-          <GameCover
-            :src="entry.game.coverUrl"
-            :title="entry.game.title"
-            variant="hero"
-            :travels="entry.gameId"
-          />
+          <GameCover :src="entry.game.coverUrl" :title="entry.game.title" variant="hero" />
           <div class="*:not-first:mt-3">
             <p class="text-sm text-stage-foreground">
               {{ completed ? "Abgeschlossen" : started ? "Jetzt aktiv" : "Der Würfel sagt" }}
@@ -366,14 +361,19 @@ async function startGame() {
       <p class="mb-4 text-stage-foreground">
         Links wartet am längsten. Die Chance ist für alle gleich.
       </p>
-      <ul class="relative -mx-4 flex overflow-x-auto px-4 pb-2">
+      <ul class="relative -mx-4 -mt-1.5 flex overflow-x-auto px-4 pt-1.5 pb-2">
         <li v-for="item in backlog.items" :key="item.gameId" class="w-26 flex-none max-phone:w-22">
           <NuxtLink
             :to="{ path: `/games/${item.gameId}`, query: { returnTo: route.fullPath } }"
-            class="block text-center text-compact text-stage-foreground no-underline"
+            class="group/cover block text-center text-compact text-stage-foreground no-underline"
           >
             <span class="shelf block"
-              ><GameCover :src="item.game.coverUrl" :title="item.game.title" variant="shelf"
+              ><GameCover
+                :src="item.game.coverUrl"
+                :title="item.game.title"
+                variant="shelf"
+                :travels="item.gameId"
+                class="transition-transform duration-250 can-hover:group-hover/cover:-translate-y-1"
             /></span>
             <span class="sr-only">{{ item.game.title }}, hinzugefügt </span>
             <time class="mt-1.5 block" :datetime="item.createdAt">{{

@@ -5,7 +5,7 @@ const props = withDefaults(
     src: string | null;
     title: string;
     variant?: Variant;
-    /** Lets the cover travel between pages; set the game's ID on one cover per page and game. */
+    /** Lets the cover travel between pages; the game's ID. */
     travels?: string;
   }>(),
   { variant: "card", travels: undefined },
@@ -25,6 +25,22 @@ const fallbacks: Record<Variant, string> = {
   hero: "p-4 text-lg",
   dialog: "p-[0.3rem] text-[0.65rem]",
 };
+const root = useTemplateRef<HTMLElement>("root");
+const openedGame = useOpenedGame();
+// A page may show a game twice, and a name used twice cancels the whole view transition. So a
+// cover inside a link only gets its name when that link is opened.
+const named = ref(false);
+onMounted(() => {
+  const link = root.value?.closest("a");
+  named.value = !link;
+  link?.addEventListener("click", ({ metaKey, ctrlKey, shiftKey, altKey }) => {
+    // With a modifier key the game opens in a new tab or window and this page stays.
+    if (props.travels && !(metaKey || ctrlKey || shiftKey || altKey)) {
+      named.value = true;
+      openedGame.value = { id: props.travels, title: props.title, coverUrl: props.src };
+    }
+  });
+});
 const failed = ref(false);
 watch(
   () => props.src,
@@ -36,9 +52,10 @@ watch(
 
 <template>
   <div
+    ref="root"
     class="relative aspect-3/4 w-full overflow-hidden bg-muted after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:border after:border-foreground/12"
     :class="frames[variant]"
-    :style="travels && { viewTransitionName: `cover-${travels}` }"
+    :style="travels && named && { viewTransitionName: `cover-${travels}` }"
   >
     <img
       v-if="src && !failed"

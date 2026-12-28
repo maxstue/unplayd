@@ -24,7 +24,7 @@ onBeforeUnmount(() => clearTimeout(timer));
 <template>
   <section v-for="section in sections" :key="section.id" :aria-labelledby="`${section.id}-title`">
     <div class="mb-2 flex min-h-11 items-center justify-between gap-4">
-      <h2 :id="`${section.id}-title`">{{ section.title }}</h2>
+      <h2 :id="`${section.id}-title`" class="text-lg">{{ section.title }}</h2>
       <NuxtLink
         :to="`/charts/${section.id}`"
         :aria-label="`Mehr anzeigen: ${section.title}`"

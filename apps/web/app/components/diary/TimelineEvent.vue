@@ -4,7 +4,6 @@ import { eventLabels, type LibraryEventView } from "#shared/timeline";
 /** One event. A finished game gets room in the diary; on its own page the game is not repeated. */
 const props = defineProps<{ event: LibraryEventView; withinGame?: boolean; returnTo?: string }>();
 const emit = defineEmits<{ remove: [] }>();
-// Deleting cannot be undone, so the first click only asks.
 const asking = ref(false);
 const large = computed(() => !props.withinGame && props.event.kind === "completed");
 const date = computed(() => new Date(props.event.occurredAt));
@@ -13,6 +12,12 @@ const rating = computed(() =>
     ? `${props.event.rating}, ${ratingWords[props.event.rating]}`
     : "",
 );
+function remove() {
+  asking.value = false;
+  // The entry disappears and its button with it.
+  document.getElementById("main-content")?.focus({ preventScroll: true });
+  emit("remove");
+}
 const dayName = computed(() =>
   date.value.toLocaleDateString(
     "de",
@@ -39,7 +44,7 @@ const dayName = computed(() =>
       <NuxtLink
         v-if="!withinGame"
         :to="{ path: `/games/${event.game.id}`, query: { returnTo } }"
-        class="flex-none"
+        class="group/cover flex-none"
         :class="large ? 'w-[clamp(6rem,14vw,10.5rem)]' : 'w-13'"
         tabindex="-1"
         aria-hidden="true"
@@ -47,6 +52,8 @@ const dayName = computed(() =>
           :src="event.game.coverUrl"
           :title="event.game.title"
           :variant="large ? 'hero' : 'row'"
+          :travels="event.game.id"
+          class="transition-transform duration-250 can-hover:group-hover/cover:-translate-y-1"
       /></NuxtLink>
       <div class="min-w-0" :class="large && 'self-center'">
         <p class="flex flex-wrap items-baseline gap-x-2 gap-y-1.5 leading-snug">
@@ -77,14 +84,22 @@ const dayName = computed(() =>
     </div>
     <button
       type="button"
-      class="absolute top-2 right-0 grid min-w-11 place-items-center can-hover:group-[:not(:hover,:focus-within)]/event:opacity-0"
-      :class="asking ? 'button-danger' : 'button-ghost p-0 text-muted-foreground'"
-      :aria-label="`Eintrag ${asking ? 'wirklich ' : ''}löschen: ${event.game.title}, ${eventLabels[event.kind]}, ${date.toLocaleDateString('de')}`"
-      @click="asking ? emit('remove') : (asking = true)"
-      @blur="asking = false"
+      class="button-ghost absolute top-2 right-0 grid min-w-11 place-items-center p-0 text-muted-foreground can-hover:group-[:not(:hover,:focus-within)]/event:opacity-0"
+      :aria-label="`Eintrag löschen: ${event.game.title}, ${eventLabels[event.kind]}, ${date.toLocaleDateString('de')}`"
+      @click="asking = true"
     >
-      <template v-if="asking">Wirklich löschen?</template>
-      <AppIcon v-else name="trash" />
+      <AppIcon name="trash" />
     </button>
+    <RemoveDialog
+      v-if="asking"
+      :game="event.game"
+      heading="Eintrag löschen?"
+      action="Eintrag löschen"
+      @cancel="asking = false"
+      @confirm="remove()"
+      >„{{ eventLabels[event.kind] }}“ vom
+      {{ date.toLocaleDateString("de", { day: "numeric", month: "long", year: "numeric" }) }} wird
+      endgültig aus deinem Tagebuch gelöscht. Das Spiel bleibt in deiner Bibliothek.</RemoveDialog
+    >
   </li>
 </template>

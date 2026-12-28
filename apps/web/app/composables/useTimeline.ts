@@ -4,7 +4,8 @@ import type { Notifier } from "../utils/notifier";
 
 export interface TimelineTransport {
   list: (filters: EventFilters, signal: AbortSignal) => Promise<LibraryEventsView>;
-  log: (gameId: string, note: string | null) => Promise<LibraryEventView>;
+  /** Without a time the game was played now. */
+  log: (gameId: string, note: string | null, occurredAt?: string) => Promise<LibraryEventView>;
   remove: (eventId: string) => Promise<unknown>;
 }
 
@@ -55,15 +56,21 @@ export function useTimeline(
   );
   onScopeDispose(() => controller?.abort());
 
-  /** Logs that a game was played today; returns whether it was saved. */
-  async function log(gameId: string, note: string | null) {
+  function insert(event: LibraryEventView) {
+    events.value = [event, ...(events.value ?? [])].toSorted(
+      (a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt),
+    );
+  }
+
+  /** Logs that a game was played, now or at the given time; returns whether it was saved. */
+  async function log(gameId: string, note: string | null, occurredAt?: string) {
     if (saving.value) {
       return false;
     }
     saving.value = true;
     try {
-      const event = await transport.log(gameId, note);
-      events.value = [event, ...(events.value ?? [])];
+      const event = await transport.log(gameId, note, occurredAt);
+      insert(event);
       notify?.success(`„${event.game.title}“: Steht im Tagebuch.`, `library:${gameId}`);
       return true;
     } catch {
@@ -87,9 +94,7 @@ export function useTimeline(
     } catch {
       // Put back only this event: other events or the whole period may have changed meanwhile.
       if (filters.value === source && !events.value?.some(({ id }) => id === event.id)) {
-        events.value = [...(events.value ?? []), event].toSorted(
-          (a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt),
-        );
+        insert(event);
       }
       notify?.error(
         "Der Eintrag konnte nicht gelöscht werden. Bitte versuche es erneut.",

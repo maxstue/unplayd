@@ -8,6 +8,8 @@ import GameCover from "../../app/components/game/GameCover.vue";
 import GameDie from "../../app/components/game/GameDie.vue";
 import FavoriteButton from "../../app/components/library/FavoriteButton.vue";
 import PersonalReview from "../../app/components/library/PersonalReview.vue";
+import RemoveDialog from "../../app/components/library/RemoveDialog.vue";
+import AppIcon from "../../app/components/app/AppIcon.vue";
 import DialogHarness from "./dialog-harness.vue";
 import type { LibraryEntryView } from "../../shared/library";
 
@@ -36,7 +38,10 @@ describe("native removal dialog", () => {
   it.each(["{Escape}", "Abbrechen", "Schließen"])(
     "cancels with %s and restores focus to its trigger",
     async (action) => {
-      await render(DialogHarness, { props: { entry }, global: { components: { GameCover } } });
+      await render(DialogHarness, {
+        props: { entry },
+        global: { components: { AppIcon, GameCover, RemoveDialog } },
+      });
       const trigger = page.getByRole("button", { name: "Entfernen öffnen" });
       await trigger.click();
       await expect.element(page.getByRole("dialog")).toBeVisible();
@@ -46,7 +51,7 @@ describe("native removal dialog", () => {
       } else {
         await page.getByRole("button", { name: action, exact: true }).click();
       }
-      await expect.poll(() => document.querySelector("dialog")?.open).toBe(false);
+      await expect.poll(() => document.querySelector("dialog")).toBeNull();
       await expect.element(page.getByRole("status")).toHaveTextContent("Abgebrochen");
       await expect.element(trigger).toHaveFocus();
     },
@@ -56,11 +61,11 @@ describe("native removal dialog", () => {
     const confirm = vi.fn();
     await render(DialogHarness, {
       props: { entry, onConfirm: confirm },
-      global: { components: { GameCover } },
+      global: { components: { AppIcon, GameCover, RemoveDialog } },
     });
     await page.getByRole("button", { name: "Entfernen öffnen" }).click();
     await page.getByRole("button", { name: "Spiel entfernen", exact: true }).click();
-    await expect.poll(() => document.querySelector("dialog")?.open).toBe(false);
+    await expect.poll(() => document.querySelector("dialog")).toBeNull();
     await expect.element(page.getByRole("status")).toHaveTextContent(game.id);
     expect(confirm).toHaveBeenCalledExactlyOnceWith(game.id);
   });

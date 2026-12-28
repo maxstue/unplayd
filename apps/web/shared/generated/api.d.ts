@@ -267,7 +267,7 @@ export interface paths {
          */
         get: operations["listLibraryEvents"];
         put?: never;
-        /** Log that a library game was played now */
+        /** Log that a library game was played */
         post: operations["logPlayed"];
         delete?: never;
         options?: never;
@@ -624,6 +624,11 @@ export interface components {
             /** Format: uuid */
             gameId: string;
             note?: string | null;
+            /**
+             * Format: date-time
+             * @description When it was played, not in the future; now if left out.
+             */
+            occurredAt?: string;
         };
     };
     responses: {

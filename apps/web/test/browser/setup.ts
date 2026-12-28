@@ -10,9 +10,12 @@ Object.assign(globalThis, {
   ref: vue.ref,
   computed: vue.computed,
   watch: vue.watch,
+  onMounted: vue.onMounted,
+  useTemplateRef: vue.useTemplateRef,
   nextTick: vue.nextTick,
   useId: vue.useId,
   onBeforeUnmount: vue.onBeforeUnmount,
+  useOpenedGame: () => vue.ref(null),
   useGameSearch,
   useGameSuggestions,
 });

@@ -100,8 +100,8 @@ useHotkey(menuHotkey, (event) => {
   if (event.repeat) {
     return;
   }
-  if (opened.value) {
-    dialog.value?.close();
+  if (dialog.value?.open) {
+    dialog.value.close();
   } else if (!document.querySelector("dialog[open]")) {
     open();
   }
@@ -111,8 +111,11 @@ function choose(run: () => unknown) {
   dialog.value?.close();
   run();
 }
-const openGame = (game: GameCardModel) =>
-  navigateTo({ path: `/games/${game.id}`, query: { query: term.value } });
+const openedGame = useOpenedGame();
+function openGame(game: GameCardModel) {
+  openedGame.value = game;
+  return navigateTo({ path: `/games/${game.id}`, query: { query: term.value } });
+}
 const showResults = useShowResults();
 defineExpose({ openShortcuts: () => shortcuts.value?.open() });
 
@@ -122,11 +125,12 @@ const labelClass = "px-3 pt-3 pb-1 text-xs text-muted-foreground";
 </script>
 
 <template>
+  <!-- The close event comes late, when the menu may already be open again. -->
   <dialog
     ref="dialog"
     class="dialog mt-[min(12vh,7rem)] w-[min(36rem,calc(100%-2rem))] overflow-hidden bg-popover p-0"
     aria-label="Befehlsmenü"
-    @close="opened = false"
+    @close="opened = !!dialog?.open"
     @keydown.esc.prevent="dialog?.close()"
     @click="$event.target === dialog && dialog?.close()"
   >

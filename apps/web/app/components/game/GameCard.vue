@@ -32,7 +32,11 @@ const route = useRoute();
       :to="{ path: `/games/${game.id}`, query: { query: route.query.query, returnTo } }"
       class="block text-inherit no-underline"
     >
-      <GameCover :src="game.coverUrl" :title="game.title" :travels="game.id"
+      <GameCover
+        :src="game.coverUrl"
+        :title="game.title"
+        :travels="game.id"
+        class="transition-transform duration-250 can-hover:group-hover/card:-translate-y-1.5"
         ><span
           v-if="inLibrary"
           class="absolute inset-x-2 bottom-2 rounded-sm border bg-background p-[0.4rem] text-2xs font-strong text-foreground max-phone:inset-x-[0.4rem] max-phone:text-[0.65rem]"
@@ -40,7 +44,7 @@ const route = useRoute();
         ></GameCover
       >
       <h3
-        class="mt-[0.65rem] wrap-anywhere underline-offset-3 group-hover/card:underline max-phone:text-sm"
+        class="mt-[0.65rem] font-medium wrap-anywhere underline-offset-3 group-hover/card:underline max-phone:text-sm"
       >
         {{ game.title }}
       </h3>

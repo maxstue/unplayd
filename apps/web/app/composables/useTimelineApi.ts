@@ -6,10 +6,10 @@ export function useTimelineApi(): TimelineTransport {
   const { track } = useAnalytics();
   return {
     list: (query, signal) => $fetch<LibraryEventsView>("/api/library/events", { query, signal }),
-    log: async (gameId, note) => {
+    log: async (gameId, note, occurredAt) => {
       const event = await $fetch<LibraryEventView>("/api/library/events", {
         method: "POST",
-        body: { gameId, note },
+        body: { gameId, note, occurredAt },
       });
       track("evening_logged", { note: note !== null });
       return event;

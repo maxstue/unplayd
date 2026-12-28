@@ -14,6 +14,8 @@ const rating = computed(() =>
 );
 function remove() {
   asking.value = false;
+  // The entry disappears and its button with it.
+  document.getElementById("main-content")?.focus({ preventScroll: true });
   emit("remove");
 }
 const dayName = computed(() =>

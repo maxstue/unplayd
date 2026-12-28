@@ -7,13 +7,20 @@ const props = defineProps<{
   disabled?: boolean;
   log: (gameId: string, note: string | null) => Promise<boolean>;
 }>();
-const note = ref("");
+const notes = useDiaryNotes();
+const note = computed({
+  get: () => notes.value[props.entry.gameId] ?? "",
+  set: (text) => (notes.value[props.entry.gameId] = text),
+});
 const tooLong = computed(() => [...note.value.trim()].length > eventNoteMaxLength);
 const id = useId();
 const dialog = useTemplateRef<HTMLDialogElement>("dialog");
 const field = useTemplateRef<HTMLTextAreaElement>("field");
-const withNote = ref(false);
+const submit = useTemplateRef<HTMLButtonElement>("submit");
+const withNote = ref(Boolean(note.value));
 const failed = ref(false);
+// Selecting text may end outside of the dialog, which is no click on the backdrop.
+const pressedBackdrop = ref(false);
 function open() {
   failed.value = false;
   dialog.value?.showModal();
@@ -27,8 +34,12 @@ async function save() {
   if (tooLong.value || props.disabled) {
     return;
   }
-  failed.value = !(await props.log(props.entry.gameId, note.value.trim() || null));
-  if (failed.value) {
+  // Cleared first, so a second failure is announced again.
+  failed.value = false;
+  if (!(await props.log(props.entry.gameId, note.value.trim() || null))) {
+    failed.value = true;
+    await nextTick();
+    submit.value?.focus();
     return;
   }
   note.value = "";
@@ -55,7 +66,8 @@ async function save() {
       class="dialog"
       :aria-labelledby="`${id}-title`"
       @keydown.esc.prevent="dialog?.close()"
-      @click="$event.target === dialog && dialog?.close()"
+      @pointerdown="pressedBackdrop = $event.target === dialog"
+      @click="pressedBackdrop && $event.target === dialog && dialog?.close()"
     >
       <form class="dialog-content" @submit.prevent="save()">
         <div class="grid grid-cols-[56px_minmax(0,1fr)] items-center gap-4">
@@ -101,7 +113,7 @@ async function save() {
         </p>
         <div class="dialog-actions mt-6">
           <button type="button" class="button-secondary" @click="dialog?.close()">Abbrechen</button>
-          <button type="submit" autofocus :disabled="disabled || tooLong">
+          <button ref="submit" type="submit" autofocus :disabled="disabled || tooLong">
             Ins Tagebuch eintragen
           </button>
         </div>

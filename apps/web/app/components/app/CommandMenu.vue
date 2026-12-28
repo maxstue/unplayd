@@ -111,8 +111,11 @@ function choose(run: () => unknown) {
   dialog.value?.close();
   run();
 }
-const openGame = (game: GameCardModel) =>
-  navigateTo({ path: `/games/${game.id}`, query: { query: term.value } });
+const openedGame = useOpenedGame();
+function openGame(game: GameCardModel) {
+  openedGame.value = game;
+  return navigateTo({ path: `/games/${game.id}`, query: { query: term.value } });
+}
 const showResults = useShowResults();
 defineExpose({ openShortcuts: () => shortcuts.value?.open() });
 

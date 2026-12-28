@@ -191,9 +191,14 @@ const favorites = computed(() => mostPlayed(events.value ?? [], 5));
             <li v-for="{ game, count } in favorites" :key="game.id">
               <NuxtLink
                 :to="{ path: `/games/${game.id}`, query: { returnTo: route.fullPath } }"
-                class="block text-foreground no-underline"
+                class="group/cover block text-foreground no-underline"
               >
-                <GameCover :src="game.coverUrl" :title="game.title" :travels="game.id" />
+                <GameCover
+                  :src="game.coverUrl"
+                  :title="game.title"
+                  :travels="game.id"
+                  class="transition-transform duration-250 can-hover:group-hover/cover:-translate-y-1.5"
+                />
                 <strong class="mt-2 block font-strong wrap-anywhere">{{ game.title }}</strong>
                 <span class="text-sm text-muted-foreground">{{ capitalize(evenings(count)) }}</span>
               </NuxtLink>

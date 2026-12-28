@@ -43,6 +43,7 @@ const timeline = useTimeline(
 );
 const busy = computed(
   () =>
+    Boolean(moving.value) ||
     timeline.saving.value ||
     [playing, paused].some(({ pending, refreshing }) => pending.value || refreshing.value),
 );

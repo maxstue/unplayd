@@ -22,10 +22,12 @@ const section = computed(() => {
 // Tells screen readers about a new page, which loads without the browser announcing it.
 const { message: pageAnnouncement } = useRouteAnnouncer();
 const knownEntries = useKnownEntries();
+const diaryNotes = useDiaryNotes();
 const commandMenu = useTemplateRef<{ openShortcuts: () => void }>("commandMenu");
 watch(userId, (current, previous) => {
   if (previous && current !== previous) {
     knownEntries.value = {};
+    diaryNotes.value = {};
     clearNuxtData();
     clearNuxtState((key) => key.startsWith("chart:"));
     if (current) {

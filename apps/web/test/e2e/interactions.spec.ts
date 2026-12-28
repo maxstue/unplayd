@@ -1041,6 +1041,19 @@ test("a logged evening shows on the overview, in the diary and on the game page"
   await page.route("**/api/library/events", (route) => route.abort(), { times: 1 });
   await dialog.getByRole("button", { name: "Ins Tagebuch eintragen" }).click();
   await expect(dialog.getByRole("alert")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Ins Tagebuch eintragen" })).toBeFocused();
+  // The note also outlasts a look at the game's page, which opens the same dialog.
+  await field.press("Escape");
+  await page
+    .getByRole("region", { name: "Aktuelles Spiel" })
+    .getByRole("link", { name: "Hollow Knight öffnen" })
+    .click();
+  await expect(page).toHaveURL(/\/games\//);
+  await played.click();
+  await expect(field).toHaveValue(note);
+  await field.press("Escape");
+  await page.goBack();
+  await played.click();
   await dialog.getByRole("button", { name: "Ins Tagebuch eintragen" }).click();
   await expect(toast(page, "„Hollow Knight“: Steht im Tagebuch.")).toBeVisible();
   await expect(dialog).toBeHidden();
@@ -1245,6 +1258,7 @@ test("a diary entry is only deleted after confirming it in the dialog", async ({
   await dialog.getByRole("button", { name: "Eintrag löschen" }).click();
   await expect(toast(page, "Eintrag gelöscht.")).toBeVisible();
   await expect(entries).toHaveCount(0);
+  await expect(page.getByRole("main")).toBeFocused();
   await page.reload();
   await expect(page.getByText("Noch steht hier nichts.")).toBeVisible();
   // Deleting the entry leaves the game as it is.

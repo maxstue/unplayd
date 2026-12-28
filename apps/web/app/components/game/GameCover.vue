@@ -33,9 +33,9 @@ const named = ref(false);
 onMounted(() => {
   const link = root.value?.closest("a");
   named.value = !link;
-  link?.addEventListener("click", ({ metaKey, ctrlKey }) => {
-    // With a modifier key the game opens in a new tab and this page stays.
-    if (props.travels && !metaKey && !ctrlKey) {
+  link?.addEventListener("click", ({ metaKey, ctrlKey, shiftKey, altKey }) => {
+    // With a modifier key the game opens in a new tab or window and this page stays.
+    if (props.travels && !(metaKey || ctrlKey || shiftKey || altKey)) {
       named.value = true;
       openedGame.value = { id: props.travels, title: props.title, coverUrl: props.src };
     }

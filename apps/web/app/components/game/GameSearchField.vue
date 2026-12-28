@@ -116,7 +116,9 @@ function submit() {
   dismiss();
   emit("search", draft.value.trim());
 }
+const openedGame = useOpenedGame();
 function choose(game: GameCardModel) {
+  openedGame.value = game;
   dismiss();
   emit("select", game, draft.value.trim());
 }

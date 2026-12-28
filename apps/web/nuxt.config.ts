@@ -1,8 +1,10 @@
 import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
 
 // Set only in Railway. Its build then uploads the browser source maps to PostHog.
 const uploadSourceMaps = Boolean(process.env.HOG_PERSONAL_API_KEY);
+const hogPath = fileURLToPath(new URL("node_modules/.bin/hog", import.meta.url));
 
 export default defineNuxtConfig({
   compatibilityDate: "2026-10-15",
@@ -78,7 +80,7 @@ export default defineNuxtConfig({
         release.push("--release-version", commit);
       }
       execFileSync(
-        "hog",
+        hogPath,
         ["error-tracking", "process", nitro.options.output.publicDir, "--delete-after", ...release],
         { stdio: "inherit" },
       );

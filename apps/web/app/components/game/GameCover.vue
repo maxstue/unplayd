@@ -33,8 +33,9 @@ const named = ref(false);
 onMounted(() => {
   const link = root.value?.closest("a");
   named.value = !link;
-  link?.addEventListener("click", () => {
-    if (props.travels) {
+  link?.addEventListener("click", ({ metaKey, ctrlKey }) => {
+    // With a modifier key the game opens in a new tab and this page stays.
+    if (props.travels && !metaKey && !ctrlKey) {
       named.value = true;
       openedGame.value = { id: props.travels, title: props.title, coverUrl: props.src };
     }
@@ -61,7 +62,7 @@ watch(
       :src="src"
       alt=""
       class="size-full object-cover"
-      :loading="variant === 'hero' ? 'eager' : 'lazy'"
+      loading="lazy"
       width="264"
       height="352"
       referrerpolicy="no-referrer"

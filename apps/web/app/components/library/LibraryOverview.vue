@@ -98,7 +98,7 @@ function retry() {
 }
 const heading = useTemplateRef<HTMLHeadingElement>("heading");
 async function changeStatus(entry: LibraryEntryView, status: PlayStatus) {
-  moving.value = { ...entry, status };
+  moving.value = { ...entry, status, statusChangedAt: new Date().toISOString() };
   try {
     if (!(await playing.mutate(entry.gameId, { status }))) {
       return;
@@ -155,7 +155,7 @@ async function changeStatus(entry: LibraryEntryView, status: PlayStatus) {
             <p class="mt-2 text-stage-foreground">{{ standing(current) }}</p>
             <p v-if="note" class="mt-3 line-clamp-3 leading-snug wrap-anywhere">„{{ note }}“</p>
           </div>
-          <!-- The same actions as on the game's page. -->
+          <!-- Status, favorite and diary as on the game's page; everything else stays there. -->
           <div class="col-span-full grid gap-6">
             <div class="flex flex-wrap items-center gap-3">
               <StatusPicker
@@ -230,7 +230,7 @@ async function changeStatus(entry: LibraryEntryView, status: PlayStatus) {
         </button>
       </div>
       <section v-if="lastYear" aria-labelledby="last-year-title">
-        <h2 id="last-year-title" class="mb-3">Vor einem Jahr um diese Zeit</h2>
+        <h2 id="last-year-title" class="mb-3 text-lg">Vor einem Jahr um diese Zeit</h2>
         <ul>
           <TimelineEvent
             :event="lastYear"

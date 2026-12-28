@@ -193,7 +193,7 @@ const favorites = computed(() => mostPlayed(events.value ?? [], 5));
                 :to="{ path: `/games/${game.id}`, query: { returnTo: route.fullPath } }"
                 class="block text-foreground no-underline"
               >
-                <GameCover :src="game.coverUrl" :title="game.title" />
+                <GameCover :src="game.coverUrl" :title="game.title" :travels="game.id" />
                 <strong class="mt-2 block font-strong wrap-anywhere">{{ game.title }}</strong>
                 <span class="text-sm text-muted-foreground">{{ capitalize(evenings(count)) }}</span>
               </NuxtLink>

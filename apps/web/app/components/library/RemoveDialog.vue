@@ -39,16 +39,7 @@ function cancel() {
         aria-label="Schließen"
         @click="cancel()"
       >
-        <svg
-          class="size-5 flex-none"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.7"
-          aria-hidden="true"
-        >
-          <path d="m6 6 12 12M18 6 6 18" />
-        </svg>
+        <AppIcon name="close" class="size-5" />
       </button>
       <div
         class="grid grid-cols-[72px_minmax(0,1fr)] items-start gap-4 max-phone:grid-cols-[56px_minmax(0,1fr)] max-phone:gap-3"

@@ -54,6 +54,7 @@ async function save() {
       ref="dialog"
       class="dialog"
       :aria-labelledby="`${id}-title`"
+      @keydown.esc.prevent="dialog?.close()"
       @click="$event.target === dialog && dialog?.close()"
     >
       <form class="dialog-content" @submit.prevent="save()">

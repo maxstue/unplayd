@@ -1,4 +1,8 @@
+import { execFileSync } from "node:child_process";
 import tailwindcss from "@tailwindcss/vite";
+
+// Set only in Railway. Its build then uploads the browser source maps to PostHog.
+const uploadSourceMaps = Boolean(process.env.HOG_PERSONAL_API_KEY);
 
 export default defineNuxtConfig({
   compatibilityDate: "2026-10-15",
@@ -58,6 +62,27 @@ export default defineNuxtConfig({
     "/games/**": { headers: { "Cache-Control": "no-store" } },
     "/sign-in/**": { headers: { "Cache-Control": "no-store" } },
     "/sign-up/**": { headers: { "Cache-Control": "no-store" } },
+  },
+  sourcemap: uploadSourceMaps ? { client: "hidden" } : undefined,
+  hooks: {
+    // Uploading also writes an ID into each browser file. Nitro records the file sizes right
+    // after this hook, so a later upload would make it serve truncated files.
+    "nitro:build:public-assets": (nitro) => {
+      if (!uploadSourceMaps) {
+        return;
+      }
+      const release = ["--release-name", "unplayd-web"];
+      // The build has no git repository to read the commit from.
+      const commit = process.env.RAILWAY_GIT_COMMIT_SHA;
+      if (commit) {
+        release.push("--release-version", commit);
+      }
+      execFileSync(
+        "hog",
+        ["error-tracking", "process", nitro.options.output.publicDir, "--delete-after", ...release],
+        { stdio: "inherit" },
+      );
+    },
   },
   typescript: { strict: true },
 });

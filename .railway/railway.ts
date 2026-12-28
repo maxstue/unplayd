@@ -82,11 +82,12 @@ export default defineRailway(() => {
   });
 
   const web = service("web", {
-    // The web image builds from the workspace root: it needs the root manifests and lockfile.
+    // Web builds from the workspace root: it needs the root manifests and lockfile.
     source: source(),
     build: {
-      builder: "DOCKERFILE",
-      dockerfilePath: "apps/web/Dockerfile",
+      // Railpack reads the Node and pnpm versions from .node-version and package.json. The build
+      // and start commands are in railpack.json. apps/web/Dockerfile is only for compose.yaml.
+      builder: "RAILPACK",
       watchPatterns: [
         "/apps/web/**",
         // Web consumes the api contract (generated types in apps/web/shared/generated).
@@ -94,8 +95,11 @@ export default defineRailway(() => {
         "/package.json",
         "/pnpm-lock.yaml",
         "/pnpm-workspace.yaml",
+        "/.node-version",
         "/.dockerignore",
-        // Copied into the web build so the frozen workspace install resolves.
+        "/railpack.json",
+        "/posthog.json",
+        // Part of the workspace, so the frozen workspace install resolves.
         "/apps/api/package.json",
       ],
     },
@@ -110,6 +114,9 @@ export default defineRailway(() => {
       NUXT_CLERK_SECRET_KEY: preserve(),
       // PostHog project token for analytics and error tracking; off while it is missing.
       NUXT_PUBLIC_POSTHOG_KEY: preserve(),
+      // Personal PostHog key with only the scope error_tracking:write. The build uploads the
+      // browser source maps with it; no upload while it is missing.
+      HOG_PERSONAL_API_KEY: preserve(),
       ...otel("web"),
     },
   });

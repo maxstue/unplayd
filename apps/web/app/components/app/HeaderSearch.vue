@@ -5,7 +5,7 @@ import type { GameCardModel } from "#shared/catalog";
  * narrower ones show it on the overview and behind a button elsewhere.
  */
 const route = useRoute();
-const attempt = useSearchAttempt();
+const search = useShowResults();
 const onOverview = computed(() => route.path === "/dashboard");
 // A game page keeps the term it was found with, so the way back to the results stays visible.
 const query = computed(() =>
@@ -21,20 +21,21 @@ watch(
     opened.value = false;
   },
 );
-async function toggle() {
-  opened.value = !opened.value;
-  if (opened.value) {
-    await nextTick();
-    field.value?.focus();
-  }
+async function openField() {
+  opened.value = true;
+  await nextTick();
+  field.value?.focus();
 }
-async function search(term: string) {
-  if (onOverview.value && term === query.value) {
-    attempt.value++;
-    return;
-  }
-  await navigateTo({ path: "/dashboard", query: { query: term } });
-}
+useCommands(() => [
+  {
+    id: "search",
+    label: "Spiel suchen",
+    group: "Allgemein",
+    keywords: "hinzufügen finden",
+    hotkey: "/",
+    run: openField,
+  },
+]);
 async function open(game: GameCardModel, term: string) {
   await navigateTo({ path: `/games/${game.id}`, query: { query: term } });
 }
@@ -52,7 +53,7 @@ async function clear() {
     class="ml-auto grid size-[44px] flex-none place-items-center rounded-full bg-foreground/10 p-0 text-foreground hover:bg-foreground/20 stage:hidden"
     aria-label="Suche"
     :aria-expanded="opened"
-    @click="toggle()"
+    @click="opened ? (opened = false) : openField()"
   >
     <AppIcon :name="opened ? 'close' : 'search'" />
   </button>

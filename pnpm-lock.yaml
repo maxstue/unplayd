@@ -233,6 +233,9 @@ importers:
       '@opentelemetry/sdk-trace':
         specifier: 3.2.0
         version: 3.2.0(@opentelemetry/api@1.10.0)
+      '@tanstack/vue-hotkeys':
+        specifier: 1.1.0
+        version: 1.1.0(vue@3.5.48(@typescript/typescript6@6.0.2))
       h3:
         specifier: 1.15.11
         version: 1.15.11
@@ -1854,11 +1857,21 @@ packages:
     peerDependencies:
       vite: ^5.2.0 || ^6 || ^7 || ^8
 
+  '@tanstack/hotkeys@1.1.0':
+    resolution: {integrity: sha512-p3/D+XIgHS3x3JVD6zD14z13INQsBoPAzIMkB8byrp1uLKxg5PIy2dLthC2foq6ZXTWHv3gRI6TTfVewJQA9Gw==}
+    engines: {node: '>=20'}
+
   '@tanstack/query-core@5.108.11':
     resolution: {integrity: sha512-+sNEl9tmsH9Zb2uQYH72ykLzINthofxFpaJP0F4vXpER7ok+EDXeJDq4bv50rMEpADd/RsTWuVkFecUOmnfbhQ==}
 
   '@tanstack/virtual-core@3.22.2':
     resolution: {integrity: sha512-z/4l0ofpCPSTQPOlKp7BEzCr0ojvKwjJ1RYadtgILUqhTM15hsRPJ5nCKCWRiphZzqT9tBJjBD+Ol81FgK+PCg==}
+
+  '@tanstack/vue-hotkeys@1.1.0':
+    resolution: {integrity: sha512-GJdxE0pREpQPG4KyQKd1XkPoYyzHxf0IYaM7lAowuHD4MlF2LVgz7XV5xr+s9QgpXYpn4MzTsOhSHE9Hn0Z9vg==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      vue: '>=3.3.0'
 
   '@tanstack/vue-virtual@3.14.4':
     resolution: {integrity: sha512-uXU2S/MEGXRSFmfybCgeRRFNDV77LaPqEcsIRadm2UyQ93efdn1aL4g5fVTj/dbim64l7cV51IBwRycP2eTPjA==}
@@ -7003,9 +7016,16 @@ snapshots:
       tailwindcss: 4.3.5
       vite: '@voidzero-dev/vite-plus-core@8.4.5000(@types/node@24.19.5)(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.35(@typescript/typescript6@6.0.2))(@vue/language-core@3.4.4)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(vue-tsc@3.4.4(@typescript/typescript6@6.0.2))(yaml@2.9.1)'
 
+  '@tanstack/hotkeys@1.1.0': {}
+
   '@tanstack/query-core@5.108.11': {}
 
   '@tanstack/virtual-core@3.22.2': {}
+
+  '@tanstack/vue-hotkeys@1.1.0(vue@3.5.48(@typescript/typescript6@6.0.2))':
+    dependencies:
+      '@tanstack/hotkeys': 1.1.0
+      vue: 3.5.48(@typescript/typescript6@6.0.2)
 
   '@tanstack/vue-virtual@3.14.4(vue@3.5.48(@typescript/typescript6@6.0.2))':
     dependencies:

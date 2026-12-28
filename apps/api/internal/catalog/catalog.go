@@ -130,8 +130,10 @@ type SourceGame struct {
 	// The catalog links the game to the top of that parent chain.
 	ParentExternalID string
 	// CoverURL is empty when the provider has no cover.
-	CoverURL  string
-	Platforms []SourcePlatform
+	CoverURL string
+	// BackdropURL is a wide image for the background of the game's page, or empty.
+	BackdropURL string
+	Platforms   []SourcePlatform
 	// SourceUpdatedAt is when the provider last changed the game, or zero.
 	SourceUpdatedAt time.Time
 }
@@ -154,6 +156,8 @@ type Game struct {
 	Kind     Kind
 	Parent   *ParentRef
 	CoverURL *string
+	// BackdropURL is a wide image for the background of the game's page.
+	BackdropURL *string
 	// Platforms are sorted by name.
 	Platforms []Platform
 	IsActive  bool

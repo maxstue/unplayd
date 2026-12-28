@@ -181,11 +181,13 @@ func upsertPlatform(ctx context.Context, q *catalogdb.Queries, key sourceKey, na
 // upsertGame stores everything but the parent, which assignParents sets once
 // every game of the batch has an ID.
 func upsertGame(ctx context.Context, q *catalogdb.Queries, game SourceGame, platformIDs []string) (string, error) {
-	cover := optional(game.CoverURL)
+	cover, backdrop := optional(game.CoverURL), optional(game.BackdropURL)
 	id, err := q.GameIDByExternalID(ctx, catalogdb.GameIDByExternalIDParams{Source: game.Source, ExternalID: game.ExternalID})
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		if id, err = q.InsertGame(ctx, catalogdb.InsertGameParams{Title: game.Title, CoverUrl: cover, Kind: string(game.Kind)}); err != nil {
+		if id, err = q.InsertGame(ctx, catalogdb.InsertGameParams{
+			Title: game.Title, CoverUrl: cover, BackdropUrl: backdrop, Kind: string(game.Kind),
+		}); err != nil {
 			return "", err
 		}
 		if err := q.InsertGameExternalID(ctx, catalogdb.InsertGameExternalIDParams{
@@ -214,7 +216,7 @@ func upsertGame(ctx context.Context, q *catalogdb.Queries, game SourceGame, plat
 		}
 	}
 	return id, q.UpdateGame(ctx, catalogdb.UpdateGameParams{
-		ID: id, Title: game.Title, CoverUrl: cover, Kind: string(game.Kind), PlatformsChanged: platformsChanged,
+		ID: id, Title: game.Title, CoverUrl: cover, BackdropUrl: backdrop, Kind: string(game.Kind), PlatformsChanged: platformsChanged,
 	})
 }
 
@@ -389,7 +391,7 @@ func loadGames(ctx context.Context, q *catalogdb.Queries, ids []string) ([]Game,
 		game, ok := byID[row.ID]
 		if !ok {
 			game = &Game{
-				ID: row.ID, Title: row.Title, Kind: Kind(row.Kind), CoverURL: row.CoverUrl,
+				ID: row.ID, Title: row.Title, Kind: Kind(row.Kind), CoverURL: row.CoverUrl, BackdropURL: row.BackdropUrl,
 				IsActive: row.IsActive, UpdatedAt: row.UpdatedAt.UTC(), Platforms: []Platform{},
 			}
 			if row.ParentID != nil {

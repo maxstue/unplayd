@@ -747,6 +747,7 @@ const knightEntry = async (request: import("@playwright/test").APIRequestContext
     (await (await request.get(`${fixture}/state`)).json()).libraries.alice as {
       gameId: string;
       status: string;
+      favorite: boolean;
     }[]
   ).find((item) => item.gameId === knight);
 
@@ -919,7 +920,8 @@ test("the overview completes a running game optimistically and rolls back failur
   await startKnight(request);
   await page.goto("/dashboard");
   await expect(page.getByRole("heading", { name: "Hollow Knight", level: 1 })).toBeVisible();
-  const complete = page.getByRole("button", { name: "Hollow Knight abschließen" });
+  const status = page.getByRole("group", { name: "Spielstatus" });
+  const complete = status.getByRole("button", { name: "Abgeschlossen" });
 
   await request.post(`${fixture}/config`, { data: { failStatus: true } });
   await complete.click();
@@ -929,7 +931,7 @@ test("the overview completes a running game optimistically and rolls back failur
       "„Hollow Knight“: Die Änderung konnte nicht gespeichert werden. Bitte versuche es erneut.",
     ),
   ).toBeVisible();
-  await expect(complete).toBeVisible();
+  await expect(complete).toHaveAttribute("aria-pressed", "false");
   expect((await knightEntry(request))?.status).toBe("playing");
 
   await request.post(`${fixture}/config`, { data: { failStatus: false } });
@@ -939,21 +941,29 @@ test("the overview completes a running game optimistically and rolls back failur
   expect((await knightEntry(request))?.status).toBe("completed");
 });
 
-test("the overview pauses a running game and picks it up again", async ({ page, request }) => {
+test("the overview offers the actions of the game page and opens listed games", async ({
+  page,
+  request,
+}) => {
   await startKnight(request);
   await page.goto("/dashboard");
-  await page.getByRole("button", { name: "Hollow Knight pausieren" }).click();
+  const favorite = page.getByRole("button", { name: "Favorit", exact: true });
+  await favorite.click();
+  await expect(favorite).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(async () => (await knightEntry(request))?.favorite).toBe(true);
+
+  await page
+    .getByRole("group", { name: "Spielstatus" })
+    .getByRole("button", { name: "Pausiert" })
+    .click();
   const paused = page.getByRole("region", { name: "Pausiert" });
-  // Picking a listed game puts it in front, where its actions are.
-  await paused.getByRole("button", { name: /Hollow Knight/ }).click();
-  await expect(page.getByRole("heading", { name: "Hollow Knight", level: 1 })).toBeFocused();
-  await page.getByRole("button", { name: "Hollow Knight weiterspielen" }).click();
-  await expect(paused).toBeHidden();
-  await expect(page.getByRole("heading", { name: "Hollow Knight", level: 1 })).toBeVisible();
-  expect((await knightEntry(request))?.status).toBe("playing");
+  await paused.getByRole("link", { name: /Hollow Knight/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/games/${knight}\\?returnTo=/dashboard$`));
+  await expect(page.getByRole("link", { name: "Zurück zur Übersicht" })).toBeVisible();
+  expect((await knightEntry(request))?.status).toBe("paused");
 });
 
-test("the overview keeps drafts and reaches every started game", async ({ page, request }) => {
+test("the overview lists a few started games and leads to all", async ({ page, request }) => {
   await startKnight(request);
   // Six running games, copied from the one the API knows.
   await page.route("**/api/library?status=playing*", async (route) => {
@@ -970,12 +980,6 @@ test("the overview keeps drafts and reaches every started game", async ({ page, 
   await page.goto("/dashboard");
   const others = page.getByRole("region", { name: "Auch angefangen" });
   await expect(others.getByRole("listitem")).toHaveCount(4);
-
-  await page.getByLabel("Ein Satz zu Hollow Knight").fill("Noch nicht fertig");
-  await others.getByRole("button", { name: /Kopie 3/ }).click();
-  await expect(page.getByLabel("Ein Satz zu Kopie 3")).toHaveValue("");
-  await others.getByRole("button", { name: /Hollow Knight/ }).click();
-  await expect(page.getByLabel("Ein Satz zu Hollow Knight")).toHaveValue("Noch nicht fertig");
 
   await page.unrouteAll({ behavior: "wait" });
   await others.getByRole("link", { name: "Alle laufenden" }).click();
@@ -1022,7 +1026,7 @@ test("a logged evening shows on the overview, in the diary and on the game page"
   await page.goto("/dashboard");
   const note = "Endlich an den Mantis Lords vorbei.";
   await page.getByLabel("Ein Satz zu Hollow Knight").fill(note);
-  await page.getByRole("button", { name: "Eintragen" }).click();
+  await page.getByRole("button", { name: "Ins Tagebuch eintragen" }).click();
   await expect(toast(page, "„Hollow Knight“: Steht im Tagebuch.")).toBeVisible();
   await expect(page.getByLabel("Ein Satz zu Hollow Knight")).toHaveValue("");
   await expect(page.getByRole("heading", { name: note, level: 1 })).toBeVisible();

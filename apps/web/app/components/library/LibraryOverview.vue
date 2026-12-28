@@ -55,25 +55,16 @@ const byLastTime = (entries: LibraryEntryView[] = []) =>
   entries.toSorted((a, b) => lastTime(b).getTime() - lastTime(a).getTime());
 const running = computed(() => byLastTime(playing.page.value?.items));
 const resting = computed(() => byLastTime(paused.page.value?.items));
-// One game is in front, the one played last unless another is picked. All others are only listed,
-// so every game and every action appears once.
-const picked = ref<string>();
-// Stays in front while a status change takes it from one list to the other.
+// The game played last is in front. All others are only listed, so every game appears once.
+// A game whose status changes stays in front until that is saved and the lists are up to date.
 const moving = ref<LibraryEntryView>();
-const current = computed(
-  () =>
-    moving.value ??
-    [...running.value, ...resting.value].find(({ gameId }) => gameId === picked.value) ??
-    running.value[0],
-);
+const current = computed(() => moving.value ?? running.value[0]);
 const others = computed(() =>
   [...running.value, ...resting.value].filter(({ gameId }) => gameId !== current.value?.gameId),
 );
 const maxOthers = 4;
 // Running games come first, so the library opens where the first one left out is.
 const firstHidden = computed(() => others.value[maxOthers]);
-// Unsaved sentences per game, so bringing another game to the front keeps them.
-const drafts = ref<Record<string, string>>({});
 const isPaused = (entry: LibraryEntryView) => entry.status === "paused";
 const note = computed(() => current.value && latestNotes.value[current.value.gameId]?.note);
 /** Where a game stands: since when it is paused or when it was last played. */
@@ -86,11 +77,6 @@ function standing(entry: LibraryEntryView) {
   return latest.value[entry.gameId]
     ? `Zuletzt ${ago(lastTime(entry), now.value)}`
     : "Spiele ich gerade";
-}
-async function pick(entry: LibraryEntryView) {
-  picked.value = entry.gameId;
-  await nextTick();
-  heading.value?.focus();
 }
 const lastYear = computed(() => {
   const sameDay = addDays(now.value, -365);
@@ -111,15 +97,13 @@ function retry() {
   void paused.refresh();
 }
 const heading = useTemplateRef<HTMLHeadingElement>("heading");
-async function change(list: typeof playing, entry: LibraryEntryView, status: PlayStatus) {
-  moving.value = entry;
+async function changeStatus(entry: LibraryEntryView, status: PlayStatus) {
+  moving.value = { ...entry, status };
   try {
-    if (!(await list.mutate(entry.gameId, { status }))) {
+    if (!(await playing.mutate(entry.gameId, { status }))) {
       return;
     }
-    await Promise.all([(list === playing ? paused : playing).refresh(), timeline.refresh()]);
-    // A resumed game stays in front; a paused or completed one makes room for the next.
-    picked.value = status === "playing" ? entry.gameId : undefined;
+    await Promise.all([paused.refresh(), timeline.refresh()]);
   } finally {
     moving.value = undefined;
   }
@@ -152,11 +136,11 @@ async function change(list: typeof playing, entry: LibraryEntryView, status: Pla
           v-if="current"
           :key="current.gameId"
           aria-label="Aktuelles Spiel"
-          class="grid grid-cols-[clamp(min(5.5rem,28vw),14vw,11rem)_minmax(0,1fr)] items-center gap-x-[clamp(1rem,2.6vw,2rem)] gap-y-5 tablet:items-start"
+          class="grid grid-cols-[clamp(min(5.5rem,28vw),14vw,11rem)_minmax(0,1fr)] items-center gap-x-[clamp(1rem,2.6vw,2rem)] gap-y-6"
         >
           <NuxtLink
             :to="{ path: `/games/${current.gameId}`, query: { returnTo: '/dashboard' } }"
-            class="transition-transform duration-250 tablet:row-span-2 can-hover:hover:-translate-y-1"
+            class="transition-transform duration-250 can-hover:hover:-translate-y-1"
             :aria-label="`${current.game.title} öffnen`"
             ><GameCover
               :src="current.game.coverUrl"
@@ -172,40 +156,26 @@ async function change(list: typeof playing, entry: LibraryEntryView, status: Pla
               {{ note ?? current.game.title }}
             </h1>
           </div>
-          <div class="max-tablet:col-span-full">
-            <button
-              v-if="isPaused(current)"
-              type="button"
-              :disabled="busy"
-              :aria-label="`${current.game.title} weiterspielen`"
-              @click="change(paused, current, 'playing')"
-            >
-              Weiterspielen
-            </button>
-            <PlayedToday
-              v-else
-              v-model:note="drafts[current.gameId]"
-              :entry="current"
-              :disabled="busy"
-              :log="timeline.log"
-            >
-              <CompleteButton
-                class="button-secondary"
-                :title="current.game.title"
-                label="Abschließen"
+          <!-- The same actions as on the game's page. -->
+          <div class="col-span-full grid gap-8">
+            <div class="flex flex-wrap items-center gap-3">
+              <StatusPicker
+                :status="current.status"
                 :disabled="busy"
-                @complete="change(playing, current, 'completed')"
+                @change="changeStatus(current, $event)"
               />
-              <button
-                type="button"
-                class="button-ghost"
+              <FavoriteButton
+                class="button-secondary inline-flex items-center gap-2"
+                :active="current.favorite"
+                :title="current.game.title"
+                label="Favorit"
                 :disabled="busy"
-                :aria-label="`${current.game.title} pausieren`"
-                @click="change(playing, current, 'paused')"
-              >
-                Pausieren
-              </button>
-            </PlayedToday>
+                @toggle="playing.mutate(current.gameId, { favorite: !current.favorite })"
+              />
+            </div>
+            <PlayedToday :entry="current" :disabled="busy" :log="timeline.log"
+              ><template #heading><h2 class="mb-3">Heute gespielt?</h2></template></PlayedToday
+            >
           </div>
         </section>
         <header v-else class="grid justify-items-start gap-5 tablet:pt-10">
@@ -248,8 +218,7 @@ async function change(list: typeof playing, entry: LibraryEntryView, status: Pla
               :key="entry.gameId"
               :entry="entry"
               :meta="standing(entry)"
-              :disabled="busy"
-              @select="pick(entry)"
+              return-to="/dashboard"
             />
           </ul>
         </section>

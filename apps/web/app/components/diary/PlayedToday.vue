@@ -7,7 +7,7 @@ const props = defineProps<{
   disabled?: boolean;
   log: (gameId: string, note: string | null) => Promise<boolean>;
 }>();
-const note = defineModel<string>("note", { default: "" });
+const note = ref("");
 const tooLong = computed(() => [...note.value.trim()].length > eventNoteMaxLength);
 const id = useId();
 async function save() {
@@ -35,9 +35,7 @@ async function save() {
       :disabled="disabled"
     />
     <div class="mt-3 flex flex-wrap items-center gap-2">
-      <button type="submit" :disabled="disabled || tooLong">Eintragen</button>
-      <!-- More to do with the same game. -->
-      <slot />
+      <button type="submit" :disabled="disabled || tooLong">Ins Tagebuch eintragen</button>
       <p
         :id="`${id}-hint`"
         class="basis-full text-sm"
@@ -46,7 +44,7 @@ async function save() {
         {{
           tooLong
             ? `Höchstens ${eventNoteMaxLength} Zeichen.`
-            : "Ein Satz reicht. Keiner geht auch."
+            : "Hält fest, dass du heute gespielt hast. Der Satz ist freiwillig."
         }}
       </p>
     </div>

@@ -15,4 +15,3 @@ coverage/
 *.log
 coverage.out
 /apps/api/api
-infra/web/output.tar.gz

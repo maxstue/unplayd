@@ -4,6 +4,7 @@ package library
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -33,6 +34,10 @@ var (
 // Statuses are the play states, in display order.
 var Statuses = []string{"backlog", "playing", "paused", "completed", "dropped"}
 
+// Sorts are the list orders: by when an entry was added, by title, or by
+// the latest status change. The first is the default.
+var Sorts = []string{"newest", "oldest", "title", "status_changed"}
+
 var ownerships = []string{"owned", "wishlist", "subscription"}
 
 const (
@@ -40,10 +45,18 @@ const (
 	MaxLimit = 50
 	// MaxNoteLength is the note limit in characters, as PostgreSQL counts them.
 	MaxNoteLength = 10000
+	// MaxQueryLength is the title search limit in characters.
+	MaxQueryLength = 200
+	// cursorTitleLength is how many characters of a title the title order compares.
+	cursorTitleLength = 32
 	// maxCursorLength rejects oversized cursors before decoding them.
 	maxCursorLength = 512
 	// msgUnknownGame rejects entries for games that are missing or no longer active.
 	msgUnknownGame = "game is unknown or inactive"
+	// msgUnavailablePlatform rejects platforms the catalog does not list for a game.
+	msgUnavailablePlatform = "platform is not available for this game"
+	// msgUnknownOwnership rejects ownerships other than the listed ones.
+	msgUnknownOwnership = "ownership must be one of %s"
 )
 
 var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
@@ -60,6 +73,8 @@ type Entry struct {
 	Note      *string
 	CreatedAt time.Time
 	UpdatedAt time.Time
+	// StatusChangedAt is nil while the status has not changed since it is recorded.
+	StatusChangedAt *time.Time
 }
 
 // Game is the current catalog state of an entry's game.
@@ -87,12 +102,14 @@ type Change[T any] struct {
 // To returns a change that sets value.
 func To[T any](value T) Change[T] { return Change[T]{Set: true, Value: &value} }
 
-// Patch changes an entry's personal values.
+// Patch changes an entry's values.
 type Patch struct {
-	Status   Change[string]
-	Favorite Change[bool]
-	Rating   Change[int]
-	Note     Change[string]
+	Ownership  Change[string]
+	PlatformID Change[string]
+	Status     Change[string]
+	Favorite   Change[bool]
+	Rating     Change[int]
+	Note       Change[string]
 }
 
 // AddRequest adds a game to the library.
@@ -104,15 +121,21 @@ type AddRequest struct {
 
 // Filter selects and pages library entries. Empty strings mean no filter.
 type Filter struct {
+	// Query lists only titles that contain each of its words.
+	Query         string
 	Status        string
 	Ownership     string
 	PlatformID    string
 	FavoritesOnly bool
-	Limit         int
-	Cursor        string
+	// PlayableOnly leaves out the wishlist.
+	PlayableOnly bool
+	// Sort is one of Sorts; empty means the default.
+	Sort   string
+	Limit  int
+	Cursor string
 }
 
-// Page is one page of entries, newest first.
+// Page is one page of entries in the filter's order.
 type Page struct {
 	Entries    []Entry
 	NextCursor string
@@ -122,6 +145,22 @@ type Page struct {
 type Overview struct {
 	Total    int
 	Statuses map[string]int
+}
+
+// Stats describes how the user's entries are owned, rated and spread over
+// platforms.
+type Stats struct {
+	Ownership map[string]int
+	// Ratings counts the entries per rating; index 0 is a rating of 1.
+	Ratings [10]int
+	// Platforms leaves out entries without a platform, most entries first.
+	Platforms []PlatformCount
+}
+
+// PlatformCount is a platform with the number of the user's entries on it.
+type PlatformCount struct {
+	Platform
+	Games int
 }
 
 // Store is the library on PostgreSQL. Every method acts only on the given
@@ -169,7 +208,7 @@ func (s *Store) Add(ctx context.Context, userID string, request AddRequest) (ent
 		request.PlatformID = &id
 	}
 	if !slices.Contains(ownerships, request.Ownership) {
-		return Entry{}, false, invalid("ownership must be one of %s", strings.Join(ownerships, ", "))
+		return Entry{}, false, invalid(msgUnknownOwnership, strings.Join(ownerships, ", "))
 	}
 	if entry, err := get(ctx, s.q, userID, request.GameID); !errors.Is(err, ErrNotFound) {
 		if err != nil {
@@ -184,7 +223,7 @@ func (s *Store) Add(ctx context.Context, userID string, request AddRequest) (ent
 	case err != nil:
 		return Entry{}, false, err
 	case !available.PlatformAvailable:
-		return Entry{}, false, invalid("platform is not available for this game")
+		return Entry{}, false, invalid(msgUnavailablePlatform)
 	}
 	inserted, err := s.q.InsertEntry(ctx, librarydb.InsertEntryParams{
 		UserID: userID, GameID: request.GameID, PlatformID: request.PlatformID, Ownership: request.Ownership,
@@ -219,7 +258,7 @@ func matches(entry Entry, request AddRequest) error {
 // Update applies patch to the user's entry. A patch that sets a value on an
 // untracked game first adds the game to the wishlist; a patch that only
 // removes values fails with ErrNotFound there. updatedAt changes only when a
-// value does.
+// value does. A new status also becomes an event of the game.
 func (s *Store) Update(ctx context.Context, userID, gameID string, patch Patch) (Entry, error) {
 	gameID, err := canonicalID("gameId", gameID)
 	if err != nil {
@@ -228,31 +267,22 @@ func (s *Store) Update(ctx context.Context, userID, gameID string, patch Patch) 
 	if err := patch.validate(); err != nil {
 		return Entry{}, err
 	}
+	if patch.PlatformID.Value != nil {
+		id, err := canonicalID("platformId", *patch.PlatformID.Value)
+		if err != nil {
+			return Entry{}, err
+		}
+		patch.PlatformID = To(id)
+	}
 	var entry Entry
 	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
-		key := librarydb.LockEntryParams{UserID: userID, GameID: gameID}
-		current, err := q.LockEntry(ctx, key)
-		if errors.Is(err, pgx.ErrNoRows) {
-			if !patch.setsValue() {
-				return ErrNotFound
-			}
-			if _, err := q.InsertEntry(ctx, librarydb.InsertEntryParams{UserID: userID, GameID: gameID, Ownership: "wishlist"}); err != nil {
-				return err
-			}
-			// Also finds an entry a concurrent request inserted meanwhile.
-			current, err = q.LockEntry(ctx, key)
-			if errors.Is(err, pgx.ErrNoRows) {
-				return invalid(msgUnknownGame)
-			}
-		}
+		current, err := lockOrAdd(ctx, q, userID, gameID, patch.setsValue())
 		if err != nil {
 			return err
 		}
 		if next := patch.apply(current); !sameValues(next, current) {
-			if err := q.UpdateEntry(ctx, librarydb.UpdateEntryParams{
-				UserID: userID, GameID: gameID, Status: next.Status, Favorite: next.Favorite, Rating: next.Rating, Note: next.Note,
-			}); err != nil {
+			if err := save(ctx, q, userID, gameID, current, next); err != nil {
 				return err
 			}
 		}
@@ -262,10 +292,58 @@ func (s *Store) Update(ctx context.Context, userID, gameID string, patch Patch) 
 	return entry, err
 }
 
+// lockOrAdd locks the user's entry for the transaction. An untracked game is
+// first added to the wishlist if add is set and fails with ErrNotFound otherwise.
+func lockOrAdd(ctx context.Context, q *librarydb.Queries, userID, gameID string, add bool) (librarydb.LockEntryRow, error) {
+	key := librarydb.LockEntryParams{UserID: userID, GameID: gameID}
+	current, err := q.LockEntry(ctx, key)
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return current, err
+	}
+	if !add {
+		return current, ErrNotFound
+	}
+	if _, err := q.InsertEntry(ctx, librarydb.InsertEntryParams{UserID: userID, GameID: gameID, Ownership: "wishlist"}); err != nil {
+		return current, err
+	}
+	// Also finds an entry a concurrent request inserted meanwhile.
+	current, err = q.LockEntry(ctx, key)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return current, invalid(msgUnknownGame)
+	}
+	return current, err
+}
+
+// save writes the changed values of a locked entry and records a new status as an event.
+func save(ctx context.Context, q *librarydb.Queries, userID, gameID string, current, next librarydb.LockEntryRow) error {
+	// An unchanged platform stays valid when the catalog drops it.
+	if !equal(next.PlatformID, current.PlatformID) {
+		available, err := q.GameAvailability(ctx, librarydb.GameAvailabilityParams{GameID: gameID, PlatformID: next.PlatformID})
+		if err != nil {
+			return err
+		}
+		if !available.PlatformAvailable {
+			return invalid(msgUnavailablePlatform)
+		}
+	}
+	if err := q.UpdateEntry(ctx, librarydb.UpdateEntryParams{
+		UserID: userID, GameID: gameID, Ownership: next.Ownership, PlatformID: next.PlatformID,
+		Status: next.Status, Favorite: next.Favorite, Rating: next.Rating, Note: next.Note,
+	}); err != nil {
+		return err
+	}
+	if next.Status == current.Status {
+		return nil
+	}
+	return q.InsertStatusEvent(ctx, librarydb.InsertStatusEventParams{UserID: userID, GameID: gameID, Status: next.Status})
+}
+
 func (p Patch) validate() error {
 	switch {
-	case !p.Status.Set && !p.Favorite.Set && !p.Rating.Set && !p.Note.Set:
-		return invalid("at least one of status, favorite, rating or note is required")
+	case !p.Ownership.Set && !p.PlatformID.Set && !p.Status.Set && !p.Favorite.Set && !p.Rating.Set && !p.Note.Set:
+		return invalid("at least one of ownership, platformId, status, favorite, rating or note is required")
+	case p.Ownership.Set && (p.Ownership.Value == nil || !slices.Contains(ownerships, *p.Ownership.Value)):
+		return invalid(msgUnknownOwnership, strings.Join(ownerships, ", "))
 	case p.Status.Set && (p.Status.Value == nil || !slices.Contains(Statuses, *p.Status.Value)):
 		return invalid("status must be one of %s", strings.Join(Statuses, ", "))
 	case p.Favorite.Set && p.Favorite.Value == nil:
@@ -288,11 +366,17 @@ func validNote(note string) bool {
 // setsValue reports whether the patch stores something, as opposed to only
 // removing values.
 func (p Patch) setsValue() bool {
-	return p.Status.Set || p.Favorite.Value != nil && *p.Favorite.Value || p.Rating.Value != nil || p.Note.Value != nil
+	return p.Ownership.Set || p.PlatformID.Value != nil || p.Status.Set || p.Favorite.Value != nil && *p.Favorite.Value || p.Rating.Value != nil || p.Note.Value != nil
 }
 
 func (p Patch) apply(current librarydb.LockEntryRow) librarydb.LockEntryRow {
 	next := current
+	if p.Ownership.Set {
+		next.Ownership = *p.Ownership.Value
+	}
+	if p.PlatformID.Set {
+		next.PlatformID = p.PlatformID.Value
+	}
 	if p.Status.Set {
 		next.Status = *p.Status.Value
 	}
@@ -313,7 +397,7 @@ func (p Patch) apply(current librarydb.LockEntryRow) librarydb.LockEntryRow {
 }
 
 func sameValues(a, b librarydb.LockEntryRow) bool {
-	return a.Status == b.Status && a.Favorite == b.Favorite && equal(a.Rating, b.Rating) && equal(a.Note, b.Note)
+	return a.Ownership == b.Ownership && equal(a.PlatformID, b.PlatformID) && a.Status == b.Status && a.Favorite == b.Favorite && equal(a.Rating, b.Rating) && equal(a.Note, b.Note)
 }
 
 // Delete removes the user's entry for gameID. Removing an untracked game succeeds.
@@ -348,18 +432,61 @@ func (s *Store) List(ctx context.Context, userID string, filter Filter) (Page, e
 }
 
 // cursor is the position after the last entry of a page, bound to the
-// filter that produced it.
+// filter that produced it. Title orders continue after Title, all others
+// after Time.
 type cursor struct {
-	CreatedAt     time.Time `json:"createdAt"`
-	ID            string    `json:"id"`
-	Status        string    `json:"status,omitempty"`
-	Ownership     string    `json:"ownership,omitempty"`
-	PlatformID    string    `json:"platformId,omitempty"`
-	FavoritesOnly bool      `json:"favorite,omitempty"`
+	Time          *time.Time `json:"time,omitempty"`
+	Title         *string    `json:"title,omitempty"`
+	ID            string     `json:"id"`
+	Query         string     `json:"query,omitempty"`
+	Status        string     `json:"status,omitempty"`
+	Ownership     string     `json:"ownership,omitempty"`
+	PlatformID    string     `json:"platformId,omitempty"`
+	FavoritesOnly bool       `json:"favorite,omitempty"`
+	PlayableOnly  bool       `json:"playable,omitempty"`
+	Sort          string     `json:"sort"`
 }
 
 func (f Filter) position(last Entry) cursor {
-	return cursor{CreatedAt: last.CreatedAt, ID: last.ID, Status: f.Status, Ownership: f.Ownership, PlatformID: f.PlatformID, FavoritesOnly: f.FavoritesOnly}
+	c := cursor{
+		ID: last.ID, Query: f.queryKey(), Status: f.Status, Ownership: f.Ownership, PlatformID: f.PlatformID,
+		FavoritesOnly: f.FavoritesOnly, PlayableOnly: f.PlayableOnly, Sort: f.Sort,
+	}
+	switch f.Sort {
+	case "title":
+		title := []rune(last.Game.Title)
+		start := string(title[:min(len(title), cursorTitleLength)])
+		c.Title = &start
+	case "status_changed":
+		// The query sorts entries without a recorded change at the epoch.
+		changed := time.Unix(0, 0).UTC()
+		if last.StatusChangedAt != nil {
+			changed = *last.StatusChangedAt
+		}
+		c.Time = &changed
+	default:
+		c.Time = &last.CreatedAt
+	}
+	return c
+}
+
+// queryKey stands for the query in cursors, which have no room for a long one.
+func (f Filter) queryKey() string {
+	if f.Query == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(f.Query))
+	return base64.RawURLEncoding.EncodeToString(sum[:6])
+}
+
+// titlePatterns returns ILIKE patterns that each require one query word.
+func (f Filter) titlePatterns() []string {
+	words := strings.Fields(f.Query)
+	patterns := make([]string, len(words))
+	for index, word := range words {
+		patterns[index] = "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(word) + "%"
+	}
+	return patterns
 }
 
 func (c cursor) encode() string {
@@ -368,11 +495,18 @@ func (c cursor) encode() string {
 }
 
 func (f *Filter) params(userID string) (librarydb.ListEntriesParams, error) {
+	if f.Sort == "" {
+		f.Sort = Sorts[0]
+	}
 	switch {
+	case !validQuery(f.Query):
+		return librarydb.ListEntriesParams{}, invalid("query must contain at most %d characters", MaxQueryLength)
+	case !slices.Contains(Sorts, f.Sort):
+		return librarydb.ListEntriesParams{}, invalid("sort must be one of %s", strings.Join(Sorts, ", "))
 	case f.Status != "" && !slices.Contains(Statuses, f.Status):
 		return librarydb.ListEntriesParams{}, invalid("status must be one of %s", strings.Join(Statuses, ", "))
 	case f.Ownership != "" && !slices.Contains(ownerships, f.Ownership):
-		return librarydb.ListEntriesParams{}, invalid("ownership must be one of %s", strings.Join(ownerships, ", "))
+		return librarydb.ListEntriesParams{}, invalid(msgUnknownOwnership, strings.Join(ownerships, ", "))
 	case f.Limit < 1 || f.Limit > MaxLimit:
 		return librarydb.ListEntriesParams{}, invalid("limit must be from 1 to %d", MaxLimit)
 	}
@@ -385,16 +519,22 @@ func (f *Filter) params(userID string) (librarydb.ListEntriesParams, error) {
 	}
 	params := librarydb.ListEntriesParams{
 		UserID: userID, Status: optional(f.Status), Ownership: optional(f.Ownership), PlatformID: optional(f.PlatformID),
-		FavoritesOnly: f.FavoritesOnly, RowLimit: int32(f.Limit + 1),
+		FavoritesOnly: f.FavoritesOnly, PlayableOnly: f.PlayableOnly, TitlePatterns: f.titlePatterns(),
+		Sort: f.Sort, RowLimit: int32(f.Limit + 1),
 	}
 	if f.Cursor != "" {
 		after, err := f.decode()
 		if err != nil {
 			return librarydb.ListEntriesParams{}, invalid("cursor is invalid or belongs to other filters")
 		}
-		params.AfterCreatedAt, params.AfterID = &after.CreatedAt, &after.ID
+		params.AfterTime, params.AfterTitle, params.AfterID = after.Time, after.Title, &after.ID
 	}
 	return params, nil
+}
+
+// validQuery rejects what PostgreSQL cannot store as text, like validNote.
+func validQuery(query string) bool {
+	return utf8.RuneCountInString(query) <= MaxQueryLength && utf8.ValidString(query) && !strings.ContainsRune(query, 0)
 }
 
 func (f Filter) decode() (cursor, error) {
@@ -411,8 +551,13 @@ func (f Filter) decode() (cursor, error) {
 	if err := decoder.Decode(&c); err != nil {
 		return cursor{}, err
 	}
-	if c.CreatedAt.IsZero() || !uuidPattern.MatchString(c.ID) || c.Status != f.Status || c.Ownership != f.Ownership ||
-		c.PlatformID != f.PlatformID || c.FavoritesOnly != f.FavoritesOnly {
+	complete := c.Time != nil
+	if f.Sort == "title" {
+		// PostgreSQL rejects NUL, which only a forged cursor contains.
+		complete = c.Title != nil && !strings.ContainsRune(*c.Title, 0)
+	}
+	if !complete || !uuidPattern.MatchString(c.ID) || c.Query != f.queryKey() || c.Status != f.Status || c.Ownership != f.Ownership ||
+		c.PlatformID != f.PlatformID || c.FavoritesOnly != f.FavoritesOnly || c.PlayableOnly != f.PlayableOnly || c.Sort != f.Sort {
 		return cursor{}, errors.New("cursor does not match the filter")
 	}
 	return c, nil
@@ -452,6 +597,38 @@ func (s *Store) Overview(ctx context.Context, userID string) (Overview, error) {
 	return overview, nil
 }
 
+// Stats counts the user's entries by ownership, with every one present, by
+// rating and by platform.
+func (s *Store) Stats(ctx context.Context, userID string) (Stats, error) {
+	stats := Stats{Ownership: make(map[string]int, len(ownerships))}
+	for _, ownership := range ownerships {
+		stats.Ownership[ownership] = 0
+	}
+	owned, err := s.q.OwnershipCounts(ctx, userID)
+	if err != nil {
+		return Stats{}, err
+	}
+	for _, row := range owned {
+		stats.Ownership[row.Ownership] = int(row.Games)
+	}
+	ratings, err := s.q.RatingCounts(ctx, userID)
+	if err != nil {
+		return Stats{}, err
+	}
+	for _, row := range ratings {
+		stats.Ratings[row.Rating-1] = int(row.Games)
+	}
+	platforms, err := s.q.PlatformCounts(ctx, userID)
+	if err != nil {
+		return Stats{}, err
+	}
+	stats.Platforms = make([]PlatformCount, len(platforms))
+	for index, row := range platforms {
+		stats.Platforms[index] = PlatformCount{Platform{ID: row.ID, Name: row.Name}, int(row.Games)}
+	}
+	return stats, nil
+}
+
 // Platforms returns the platforms of the user's entries, by name.
 func (s *Store) Platforms(ctx context.Context, userID string) ([]Platform, error) {
 	rows, err := s.q.Platforms(ctx, userID)
@@ -465,8 +642,8 @@ func (s *Store) Platforms(ctx context.Context, userID string) ([]Platform, error
 	return platforms, nil
 }
 
-// NextGame draws a random backlog entry, optionally on one platform. The
-// excluded game, usually the previous draw, is drawn only when it is the
+// NextGame draws a random backlog entry that is not on the wishlist,
+// optionally on one platform. The excluded game, usually the previous draw, is drawn only when it is the
 // sole candidate. Without candidates it returns nil.
 func (s *Store) NextGame(ctx context.Context, userID, platformID, excludeGameID string) (*Entry, error) {
 	params := librarydb.NextGameParams{UserID: userID}
@@ -499,7 +676,7 @@ func newEntry(row librarydb.GetEntryRow) Entry {
 		ID:        row.ID,
 		Game:      Game{ID: row.GameID, Title: row.GameTitle, Kind: row.GameKind, CoverURL: row.GameCoverUrl, IsActive: row.GameIsActive},
 		Ownership: row.Ownership, Status: row.Status, Favorite: row.Favorite, Note: row.Note,
-		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
+		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, StatusChangedAt: row.StatusChangedAt,
 	}
 	if row.PlatformID != nil {
 		entry.Platform = &Platform{ID: *row.PlatformID, Name: deref(row.PlatformName)}

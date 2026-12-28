@@ -145,8 +145,11 @@ watch(step, async () => {
     class="mx-auto mt-4 mb-12 w-full max-w-104 max-phone:mt-0 max-phone:mb-4"
     aria-labelledby="auth-title"
   >
-    <NuxtLink to="/" class="mb-11 inline-block text-compact text-muted-foreground max-phone:mb-8"
-      >Zurück zu den Spielen</NuxtLink
+    <PageBackground />
+    <NuxtLink
+      to="/"
+      class="mb-8 inline-flex min-h-11 items-center text-compact text-stage-foreground max-phone:mb-5"
+      >Zur Startseite</NuxtLink
     >
     <div class="mb-8">
       <h1 id="auth-title" ref="title" class="text-3xl focus:outline-none" tabindex="-1">

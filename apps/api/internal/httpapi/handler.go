@@ -21,6 +21,8 @@ type Catalog interface {
 	Search(ctx context.Context, request catalog.SearchRequest) (catalog.SearchPage, error)
 	Suggestions(ctx context.Context, text string) ([]catalog.SearchHit, error)
 	Detail(ctx context.Context, id string) (catalog.Detail, error)
+	Charts(ctx context.Context) (catalog.Charts, error)
+	ChartPage(ctx context.Context, request catalog.ChartRequest) (catalog.ChartPage, error)
 	// QueueChecks schedules a background refresh of games read outside the catalog.
 	QueueChecks(ctx context.Context, ids ...string)
 }
@@ -34,8 +36,12 @@ type Library interface {
 	List(ctx context.Context, userID string, filter library.Filter) (library.Page, error)
 	ForGames(ctx context.Context, userID string, gameIDs []string) (map[string]library.Entry, error)
 	Overview(ctx context.Context, userID string) (library.Overview, error)
+	Stats(ctx context.Context, userID string) (library.Stats, error)
 	Platforms(ctx context.Context, userID string) ([]library.Platform, error)
 	NextGame(ctx context.Context, userID, platformID, excludeGameID string) (*library.Entry, error)
+	Events(ctx context.Context, userID string, filter library.EventFilter) ([]library.Event, error)
+	LogPlayed(ctx context.Context, userID, gameID string, note *string) (library.Event, error)
+	DeleteEvent(ctx context.Context, userID, eventID string) error
 }
 
 // Authenticate verifies a bearer token and returns its user. Token failures
@@ -97,12 +103,18 @@ func NewHandler(deps Dependencies) http.Handler {
 	handle("DELETE /me", api.deleteMe)
 	handle("GET /games", api.search)
 	handle("GET /games/suggestions", api.suggestions)
+	handle("GET /games/charts", api.charts)
+	handle("GET /games/charts/{chart}", api.chartPage)
 	handle("GET /games/{gameId}", api.detail)
 	handle("GET /library", api.listLibrary)
 	handle("POST /library", api.addToLibrary)
 	handle("GET /library/overview", api.libraryOverview)
+	handle("GET /library/stats", api.libraryStats)
 	handle("GET /library/platforms", api.libraryPlatforms)
 	handle("GET /library/next-game", api.nextGame)
+	handle("GET /library/events", api.libraryEvents)
+	handle("POST /library/events", api.logPlayed)
+	handle("DELETE /library/events/{eventId}", api.deleteLibraryEvent)
 	handle("GET /library/{gameId}", api.libraryEntry)
 	handle("PATCH /library/{gameId}", api.updateLibraryEntry)
 	handle("DELETE /library/{gameId}", api.removeFromLibrary)

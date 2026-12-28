@@ -10,7 +10,7 @@
     "format:check": "files=$(gofmt -l .) && test -z \"$files\"",
     "generate": "go tool sqlc generate",
     "test": "go test -p 1 -race -count=1 -v -coverprofile=coverage.out ./...",
-    "dev": "infisical run --env=dev --path=/API -- go run ./cmd/api",
+    "dev": "OTEL_SERVICE_NAME=api infisical run --env=dev --path=/API -- go run ./cmd/api",
     "db:migrate": "infisical run --env=dev --path=/API -- go run ./cmd/api migrate"
   }
 }

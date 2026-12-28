@@ -102,6 +102,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/games/charts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Notable games the caller does not have yet
+         * @description Recent and upcoming releases and the games most people play now, from IGDB. Up to six games per chart; games in the caller's library are left out and no game repeats. The charts refresh once a day; without an IGDB answer the stored ones are returned, which may be empty.
+         */
+        get: operations["getGameCharts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/games/charts/{chart}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One chart, page by page
+         * @description All stored games of a chart from IGDB, at most 120, in the order GameCharts describes, including games in the caller's library. Only the first page refreshes a stale chart; a refresh between two pages may move games, so clients drop repeated ones.
+         */
+        get: operations["getGameChart"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/games/{gameId}": {
         parameters: {
             query?: never;
@@ -129,7 +169,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List the caller's library, newest first */
+        /** List the caller's library */
         get: operations["listLibrary"];
         put?: never;
         /**
@@ -152,6 +192,23 @@ export interface paths {
         };
         /** Count entries per status */
         get: operations["libraryOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/library/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Count entries by ownership, rating and platform */
+        get: operations["libraryStats"];
         put?: never;
         post?: never;
         delete?: never;
@@ -184,11 +241,55 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Draw a random backlog game */
+        /**
+         * Draw a random backlog game
+         * @description Games on the wishlist are never drawn.
+         */
         get: operations["nextGame"];
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/library/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's timeline, newest first
+         * @description Every status change and logged evening of games in the library. Answers with the 1000 latest matches.
+         */
+        get: operations["listLibraryEvents"];
+        put?: never;
+        /** Log that a library game was played now */
+        post: operations["logPlayed"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/library/events/{eventId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove an event from the timeline
+         * @description The game's status stays as it is.
+         */
+        delete: operations["deleteLibraryEvent"];
         options?: never;
         head?: never;
         patch?: never;
@@ -209,7 +310,7 @@ export interface paths {
         delete: operations["removeFromLibrary"];
         options?: never;
         head?: never;
-        /** Change status, favorite, rating or note */
+        /** Change ownership, platform, status, favorite, rating or note */
         patch: operations["updateLibraryEntry"];
         trace?: never;
     };
@@ -289,6 +390,40 @@ export interface components {
             nextCursor: string | null;
             /** @description True when these stored results are provisional while a provider refresh is still running. Retry the first page after one second to obtain updated results. Omitted or false when the response is final. */
             refreshPending?: boolean;
+        };
+        ChartGame: {
+            game: components["schemas"]["Game"];
+            /**
+             * Format: date-time
+             * @description Midnight UTC of the first release day, or null when IGDB does not know the exact day.
+             */
+            releasedAt: string | null;
+        };
+        GameCharts: {
+            /** @description The most awaited games of the last 60 days, latest release first. */
+            recent: components["schemas"]["ChartGame"][];
+            /** @description The most awaited games of the next 120 days, next release first. */
+            upcoming: components["schemas"]["ChartGame"][];
+            /** @description The games most people play now, most played first. */
+            played: components["schemas"]["ChartGame"][];
+            /** @description True while a refresh is still running; a later request finds its result. */
+            refreshPending: boolean;
+        };
+        ListedChartGame: {
+            game: components["schemas"]["Game"];
+            /**
+             * Format: date-time
+             * @description Midnight UTC of the first release day, or null when IGDB does not know the exact day.
+             */
+            releasedAt: string | null;
+            /** @description The caller's entry, or null when the game is not in their library. */
+            libraryEntry: components["schemas"]["EmbeddedLibraryEntry"] | null;
+        };
+        GameChartPage: {
+            items: components["schemas"]["ListedChartGame"][];
+            nextCursor: string | null;
+            /** @description True while a refresh is still running; a later request finds its result. */
+            refreshPending: boolean;
         };
         /** @example trace_123-ABC */
         RequestId: string;
@@ -370,6 +505,11 @@ export interface components {
              * @description Changes only when a value changes.
              */
             updatedAt: string;
+            /**
+             * Format: date-time
+             * @description When the status last changed; null while no change is recorded.
+             */
+            statusChangedAt: string | null;
         };
         LibraryEntry: {
             /** Format: uuid */
@@ -391,6 +531,11 @@ export interface components {
              */
             updatedAt: string;
             game: components["schemas"]["LibraryGame"];
+            /**
+             * Format: date-time
+             * @description When the status last changed; null while no change is recorded.
+             */
+            statusChangedAt: string | null;
         };
         LibraryPage: {
             items: components["schemas"]["LibraryEntry"][];
@@ -406,8 +551,14 @@ export interface components {
              */
             platformId?: string | null;
         };
-        /** @description Absent fields stay unchanged; null removes rating or note. Setting a value on an untracked active game first adds it to the wishlist; a patch that only removes values answers 404 there. */
+        /** @description Absent fields stay unchanged; null removes platform, rating or note. Setting a value on an untracked active game first adds it to the wishlist; a patch that only removes values answers 404 there. */
         LibraryEntryPatch: {
+            ownership?: components["schemas"]["Ownership"];
+            /**
+             * Format: uuid
+             * @description Must be one of the game's platforms, unless it stays unchanged.
+             */
+            platformId?: string | null;
             status?: components["schemas"]["PlayStatus"];
             favorite?: boolean;
             rating?: number | null;
@@ -423,12 +574,51 @@ export interface components {
                 dropped: number;
             };
         };
+        LibraryStats: {
+            ownership: {
+                owned: number;
+                wishlist: number;
+                subscription: number;
+            };
+            /** @description Entries per rating, from 1 to 10. */
+            ratings: number[];
+            /** @description Entries per platform, most first; entries without a platform are left out. */
+            platforms: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                games: number;
+            }[];
+        };
         LibraryPlatforms: {
             /** @description Platforms of the caller's entries, by name. */
             items: components["schemas"]["Platform"][];
         };
         NextGame: {
             entry: components["schemas"]["LibraryEntry"] | null;
+        };
+        LibraryEvent: {
+            /** Format: uuid */
+            id: string;
+            game: components["schemas"]["LibraryGame"];
+            /**
+             * @description played is a logged evening, every other kind the status the game got.
+             * @enum {string}
+             */
+            kind: "played" | "backlog" | "playing" | "paused" | "completed" | "dropped";
+            note: string | null;
+            /** @description The entry's current rating. */
+            rating: number | null;
+            /** Format: date-time */
+            occurredAt: string;
+        };
+        LibraryEvents: {
+            items: components["schemas"]["LibraryEvent"][];
+        };
+        LogPlayed: {
+            /** Format: uuid */
+            gameId: string;
+            note?: string | null;
         };
     };
     responses: {
@@ -717,6 +907,62 @@ export interface operations {
             503: components["responses"]["Unavailable"];
         };
     };
+    getGameCharts: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Request-ID"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GameCharts"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getGameChart: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: {
+                "X-Request-ID"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                chart: "recent" | "upcoming" | "played";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GameChartPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
     getGame: {
         parameters: {
             query?: never;
@@ -749,13 +995,19 @@ export interface operations {
     listLibrary: {
         parameters: {
             query?: {
+                /** @description Only titles that contain every word, ignoring case. */
+                query?: string;
                 status?: components["schemas"]["PlayStatus"];
                 ownership?: components["schemas"]["Ownership"];
                 platformId?: string;
                 /** @description Only favorites. */
                 favorite?: "true";
+                /** @description Leaves out the wishlist. */
+                playable?: "true";
+                /** @description newest and oldest order by when the game was added, status_changed by the latest status change. */
+                sort?: "newest" | "oldest" | "title" | "status_changed";
                 limit?: number;
-                /** @description Opaque nextCursor, only valid with the same filters. */
+                /** @description Opaque nextCursor, only valid with the same filters and sort. */
                 cursor?: string;
             };
             header?: {
@@ -847,6 +1099,31 @@ export interface operations {
             503: components["responses"]["Unavailable"];
         };
     };
+    libraryStats: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Request-ID"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryStats"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
     libraryPlatforms: {
         parameters: {
             query?: never;
@@ -896,6 +1173,96 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["NextGame"];
                 };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    listLibraryEvents: {
+        parameters: {
+            query?: {
+                /** @description Only events of this game. */
+                gameId?: string;
+                /** @description Only events at or after this time. */
+                from?: string;
+                /** @description Only events before this time. */
+                to?: string;
+            };
+            header?: {
+                "X-Request-ID"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryEvents"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    logPlayed: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Request-ID"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LogPlayed"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryEvent"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    deleteLibraryEvent: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Request-ID"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                eventId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed or unknown */
+            204: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];

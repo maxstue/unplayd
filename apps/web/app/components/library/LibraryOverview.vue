@@ -1,0 +1,277 @@
+<script setup lang="ts">
+import type {
+  LibraryEntryView,
+  LibraryOverview,
+  LibraryPageView,
+  PlayStatus,
+} from "#shared/library";
+import { addDays, ago, daysBetween, duration } from "#shared/dates";
+import { isEvening, latestByGame } from "#shared/timeline";
+/** The start of the signed-in app: running and paused games and what is new in games. */
+const notify = useNotify();
+const saveStatus = useSaveStatus();
+// Start after hydration, as in the library: dates depend on the browser's time zone.
+const enabled = ref(false);
+const now = ref(new Date());
+onMounted(() => {
+  now.value = new Date();
+  enabled.value = true;
+});
+function section(status: "playing" | "paused") {
+  return useLibrary(
+    computed(() => ({ status })),
+    {
+      list: (query, signal) =>
+        $fetch<LibraryPageView>("/api/library", { query: { ...query, limit: 24 }, signal }),
+      status: saveStatus,
+      favorite: (id, favorite) =>
+        $fetch(`/api/library/${id}`, { method: "PATCH", body: { favorite } }),
+      remove: (id) => $fetch<null>(`/api/library/${id}`, { method: "DELETE" }),
+    },
+    enabled,
+    notify,
+  );
+}
+const { data: overview } = useLazyFetch<LibraryOverview>("/api/library/overview");
+const playing = section("playing");
+const paused = section("paused");
+// One year and a week back, so the same days last year are included.
+const timeline = useTimeline(
+  computed(() => (enabled.value ? { from: addDays(now.value, -372).toISOString() } : null)),
+  useTimelineApi(),
+  notify,
+);
+const busy = computed(
+  () =>
+    timeline.saving.value ||
+    [playing, paused].some(({ pending, refreshing }) => pending.value || refreshing.value),
+);
+const events = computed(() => timeline.events.value ?? []);
+const latest = computed(() => latestByGame(events.value));
+const latestNotes = computed(() => latestByGame(events.value.filter(({ note }) => note)));
+const lastTime = (entry: LibraryEntryView) =>
+  new Date(latest.value[entry.gameId]?.occurredAt ?? entry.statusChangedAt ?? entry.createdAt);
+const byLastTime = (entries: LibraryEntryView[] = []) =>
+  entries.toSorted((a, b) => lastTime(b).getTime() - lastTime(a).getTime());
+const running = computed(() => byLastTime(playing.page.value?.items));
+const resting = computed(() => byLastTime(paused.page.value?.items));
+// One game is in front, the one played last unless another is picked. All others are only listed,
+// so every game and every action appears once.
+const picked = ref<string>();
+// Stays in front while a status change takes it from one list to the other.
+const moving = ref<LibraryEntryView>();
+const current = computed(
+  () =>
+    moving.value ??
+    [...running.value, ...resting.value].find(({ gameId }) => gameId === picked.value) ??
+    running.value[0],
+);
+const others = computed(() =>
+  [...running.value, ...resting.value].filter(({ gameId }) => gameId !== current.value?.gameId),
+);
+const maxOthers = 4;
+// Running games come first, so the library opens where the first one left out is.
+const firstHidden = computed(() => others.value[maxOthers]);
+// Unsaved sentences per game, so bringing another game to the front keeps them.
+const drafts = ref<Record<string, string>>({});
+const isPaused = (entry: LibraryEntryView) => entry.status === "paused";
+const note = computed(() => current.value && latestNotes.value[current.value.gameId]?.note);
+/** Where a game stands: since when it is paused or when it was last played. */
+function standing(entry: LibraryEntryView) {
+  if (isPaused(entry)) {
+    return entry.statusChangedAt
+      ? `Pausiert seit ${duration(new Date(entry.statusChangedAt), now.value, true)}`
+      : "Pausiert";
+  }
+  return latest.value[entry.gameId]
+    ? `Zuletzt ${ago(lastTime(entry), now.value)}`
+    : "Spiele ich gerade";
+}
+async function pick(entry: LibraryEntryView) {
+  picked.value = entry.gameId;
+  await nextTick();
+  heading.value?.focus();
+}
+const lastYear = computed(() => {
+  const sameDay = addDays(now.value, -365);
+  return events.value.find(
+    (event) => isEvening(event) && Math.abs(daysBetween(new Date(event.occurredAt), sameDay)) <= 7,
+  );
+});
+// The timeline decides which game is in front, so it must not arrive after the games.
+const loading = computed(
+  () =>
+    playing.loading.value ||
+    paused.loading.value ||
+    (!timeline.events.value && !timeline.failed.value),
+);
+const failed = computed(() => playing.failed.value || paused.failed.value);
+function retry() {
+  void playing.refresh();
+  void paused.refresh();
+}
+const heading = useTemplateRef<HTMLHeadingElement>("heading");
+async function change(list: typeof playing, entry: LibraryEntryView, status: PlayStatus) {
+  moving.value = entry;
+  try {
+    if (!(await list.mutate(entry.gameId, { status }))) {
+      return;
+    }
+    await Promise.all([(list === playing ? paused : playing).refresh(), timeline.refresh()]);
+    // A resumed game stays in front; a paused or completed one makes room for the next.
+    picked.value = status === "playing" ? entry.gameId : undefined;
+  } finally {
+    moving.value = undefined;
+  }
+  await nextTick();
+  // The game has moved and its buttons with it, so focus returns to the top.
+  if (!document.activeElement || document.activeElement === document.body) {
+    heading.value?.focus({ preventScroll: true });
+  }
+}
+</script>
+
+<template>
+  <div class="grid gap-12 *:min-w-0">
+    <PageBackground :loading="loading" :src="(current ?? resting[0])?.game.coverUrl" />
+    <template v-if="loading">
+      <h1 class="sr-only">Übersicht</h1>
+      <output class="state-message">Spiele werden geladen …</output>
+    </template>
+    <div v-else-if="failed" role="alert" class="state-message">
+      <h1 class="mb-3 text-foreground">Übersicht nicht verfügbar</h1>
+      <p>Deine Spiele konnten nicht geladen werden.</p>
+      <button type="button" class="mt-4" @click="retry()">Erneut versuchen</button>
+    </div>
+    <template v-else>
+      <div
+        class="grid items-start gap-x-14 gap-y-10 *:min-w-0"
+        :class="{ 'stage:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]': others.length }"
+      >
+        <section
+          v-if="current"
+          :key="current.gameId"
+          aria-label="Aktuelles Spiel"
+          class="grid grid-cols-[clamp(min(5.5rem,28vw),14vw,11rem)_minmax(0,1fr)] items-center gap-x-[clamp(1rem,2.6vw,2rem)] gap-y-5 tablet:items-start"
+        >
+          <NuxtLink
+            :to="{ path: `/games/${current.gameId}`, query: { returnTo: '/dashboard' } }"
+            class="transition-transform duration-250 tablet:row-span-2 can-hover:hover:-translate-y-1"
+            :aria-label="`${current.game.title} öffnen`"
+            ><GameCover
+              :src="current.game.coverUrl"
+              :title="current.game.title"
+              variant="hero"
+              :travels="current.gameId"
+          /></NuxtLink>
+          <div>
+            <p class="mb-2.5 text-stage-foreground">
+              {{ note ? `${current.game.title} · ${standing(current)}` : standing(current) }}
+            </p>
+            <h1 ref="heading" class="text-heading wrap-anywhere focus:outline-none" tabindex="-1">
+              {{ note ?? current.game.title }}
+            </h1>
+          </div>
+          <div class="max-tablet:col-span-full">
+            <button
+              v-if="isPaused(current)"
+              type="button"
+              :disabled="busy"
+              :aria-label="`${current.game.title} weiterspielen`"
+              @click="change(paused, current, 'playing')"
+            >
+              Weiterspielen
+            </button>
+            <PlayedToday
+              v-else
+              v-model:note="drafts[current.gameId]"
+              :entry="current"
+              :disabled="busy"
+              :log="timeline.log"
+            >
+              <CompleteButton
+                class="button-secondary"
+                :title="current.game.title"
+                label="Abschließen"
+                :disabled="busy"
+                @complete="change(playing, current, 'completed')"
+              />
+              <button
+                type="button"
+                class="button-ghost"
+                :disabled="busy"
+                :aria-label="`${current.game.title} pausieren`"
+                @click="change(playing, current, 'paused')"
+              >
+                Pausieren
+              </button>
+            </PlayedToday>
+          </div>
+        </section>
+        <header v-else class="grid justify-items-start gap-5 tablet:pt-10">
+          <h1
+            ref="heading"
+            class="text-title leading-[0.94] tracking-[-0.055em] focus:outline-none"
+            tabindex="-1"
+          >
+            Gerade läuft nichts.
+          </h1>
+          <p class="text-lg text-stage-foreground">
+            {{
+              overview?.total === 0
+                ? "Such oben dein erstes Spiel und füge es hinzu."
+                : "Lass den Würfel ran oder nimm wieder auf, was noch liegt."
+            }}
+          </p>
+          <NuxtLink
+            v-if="overview?.total !== 0"
+            to="/next-game"
+            class="button inline-flex items-center gap-2"
+            ><AppIcon name="die" />Nächstes Spiel würfeln</NuxtLink
+          >
+        </header>
+
+        <section v-if="others.length" aria-labelledby="others-title">
+          <div class="mb-2 flex min-h-11 items-center justify-between gap-4">
+            <h2 id="others-title">{{ current ? "Auch angefangen" : "Pausiert" }}</h2>
+            <NuxtLink
+              v-if="firstHidden"
+              :to="{ path: '/library', query: { status: firstHidden.status } }"
+              class="button button-ghost more-link flex-none"
+              >{{ isPaused(firstHidden) ? "Alle pausierten" : "Alle laufenden"
+              }}<AppIcon name="forward"
+            /></NuxtLink>
+          </div>
+          <ul>
+            <LibraryEntryRow
+              v-for="entry in others.slice(0, maxOthers)"
+              :key="entry.gameId"
+              :entry="entry"
+              :meta="standing(entry)"
+              :disabled="busy"
+              @select="pick(entry)"
+            />
+          </ul>
+        </section>
+      </div>
+
+      <div v-if="timeline.failed.value" role="alert" class="text-stage-foreground">
+        <p>Dein Tagebuch konnte nicht geladen werden. Die Angaben oben sind unvollständig.</p>
+        <button type="button" class="button-secondary mt-3" @click="timeline.refresh()">
+          Erneut versuchen
+        </button>
+      </div>
+      <section v-if="lastYear" aria-labelledby="last-year-title">
+        <h2 id="last-year-title" class="mb-3">Vor einem Jahr um diese Zeit</h2>
+        <ul>
+          <TimelineEvent
+            :event="lastYear"
+            return-to="/dashboard"
+            @remove="timeline.remove(lastYear)"
+          />
+        </ul>
+      </section>
+    </template>
+    <GameCharts />
+  </div>
+</template>

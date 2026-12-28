@@ -1,13 +1,13 @@
-import RelatedGames from "../../app/components/RelatedGames.vue";
+import RelatedGames from "../../app/components/game/RelatedGames.vue";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import { render } from "vitest-browser-vue";
 import { defineComponent, h } from "vue";
-import GameSearchField from "../../app/components/GameSearchField.vue";
-import GameCover from "../../app/components/GameCover.vue";
-import GameDie from "../../app/components/GameDie.vue";
-import FavoriteButton from "../../app/components/FavoriteButton.vue";
-import PersonalReview from "../../app/components/PersonalReview.vue";
+import GameSearchField from "../../app/components/game/GameSearchField.vue";
+import GameCover from "../../app/components/game/GameCover.vue";
+import GameDie from "../../app/components/game/GameDie.vue";
+import FavoriteButton from "../../app/components/library/FavoriteButton.vue";
+import PersonalReview from "../../app/components/library/PersonalReview.vue";
 import DialogHarness from "./dialog-harness.vue";
 import type { LibraryEntryView } from "../../shared/library";
 
@@ -29,6 +29,7 @@ const entry: LibraryEntryView = {
   note: null,
   createdAt: "2026-01-01T00:00:00Z",
   updatedAt: "2026-01-01T00:00:00Z",
+  statusChangedAt: null,
 };
 
 describe("native removal dialog", () => {
@@ -74,7 +75,7 @@ describe("game search combobox", () => {
     vi.stubGlobal("$fetch", vi.fn().mockResolvedValue({ items: [hit], nextCursor: null }));
     const select = vi.fn();
     await render(GameSearchField, {
-      props: { query: "old query", enabled: true, onSelect: select },
+      props: { query: "old query", onSelect: select },
     });
     const input = page.getByRole("combobox", { name: "Spiele suchen" });
     await input.fill(" Hollow Knight ");
@@ -99,7 +100,7 @@ describe("game search combobox", () => {
     const search = vi.fn();
     const select = vi.fn();
     await render(GameSearchField, {
-      props: { query: "", enabled: true, onSearch: search, onSelect: select },
+      props: { query: "", onSearch: search, onSelect: select },
     });
     const input = page.getByRole("combobox");
     await input.fill(" Hollow Knight ");
@@ -121,7 +122,7 @@ describe("game search combobox", () => {
     const response = Promise.withResolvers<unknown>();
     vi.stubGlobal("$fetch", vi.fn().mockReturnValue(response.promise));
     const search = vi.fn();
-    await render(GameSearchField, { props: { query: "", enabled: true, onSearch: search } });
+    await render(GameSearchField, { props: { query: "", onSearch: search } });
     const input = page.getByRole("combobox");
     await input.fill("Hollow");
     const status = page.getByRole("status");
@@ -148,7 +149,7 @@ describe("game search combobox", () => {
   it("reopens dismissed suggestions with ArrowDown without loading them again", async () => {
     const fetch = vi.fn().mockResolvedValue({ items: [hit], nextCursor: null });
     vi.stubGlobal("$fetch", fetch);
-    await render(GameSearchField, { props: { query: "", enabled: true } });
+    await render(GameSearchField, { props: { query: "" } });
     const input = page.getByRole("combobox");
     await input.fill("Hollow");
     const option = page.getByRole("option", { name: "Hollow Knight" });
@@ -162,7 +163,7 @@ describe("game search combobox", () => {
 
   it("gives two search fields in one app distinct IDs", async () => {
     vi.stubGlobal("$fetch", vi.fn().mockResolvedValue({ items: [], nextCursor: null }));
-    const props = { query: "", enabled: true };
+    const props = { query: "" };
     await render(
       defineComponent(() => () => [h(GameSearchField, props), h(GameSearchField, props)]),
     );
@@ -185,7 +186,7 @@ describe("game search combobox", () => {
   ])("shows %s inside the popover and still offers all results", async (_, fetch, message) => {
     vi.stubGlobal("$fetch", fetch());
     const search = vi.fn();
-    await render(GameSearchField, { props: { query: "", enabled: true, onSearch: search } });
+    await render(GameSearchField, { props: { query: "", onSearch: search } });
     await page.getByRole("combobox").fill("Zzzz");
     await expect.element(page.getByText(message)).toBeVisible();
     await page.getByRole("option", { name: "Alle Ergebnisse für „Zzzz“ anzeigen" }).click();
@@ -220,14 +221,14 @@ describe("personal review", () => {
     const screen = await render(PersonalReview, {
       props: { rating: 7, note: null, disabled: false },
     });
-    const rating = page.getByLabelText("Bewertung (1–10)");
-    await expect.element(rating).toHaveValue("7");
-    await rating.selectOptions("9");
-    await rating.selectOptions("");
+    const rating = page.getByRole("button", { name: "7 von 10, Gut" });
+    await expect.element(rating).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("button", { name: "9 von 10, Bleibt hängen" }).click();
+    await page.getByRole("button", { name: "Bewertung entfernen" }).click();
     expect(screen.emitted("rate")).toEqual([[9], [null]]);
     await screen.rerender({ rating: 7, note: null, disabled: true });
     await screen.rerender({ rating: 7, note: null, disabled: false });
-    await expect.element(rating).toHaveValue("7");
+    await expect.element(rating).toHaveAttribute("aria-pressed", "true");
   });
 
   it("shows notes as plain text and counts code points against the limit", async () => {

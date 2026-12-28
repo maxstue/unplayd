@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import type { GameCardModel } from "../../shared/catalog";
-const props = defineProps<{ query: string; enabled: boolean }>();
+import type { GameCardModel } from "#shared/catalog";
+const props = defineProps<{ query: string }>();
 const emit = defineEmits<{
   search: [query: string];
   select: [game: GameCardModel, query: string];
+  clear: [];
 }>();
 const draft = ref(props.query);
 const focused = ref(false);
@@ -14,26 +15,16 @@ const active = ref<string | null>(null);
 const form = ref<HTMLFormElement>();
 const input = ref<HTMLInputElement>();
 const popover = ref<HTMLElement>();
+defineExpose({ focus: () => input.value?.focus() });
 const uid = useId();
 const inputId = `${uid}-input`;
 const listId = `${uid}-suggestions`;
 const hintId = `${uid}-hint`;
 // Dismissing only hides the popover, so reopening it with ArrowDown reuses the loaded suggestions.
 const suggestionsWanted = computed(
-  () =>
-    props.enabled &&
-    focused.value &&
-    draft.value.trim().length >= 3 &&
-    draft.value.trim() !== props.query.trim(),
+  () => focused.value && draft.value.trim() !== props.query.trim(),
 );
-const { items, status } = useGameSearch(
-  draft,
-  suggestionsWanted,
-  (term, _cursor, signal) =>
-    $fetch("/api/games/suggestions", { query: { query: term }, signal, retry: 0 }),
-  { debounceMs: 250 },
-);
-const matches = computed(() => items.value.slice(0, 5).map((hit) => hit.game));
+const { games: matches, status } = useGameSuggestions(draft, suggestionsWanted);
 const valid = computed(() => draft.value.trim().length >= 2 && draft.value.trim().length <= 200);
 // The popover shows every state of the current draft; "all results" is always its last option.
 const expanded = computed(
@@ -183,16 +174,24 @@ function focusout(event: FocusEvent) {
 
 <template>
   <form ref="form" role="search" class="relative" @submit.prevent="submit()" @focusout="focusout">
-    <label :for="inputId">Spiele suchen</label>
+    <label class="sr-only" :for="inputId">Spiele suchen</label>
     <div class="relative">
       <div
-        class="flex items-center gap-3 rounded-lg border border-input bg-card pr-[0.3rem] pl-3.5 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring"
+        class="flex items-center rounded-full bg-foreground/8 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring hover:bg-foreground/12"
       >
+        <button
+          type="submit"
+          class="grid w-11 flex-none place-items-center border-0 bg-transparent p-0 text-stage-foreground disabled:opacity-100"
+          aria-label="Suche starten"
+          :disabled="!valid"
+        >
+          <AppIcon name="search" />
+        </button>
         <input
           :id="inputId"
           ref="input"
           v-model="draft"
-          class="min-w-0 border-0 bg-transparent px-0 py-[0.8rem] text-md outline-none [&::-webkit-search-cancel-button]:hidden"
+          class="min-w-0 rounded-none border-0 bg-transparent py-0 pr-4 pl-0 text-md text-ellipsis outline-none placeholder:text-stage-foreground [&::-webkit-search-cancel-button]:hidden"
           type="search"
           role="combobox"
           aria-autocomplete="list"
@@ -200,7 +199,7 @@ function focusout(event: FocusEvent) {
           :aria-controls="listId"
           :aria-activedescendant="activeKey && optionId(activeKey)"
           name="query"
-          placeholder="Spielnamen eingeben …"
+          placeholder="Spiel suchen oder hinzufügen …"
           minlength="2"
           maxlength="200"
           autocomplete="off"
@@ -210,47 +209,22 @@ function focusout(event: FocusEvent) {
             focused = true;
             dismissed = false;
           "
+          @input="($event.target as HTMLInputElement).value || emit('clear')"
           @keydown="keydown"
         />
         <button
           v-if="draft"
           type="button"
-          class="grid min-w-11 place-items-center border-0 bg-transparent p-2 text-muted-foreground"
+          class="grid w-11 flex-none place-items-center border-0 bg-transparent p-0 text-stage-foreground"
           aria-label="Suchfeld leeren"
           @click="
             draft = '';
             dismiss();
             input?.focus();
+            emit('clear');
           "
         >
-          <svg
-            class="size-5 flex-none"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.8"
-            aria-hidden="true"
-          >
-            <path d="m6 6 12 12M6 18 18 6" />
-          </svg>
-        </button>
-        <button
-          type="submit"
-          class="grid min-w-11 place-items-center border-0 bg-transparent p-2 text-muted-foreground"
-          aria-label="Suche starten"
-          :disabled="!valid"
-        >
-          <svg
-            class="size-5 flex-none text-primary"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.8"
-            aria-hidden="true"
-          >
-            <circle cx="10.5" cy="10.5" r="7.5" />
-            <path d="m16 16 6 6" />
-          </svg>
+          <AppIcon name="close" />
         </button>
       </div>
       <!-- Options keep focus in the input: mousedown.prevent stops the blur before the click. -->
@@ -324,7 +298,7 @@ function focusout(event: FocusEvent) {
         </ul>
       </div>
     </div>
-    <p :id="hintId" class="mt-2 text-compact text-muted-foreground">
+    <p :id="hintId" class="sr-only">
       {{
         valid
           ? "Mit Enter oder der Lupe alle Treffer anzeigen."

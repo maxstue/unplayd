@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/maxstue/unplayd/apps/api/internal/auth"
@@ -32,16 +33,17 @@ type libraryGameDTO struct {
 type libraryEntryDTO struct {
 	ID string `json:"id"`
 	// Game is left out where the entry is embedded in a game response.
-	Game      *libraryGameDTO `json:"game,omitempty"`
-	GameID    string          `json:"gameId"`
-	Platform  *platformDTO    `json:"platform"`
-	Ownership string          `json:"ownership"`
-	Status    string          `json:"status"`
-	Favorite  bool            `json:"favorite"`
-	Rating    *int            `json:"rating"`
-	Note      *string         `json:"note"`
-	CreatedAt time.Time       `json:"createdAt"`
-	UpdatedAt time.Time       `json:"updatedAt"`
+	Game            *libraryGameDTO `json:"game,omitempty"`
+	GameID          string          `json:"gameId"`
+	Platform        *platformDTO    `json:"platform"`
+	Ownership       string          `json:"ownership"`
+	Status          string          `json:"status"`
+	Favorite        bool            `json:"favorite"`
+	Rating          *int            `json:"rating"`
+	Note            *string         `json:"note"`
+	CreatedAt       time.Time       `json:"createdAt"`
+	UpdatedAt       time.Time       `json:"updatedAt"`
+	StatusChangedAt *time.Time      `json:"statusChangedAt"`
 }
 
 type libraryPageDTO struct {
@@ -58,10 +60,12 @@ type addLibraryEntryDTO struct {
 // patchLibraryEntryDTO tells an absent field from an explicit null, which
 // removes the value.
 type patchLibraryEntryDTO struct {
-	Status   nullable[string] `json:"status"`
-	Favorite nullable[bool]   `json:"favorite"`
-	Rating   nullable[int]    `json:"rating"`
-	Note     nullable[string] `json:"note"`
+	Ownership  nullable[string] `json:"ownership"`
+	PlatformID nullable[string] `json:"platformId"`
+	Status     nullable[string] `json:"status"`
+	Favorite   nullable[bool]   `json:"favorite"`
+	Rating     nullable[int]    `json:"rating"`
+	Note       nullable[string] `json:"note"`
 }
 
 type nullable[T any] struct{ library.Change[T] }
@@ -118,24 +122,27 @@ func (a api) listLibrary(w http.ResponseWriter, r *http.Request) {
 }
 
 func parseLibraryFilter(rawQuery string) (library.Filter, string) {
-	values, message := singleValues(rawQuery, "status", "ownership", "platformId", "favorite", "limit", "cursor")
+	values, message := singleValues(rawQuery, "query", "status", "ownership", "platformId", "favorite", "playable", "sort", "limit", "cursor")
 	if message != "" {
 		return library.Filter{}, message
 	}
 	filter := library.Filter{
-		Status: values.Get("status"), Ownership: values.Get("ownership"), PlatformID: values.Get("platformId"),
-		Cursor: values.Get("cursor"), Limit: defaultLibraryLimit,
+		Query: strings.Join(strings.Fields(values.Get("query")), " "), Status: values.Get("status"), Ownership: values.Get("ownership"), PlatformID: values.Get("platformId"),
+		Sort: values.Get("sort"), Cursor: values.Get("cursor"), Limit: defaultLibraryLimit,
 	}
-	for _, name := range []string{"status", "ownership", "platformId", "cursor"} {
-		if values.Has(name) && values.Get(name) == "" {
+	for _, name := range []string{"query", "status", "ownership", "platformId", "sort", "cursor"} {
+		if values.Has(name) && strings.TrimSpace(values.Get(name)) == "" {
 			return library.Filter{}, name + " must not be empty."
 		}
 	}
-	if values.Has("favorite") {
-		if values.Get("favorite") != "true" {
-			return library.Filter{}, "favorite must be true when given."
+	for name, target := range map[string]*bool{"favorite": &filter.FavoritesOnly, "playable": &filter.PlayableOnly} {
+		if !values.Has(name) {
+			continue
 		}
-		filter.FavoritesOnly = true
+		if values.Get(name) != "true" {
+			return library.Filter{}, name + " must be true when given."
+		}
+		*target = true
 	}
 	if values.Has("limit") {
 		limit, err := strconv.Atoi(values.Get("limit"))
@@ -181,7 +188,10 @@ func (a api) updateLibraryEntry(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, http.StatusBadRequest, "invalid_request", message)
 		return
 	}
-	patch := library.Patch{Status: body.Status.Change, Favorite: body.Favorite.Change, Rating: body.Rating.Change, Note: body.Note.Change}
+	patch := library.Patch{
+		Ownership: body.Ownership.Change, PlatformID: body.PlatformID.Change, Status: body.Status.Change,
+		Favorite: body.Favorite.Change, Rating: body.Rating.Change, Note: body.Note.Change,
+	}
 	entry, err := a.library.Update(r.Context(), currentUser(r).ID, r.PathValue("gameId"), patch)
 	if err != nil {
 		a.fail(w, r, err)
@@ -205,6 +215,24 @@ func (a api) libraryOverview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"total": overview.Total, "statuses": overview.Statuses})
+}
+
+type platformCountDTO struct {
+	platformDTO
+	Games int `json:"games"`
+}
+
+func (a api) libraryStats(w http.ResponseWriter, r *http.Request) {
+	stats, err := a.library.Stats(r.Context(), currentUser(r).ID)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	platforms := make([]platformCountDTO, len(stats.Platforms))
+	for index, platform := range stats.Platforms {
+		platforms[index] = platformCountDTO{platformDTO(platform.Platform), platform.Games}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ownership": stats.Ownership, "ratings": stats.Ratings, "platforms": platforms})
 }
 
 func (a api) libraryPlatforms(w http.ResponseWriter, r *http.Request) {
@@ -295,6 +323,7 @@ func newLibraryEntryDTO(entry library.Entry, withGame bool) libraryEntryDTO {
 	dto := libraryEntryDTO{
 		ID: entry.ID, GameID: entry.Game.ID, Ownership: entry.Ownership, Status: entry.Status, Favorite: entry.Favorite,
 		Rating: entry.Rating, Note: entry.Note, CreatedAt: entry.CreatedAt, UpdatedAt: entry.UpdatedAt,
+		StatusChangedAt: entry.StatusChangedAt,
 	}
 	if withGame {
 		game := libraryGameDTO(entry.Game)

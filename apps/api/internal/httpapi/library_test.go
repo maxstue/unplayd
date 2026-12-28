@@ -92,6 +92,7 @@ func TestLibraryRoutesThroughPostgreSQL(t *testing.T) {
 	f.testLibraryWrites(t, game, add)
 	f.testEntryVisibility(t, game)
 	f.testLibraryReads(t, game, pc)
+	f.testLibraryEvents(t, game)
 	f.testLibraryValidation(t, game, add)
 	for range 2 {
 		if response := f.send(f.token, http.MethodDelete, "/library/"+game, ""); response.Code != http.StatusNoContent {
@@ -203,6 +204,14 @@ func (f *routeFixture) testLibraryWrites(t *testing.T, game, add string) {
 	if removed.Rating != nil || removed.Note != nil || removed.Status != "playing" || !removed.Favorite {
 		t.Fatalf("removed = %+v", removed)
 	}
+	wished := decode[libraryEntryDTO](t, f.send(f.token, http.MethodPatch, "/library/"+game, `{"ownership":"wishlist","platformId":null}`))
+	if wished.Ownership != "wishlist" || wished.Platform != nil || wished.Status != "playing" {
+		t.Fatalf("wished = %+v", wished)
+	}
+	owned := decode[libraryEntryDTO](t, f.send(f.token, http.MethodPatch, "/library/"+game, `{"ownership":"owned","platformId":"`+entry.Platform.ID+`"}`))
+	if owned.Ownership != "owned" || owned.Platform == nil || owned.Platform.ID != entry.Platform.ID {
+		t.Fatalf("owned = %+v", owned)
+	}
 }
 
 // testEntryVisibility checks that search and detail carry the caller's entry, and only theirs.
@@ -226,13 +235,20 @@ func (f *routeFixture) testEntryVisibility(t *testing.T, game string) {
 }
 
 func (f *routeFixture) testLibraryReads(t *testing.T, game, pc string) {
-	page := decode[libraryPageDTO](t, f.get("/library?favorite=true&status=playing&ownership=owned&platformId="+pc+"&limit=1"))
+	page := decode[libraryPageDTO](t, f.get("/library?query=+wild++witcher&favorite=true&playable=true&status=playing&ownership=owned&platformId="+pc+"&limit=1"))
 	if len(page.Items) != 1 || page.NextCursor != nil {
 		t.Fatalf("page = %+v", page)
+	}
+	if missing := decode[libraryPageDTO](t, f.get("/library?query=zelda")); len(missing.Items) != 0 {
+		t.Fatalf("missing = %+v", missing)
 	}
 	overview := decode[map[string]any](t, f.get("/library/overview"))
 	if overview["total"] != float64(1) || overview["statuses"].(map[string]any)["playing"] != float64(1) {
 		t.Fatalf("overview = %v", overview)
+	}
+	stats := decode[map[string]any](t, f.get("/library/stats"))
+	if len(stats["ratings"].([]any)) != 10 || stats["ownership"].(map[string]any)["owned"] != float64(1) || stats["platforms"].([]any)[0].(map[string]any)["id"] != pc {
+		t.Fatalf("stats = %v", stats)
 	}
 	platforms := decode[map[string][]platformDTO](t, f.get("/library/platforms"))
 	if len(platforms["items"]) != 1 || platforms["items"][0].ID != pc {
@@ -247,6 +263,23 @@ func (f *routeFixture) testLibraryReads(t *testing.T, game, pc string) {
 	}
 }
 
+func (f *routeFixture) testLibraryEvents(t *testing.T, game string) {
+	logged := f.send(f.token, http.MethodPost, "/library/events", `{"gameId":"`+game+`","note":"Found Ciri."}`)
+	assertEqual(t, "log status", logged.Code, http.StatusCreated)
+	events := func(query string) []libraryEventDTO {
+		return decode[map[string][]libraryEventDTO](t, f.get("/library/events"+query))["items"]
+	}
+	all := events("?gameId=" + game)
+	if len(all) != 3 || all[0].Kind != "played" || *all[0].Note != "Found Ciri." || all[0].Game.ID != game || all[1].Kind != "backlog" || all[2].Kind != "playing" {
+		t.Fatalf("events = %+v", all)
+	}
+	assertEqual(t, "events before 2020", len(events("?to=2020-01-01T00:00:00Z")), 0)
+	assertEqual(t, "events since 2020", len(events("?from=2020-01-01T00:00:00Z")), 3)
+	assertError(t, f.send(f.clerk.SessionToken(t, "user_second"), http.MethodPost, "/library/events", `{"gameId":"`+game+`"}`), http.StatusNotFound, "not_found")
+	assertEqual(t, "delete status", f.send(f.token, http.MethodDelete, "/library/events/"+all[0].ID, "").Code, http.StatusNoContent)
+	assertEqual(t, "events after delete", len(events("")), 2)
+}
+
 func (f *routeFixture) testLibraryValidation(t *testing.T, game, add string) {
 	for _, request := range [][3]string{
 		{http.MethodPost, "/library", `{"gameId":"` + game + `","ownership":"owned","status":"completed"}`},
@@ -258,17 +291,29 @@ func (f *routeFixture) testLibraryValidation(t *testing.T, game, add string) {
 		{http.MethodPatch, "/library/" + game, `{"rating":11}`},
 		{http.MethodPatch, "/library/" + game, `{"favorite":null}`},
 		{http.MethodPatch, "/library/" + game, `{"note":"x","extra":1}`},
+		{http.MethodPatch, "/library/" + game, `{"ownership":"borrowed"}`},
+		{http.MethodPatch, "/library/" + game, `{"ownership":null}`},
+		{http.MethodPatch, "/library/" + game, `{"platformId":"00000000-0000-4000-8000-000000000000"}`},
 		{http.MethodPatch, "/library/bad", `{"favorite":true}`},
 		{http.MethodDelete, "/library/1-1-1-1-1", ``},
 		{http.MethodGet, "/library?limit=0", ``},
 		{http.MethodGet, "/library?limit=no", ``},
 		{http.MethodGet, "/library?favorite=false", ``},
+		{http.MethodGet, "/library?playable=false", ``},
+		{http.MethodGet, "/library?query=+", ``},
 		{http.MethodGet, "/library?status=bad", ``},
 		{http.MethodGet, "/library?cursor=", ``},
-		{http.MethodGet, "/library?sort=title", ``},
+		{http.MethodGet, "/library?sort=rating", ``},
+		{http.MethodGet, "/library?sort=", ``},
 		{http.MethodGet, "/library?status=playing&status=paused", ``},
 		{http.MethodGet, "/library/next-game?platformId=", ``},
 		{http.MethodGet, "/library/next-game?excludeGameId=x", ``},
+		{http.MethodGet, "/library/events?gameId=x", ``},
+		{http.MethodGet, "/library/events?gameId=", ``},
+		{http.MethodGet, "/library/events?from=yesterday", ``},
+		{http.MethodPost, "/library/events", `{"gameId":"` + game + `","note":""}`},
+		{http.MethodPost, "/library/events", `{"gameId":"` + game + `","kind":"completed"}`},
+		{http.MethodDelete, "/library/events/x", ``},
 	} {
 		assertError(t, f.send(f.token, request[0], request[1], request[2]), http.StatusBadRequest, "invalid_request")
 	}

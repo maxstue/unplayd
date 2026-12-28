@@ -307,6 +307,110 @@
         "description": "Autocomplete searches games already stored in the catalog. Returns up to five ranked active parent games, including parents of matching child games. A query with no stored matches returns an empty list. No pagination is exposed; nextCursor is always null. Only query is accepted."
       }
     },
+    "/games/charts": {
+      "get": {
+        "operationId": "getGameCharts",
+        "summary": "Notable games the caller does not have yet",
+        "description": "Recent and upcoming releases and the games most people play now, from IGDB. Up to six games per chart; games in the caller's library are left out and no game repeats. The charts refresh once a day; without an IGDB answer the stored ones are returned, which may be empty.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GameCharts"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/games/charts/{chart}": {
+      "get": {
+        "operationId": "getGameChart",
+        "summary": "One chart, page by page",
+        "description": "All stored games of a chart from IGDB, at most 120, in the order GameCharts describes, including games in the caller's library. Only the first page refreshes a stale chart; a refresh between two pages may move games, so clients drop repeated ones.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "name": "chart",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": ["recent", "upcoming", "played"]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50,
+              "default": 24
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "description": "Opaque cursor from nextCursor; clients must not construct or interpret it. It is only meaningful for the same chart."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GameChartPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
     "/games/{gameId}": {
       "get": {
         "operationId": "getGame",
@@ -354,10 +458,21 @@
     "/library": {
       "get": {
         "operationId": "listLibrary",
-        "summary": "List the caller's library, newest first",
+        "summary": "List the caller's library",
         "parameters": [
           {
             "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "name": "query",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "description": "Only titles that contain every word, ignoring case."
           },
           {
             "name": "status",
@@ -395,6 +510,27 @@
             "description": "Only favorites."
           },
           {
+            "name": "playable",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["true"]
+            },
+            "description": "Leaves out the wishlist."
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["newest", "oldest", "title", "status_changed"],
+              "default": "newest"
+            },
+            "description": "newest and oldest order by when the game was added, status_changed by the latest status change."
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
@@ -414,7 +550,7 @@
               "minLength": 1,
               "maxLength": 512
             },
-            "description": "Opaque nextCursor, only valid with the same filters."
+            "description": "Opaque nextCursor, only valid with the same filters and sort."
           }
         ],
         "responses": {
@@ -543,6 +679,40 @@
         }
       }
     },
+    "/library/stats": {
+      "get": {
+        "operationId": "libraryStats",
+        "summary": "Count entries by ownership, rating and platform",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryStats"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
     "/library/platforms": {
       "get": {
         "operationId": "libraryPlatforms",
@@ -581,6 +751,7 @@
       "get": {
         "operationId": "nextGame",
         "summary": "Draw a random backlog game",
+        "description": "Games on the wishlist are never drawn.",
         "parameters": [
           {
             "$ref": "#/components/parameters/RequestId"
@@ -618,6 +789,162 @@
                 "schema": {
                   "$ref": "#/components/schemas/NextGame"
                 }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/library/events": {
+      "get": {
+        "operationId": "listLibraryEvents",
+        "summary": "The caller's timeline, newest first",
+        "description": "Every status change and logged evening of games in the library. Answers with the 1000 latest matches.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "name": "gameId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Only events of this game."
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "Only events at or after this time."
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "Only events before this time."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryEvents"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      },
+      "post": {
+        "operationId": "logPlayed",
+        "summary": "Log that a library game was played now",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LogPlayed"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryEvent"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/library/events/{eventId}": {
+      "delete": {
+        "operationId": "deleteLibraryEvent",
+        "summary": "Remove an event from the timeline",
+        "description": "The game's status stays as it is.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "name": "eventId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed or unknown",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
               }
             }
           },
@@ -677,7 +1004,7 @@
       },
       "patch": {
         "operationId": "updateLibraryEntry",
-        "summary": "Change status, favorite, rating or note",
+        "summary": "Change ownership, platform, status, favorite, rating or note",
         "parameters": [
           {
             "$ref": "#/components/parameters/RequestId"
@@ -992,6 +1319,104 @@
           "nextCursor": null
         }
       },
+      "ChartGame": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "game": {
+            "$ref": "#/components/schemas/Game"
+          },
+          "releasedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Midnight UTC of the first release day, or null when IGDB does not know the exact day."
+          }
+        },
+        "required": ["game", "releasedAt"]
+      },
+      "GameCharts": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "recent": {
+            "type": "array",
+            "maxItems": 6,
+            "items": {
+              "$ref": "#/components/schemas/ChartGame"
+            },
+            "description": "The most awaited games of the last 60 days, latest release first."
+          },
+          "upcoming": {
+            "type": "array",
+            "maxItems": 6,
+            "items": {
+              "$ref": "#/components/schemas/ChartGame"
+            },
+            "description": "The most awaited games of the next 120 days, next release first."
+          },
+          "played": {
+            "type": "array",
+            "maxItems": 6,
+            "items": {
+              "$ref": "#/components/schemas/ChartGame"
+            },
+            "description": "The games most people play now, most played first."
+          },
+          "refreshPending": {
+            "type": "boolean",
+            "description": "True while a refresh is still running; a later request finds its result."
+          }
+        },
+        "required": ["recent", "upcoming", "played", "refreshPending"]
+      },
+      "ListedChartGame": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "game": {
+            "$ref": "#/components/schemas/Game"
+          },
+          "releasedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Midnight UTC of the first release day, or null when IGDB does not know the exact day."
+          },
+          "libraryEntry": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EmbeddedLibraryEntry"
+              }
+            ],
+            "nullable": true,
+            "description": "The caller's entry, or null when the game is not in their library.",
+            "type": "object"
+          }
+        },
+        "required": ["game", "releasedAt", "libraryEntry"]
+      },
+      "GameChartPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ListedChartGame"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          },
+          "refreshPending": {
+            "type": "boolean",
+            "description": "True while a refresh is still running; a later request finds its result."
+          }
+        },
+        "required": ["items", "nextCursor", "refreshPending"]
+      },
       "RequestId": {
         "type": "string",
         "minLength": 1,
@@ -1185,6 +1610,12 @@
             "type": "string",
             "format": "date-time",
             "description": "Changes only when a value changes."
+          },
+          "statusChangedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "When the status last changed; null while no change is recorded."
           }
         },
         "required": [
@@ -1197,7 +1628,8 @@
           "rating",
           "note",
           "createdAt",
-          "updatedAt"
+          "updatedAt",
+          "statusChangedAt"
         ]
       },
       "LibraryEntry": {
@@ -1254,6 +1686,12 @@
           },
           "game": {
             "$ref": "#/components/schemas/LibraryGame"
+          },
+          "statusChangedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "When the status last changed; null while no change is recorded."
           }
         },
         "required": [
@@ -1267,7 +1705,8 @@
           "note",
           "createdAt",
           "updatedAt",
-          "game"
+          "game",
+          "statusChangedAt"
         ]
       },
       "LibraryPage": {
@@ -1311,8 +1750,17 @@
         "type": "object",
         "additionalProperties": false,
         "minProperties": 1,
-        "description": "Absent fields stay unchanged; null removes rating or note. Setting a value on an untracked active game first adds it to the wishlist; a patch that only removes values answers 404 there.",
+        "description": "Absent fields stay unchanged; null removes platform, rating or note. Setting a value on an untracked active game first adds it to the wishlist; a patch that only removes values answers 404 there.",
         "properties": {
+          "ownership": {
+            "$ref": "#/components/schemas/Ownership"
+          },
+          "platformId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Must be one of the game's platforms, unless it stays unchanged.",
+            "nullable": true
+          },
           "status": {
             "$ref": "#/components/schemas/PlayStatus"
           },
@@ -1371,6 +1819,65 @@
         },
         "required": ["total", "statuses"]
       },
+      "LibraryStats": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "ownership": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "owned": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "wishlist": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "subscription": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": ["owned", "wishlist", "subscription"]
+          },
+          "ratings": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "minItems": 10,
+            "maxItems": 10,
+            "description": "Entries per rating, from 1 to 10."
+          },
+          "platforms": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "games": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "required": ["id", "name", "games"]
+            },
+            "description": "Entries per platform, most first; entries without a platform are left out."
+          }
+        },
+        "required": ["ownership", "ratings", "platforms"]
+      },
       "LibraryPlatforms": {
         "type": "object",
         "additionalProperties": false,
@@ -1400,6 +1907,73 @@
           }
         },
         "required": ["entry"]
+      },
+      "LibraryEvent": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "game": {
+            "$ref": "#/components/schemas/LibraryGame"
+          },
+          "kind": {
+            "type": "string",
+            "enum": ["played", "backlog", "playing", "paused", "completed", "dropped"],
+            "description": "played is a logged evening, every other kind the status the game got."
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "nullable": true
+          },
+          "rating": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10,
+            "nullable": true,
+            "description": "The entry's current rating."
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": ["id", "game", "kind", "note", "rating", "occurredAt"]
+      },
+      "LibraryEvents": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 1000,
+            "items": {
+              "$ref": "#/components/schemas/LibraryEvent"
+            }
+          }
+        },
+        "required": ["items"]
+      },
+      "LogPlayed": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "gameId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "nullable": true
+          }
+        },
+        "required": ["gameId"]
       }
     },
     "headers": {

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { components } from "../../shared/generated/api";
 
@@ -31,7 +32,17 @@ const edition = { ...extra("Voidheart Edition", 0), kind: "edition" as const };
 const dlcs = ["Hidden Dreams", "The Grimm Troupe", "Lifeblood", "Godmaster"].map((title, index) =>
   extra(title, index + 1),
 );
-const catalog = [...games, edition, ...dlcs];
+const silksong = game("10000000-0000-4000-8000-000000000003", "Hollow Knight: Silksong");
+const hades = game("10000000-0000-4000-8000-000000000004", "Hades II");
+/** Enough new games for a second page. */
+const newGames = [
+  silksong,
+  games[0]!,
+  ...Array.from({ length: 28 }, (_, index) =>
+    game(`50000000-0000-4000-8000-0000000000${index + 10}`, `Neuheit ${index + 3}`),
+  ),
+];
+const catalog = [...new Set([...games, silksong, hades, edition, ...dlcs, ...newGames])];
 
 function stored(gameId: string, ownership: Stored["ownership"] = "owned"): Stored {
   return {
@@ -45,6 +56,7 @@ function stored(gameId: string, ownership: Stored["ownership"] = "owned"): Store
     note: null,
     createdAt: "2026-01-01T00:00:00Z",
     updatedAt: "2026-01-01T00:00:00Z",
+    statusChangedAt: null,
   };
 }
 function view({ platformId, ...entry }: Stored): Schemas["LibraryEntry"] {
@@ -63,11 +75,28 @@ function embedded(entry: Stored | undefined) {
   return rest;
 }
 
+type Event = Schemas["LibraryEvent"];
 let libraries: Record<string, Stored[]>;
+let events: Record<string, Event[]>;
+/** Records an event of a library game, as the API does for status changes and logged evenings. */
+function record(user: string, entry: Stored, kind: Event["kind"], note: string | null = null) {
+  const { game } = view(entry);
+  const event: Event = {
+    id: randomUUID(),
+    game,
+    kind,
+    note,
+    rating: entry.rating,
+    occurredAt: new Date().toISOString(),
+  };
+  events[user]!.unshift(event);
+  return event;
+}
 let failLibrary = false;
 let failDelete = false;
 let inactive = false;
 let pendingSearch = false;
+let showCharts = false;
 let pendingStoredSearch = false;
 let holdStatus = false;
 let failStatus = false;
@@ -76,10 +105,12 @@ function reset() {
   releaseStatus?.();
   releaseStatus = undefined;
   libraries = { alice: [stored(knight)], bob: [stored(celeste)] };
+  events = { alice: [], bob: [] };
   failLibrary = false;
   failDelete = false;
   inactive = false;
   pendingSearch = false;
+  showCharts = false;
   pendingStoredSearch = false;
   holdStatus = false;
   failStatus = false;
@@ -120,6 +151,7 @@ async function control(path: string, request: IncomingMessage, response: ServerR
       typeof config.pendingStoredSearch === "boolean"
         ? config.pendingStoredSearch
         : pendingStoredSearch;
+    showCharts = typeof config.showCharts === "boolean" ? config.showCharts : showCharts;
     failStatus = typeof config.failStatus === "boolean" ? config.failStatus : failStatus;
     holdStatus = typeof config.holdStatus === "boolean" ? config.holdStatus : holdStatus;
   } else if (path === "/control/state") {
@@ -157,6 +189,28 @@ function catalogRoute(path: string, url: URL, response: ServerResponse, entries:
       ...(refreshPending ? { refreshPending: true } : {}),
     });
   }
+  if (path === "/games/charts") {
+    return json(response, {
+      recent: showCharts ? [{ game: silksong, releasedAt: "2026-12-04T00:00:00Z" }] : [],
+      upcoming: [],
+      played: showCharts ? [{ game: hades, releasedAt: null }] : [],
+      refreshPending: false,
+    } satisfies Schemas["GameCharts"]);
+  }
+  const chart = path.match(/^\/games\/charts\/(\w+)$/)?.[1];
+  if (chart) {
+    const from = Number(url.searchParams.get("cursor") ?? 0);
+    const listed = showCharts && chart === "recent" ? newGames : [];
+    return json(response, {
+      items: listed.slice(from, from + 24).map((item) => ({
+        game: item,
+        releasedAt: "2026-12-04T00:00:00Z",
+        libraryEntry: byGame(item.id),
+      })),
+      nextCursor: from + 24 < listed.length ? String(from + 24) : null,
+      refreshPending: false,
+    } satisfies Schemas["GameChartPage"]);
+  }
   const found = catalog.find((item) => path === `/games/${item.id}`);
   if (!found) {
     return fail(response, 404);
@@ -169,6 +223,33 @@ function catalogRoute(path: string, url: URL, response: ServerResponse, entries:
         ]
       : [];
   return json(response, { game: found, children, libraryEntry: byGame(found.id) });
+}
+async function timeline(
+  path: string,
+  url: URL,
+  request: IncomingMessage,
+  response: ServerResponse,
+  user: string,
+) {
+  if (request.method === "POST") {
+    const { gameId, note } = await body(request);
+    const entry = libraries[user]!.find((item) => item.gameId === gameId);
+    return entry
+      ? json(response, record(user, entry, "played", note as string | null), 201)
+      : fail(response, 404);
+  }
+  if (request.method === "DELETE") {
+    events[user] = events[user]!.filter(({ id }) => path !== `/library/events/${id}`);
+    return json(response, null, 204);
+  }
+  const [gameId, from, to] = ["gameId", "from", "to"].map((name) => url.searchParams.get(name));
+  const items = events[user]!.filter(
+    ({ game, occurredAt }) =>
+      (!gameId || game.id === gameId) &&
+      (!from || new Date(occurredAt) >= new Date(from)) &&
+      (!to || new Date(occurredAt) < new Date(to)),
+  );
+  return json(response, { items });
 }
 async function library(
   path: string,
@@ -187,6 +268,22 @@ async function library(
     }
     return json(response, { total: entries.length, statuses });
   }
+  if (path === "/library/stats") {
+    const ownership = { owned: 0, wishlist: 0, subscription: 0 };
+    const ratings = Array.from({ length: 10 }, () => 0);
+    for (const item of entries) {
+      ownership[item.ownership]++;
+      if (item.rating) {
+        ratings[item.rating - 1]!++;
+      }
+    }
+    const games = entries.filter((item) => item.platformId).length;
+    return json(response, {
+      ownership,
+      ratings,
+      platforms: games ? [{ ...platform, games }] : [],
+    });
+  }
   if (path === "/library/platforms") {
     return json(response, { items: entries.some((item) => item.platformId) ? [platform] : [] });
   }
@@ -195,6 +292,7 @@ async function library(
     const candidates = entries.filter(
       (item) =>
         item.status === "backlog" &&
+        item.ownership !== "wishlist" &&
         (!has("platformId") || item.platformId === param("platformId")),
     );
     const drawn =
@@ -209,7 +307,11 @@ async function library(
       (item) =>
         (!has("status") || item.status === param("status")) &&
         (!has("platformId") || item.platformId === param("platformId")) &&
-        (!has("favorite") || item.favorite),
+        (!has("favorite") || item.favorite) &&
+        (!has("playable") || item.ownership !== "wishlist") &&
+        view(item)
+          .game.title.toLowerCase()
+          .includes(param("query")?.toLowerCase() ?? ""),
     );
     return json(response, { items: items.map(view), nextCursor: null });
   }
@@ -243,7 +345,12 @@ async function library(
         return fail(response, 503);
       }
     }
+    const statusChanged = "status" in input && input.status !== selected.status;
     Object.assign(selected, input);
+    if (statusChanged) {
+      selected.statusChangedAt = new Date().toISOString();
+      record(user, selected, selected.status);
+    }
     return json(response, view(selected));
   }
   if (request.method === "DELETE") {
@@ -251,6 +358,7 @@ async function library(
       return fail(response, 503);
     }
     libraries[user] = entries.filter((item) => item !== selected);
+    events[user] = events[user]!.filter(({ game }) => game.id !== gameId);
     return json(response, null, 204);
   }
   return selected ? json(response, view(selected)) : fail(response, 404);
@@ -278,6 +386,9 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
   }
   if (path.startsWith("/games")) {
     return catalogRoute(path, url, response, libraries[user]);
+  }
+  if (path.startsWith("/library/events")) {
+    return timeline(path, url, request, response, user);
   }
   return library(path, url, request, response, user);
 }

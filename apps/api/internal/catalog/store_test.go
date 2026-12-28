@@ -53,8 +53,9 @@ func platformNames(game Game) []string {
 
 var zelda = SourceGame{
 	Source: "igdb", ExternalID: "7346", Title: "The Legend of Zelda: Breath of the Wild", Kind: KindGame,
-	CoverURL:  "https://images.igdb.com/igdb/image/upload/t_cover_big/co3p2d.jpg",
-	Platforms: []SourcePlatform{{ExternalID: "130", Name: "Nintendo Switch"}, {ExternalID: "41", Name: "Wii U"}},
+	CoverURL:    "https://images.igdb.com/igdb/image/upload/t_cover_big/co3p2d.jpg",
+	BackdropURL: "https://images.igdb.com/igdb/image/upload/t_1080p/ar1.jpg",
+	Platforms:   []SourcePlatform{{ExternalID: "130", Name: "Nintendo Switch"}, {ExternalID: "41", Name: "Wii U"}},
 }
 
 func TestUpsertIsRepeatableAndKeepsCatalogIdentity(t *testing.T) {
@@ -79,6 +80,7 @@ func TestUpsertIsRepeatableAndKeepsCatalogIdentity(t *testing.T) {
 	}{
 		{"title change", func(g *SourceGame) { g.Title = "Zelda: BotW" }},
 		{"cover removal", func(g *SourceGame) { g.CoverURL = "" }},
+		{"backdrop removal", func(g *SourceGame) { g.BackdropURL = "" }},
 		{"platform removal", func(g *SourceGame) { g.Platforms = g.Platforms[:1] }},
 		{"platform addition", func(g *SourceGame) {
 			g.Platforms = append(g.Platforms, SourcePlatform{ExternalID: "6", Name: "PC (Microsoft Windows)"})
@@ -101,7 +103,8 @@ func TestUpsertIsRepeatableAndKeepsCatalogIdentity(t *testing.T) {
 
 func assertStoredZelda(t *testing.T, game Game) {
 	t.Helper()
-	if game.Title != zelda.Title || game.CoverURL == nil || *game.CoverURL != zelda.CoverURL || !game.IsActive {
+	if game.Title != zelda.Title || game.CoverURL == nil || *game.CoverURL != zelda.CoverURL ||
+		game.BackdropURL == nil || *game.BackdropURL != zelda.BackdropURL || !game.IsActive {
 		t.Fatalf("unexpected stored game: %+v", game)
 	}
 	if names := platformNames(game); len(names) != 2 || names[0] != "Nintendo Switch" || names[1] != "Wii U" {
@@ -114,7 +117,8 @@ func assertStoredZelda(t *testing.T, game Game) {
 
 func assertMatchesSource(t *testing.T, game Game, source SourceGame) {
 	t.Helper()
-	if game.Title != source.Title || (game.CoverURL == nil) != (source.CoverURL == "") || len(game.Platforms) != len(source.Platforms) {
+	if game.Title != source.Title || (game.CoverURL == nil) != (source.CoverURL == "") ||
+		(game.BackdropURL == nil) != (source.BackdropURL == "") || len(game.Platforms) != len(source.Platforms) {
 		t.Fatalf("stored metadata does not match the source: %+v", game)
 	}
 }

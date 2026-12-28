@@ -1240,6 +1240,12 @@
           "game": {
             "$ref": "#/components/schemas/Game"
           },
+          "backdropUrl": {
+            "type": "string",
+            "format": "uri",
+            "nullable": true,
+            "description": "Wide image for the background of the game's page."
+          },
           "children": {
             "type": "array",
             "items": {
@@ -1258,7 +1264,7 @@
             "type": "object"
           }
         },
-        "required": ["game", "children", "libraryEntry"]
+        "required": ["game", "backdropUrl", "children", "libraryEntry"]
       },
       "GameSearchHit": {
         "type": "object",

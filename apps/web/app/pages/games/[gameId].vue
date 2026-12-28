@@ -314,10 +314,15 @@ useCommands(() => {
 
 <template>
   <section>
-    <PageBackground :loading="!shown && !error" :src="shown?.coverUrl" />
+    <PageBackground
+      :loading="!shown && !error"
+      :src="shown?.coverUrl"
+      :backdrop="detail?.backdropUrl"
+    />
     <NuxtLink
       :to="returnTo ?? { path: '/dashboard', query: { query: route.query.query } }"
-      class="mb-4 inline-flex min-h-11 items-center text-sm text-stage-foreground"
+      class="inline-flex min-h-11 items-center text-sm text-stage-foreground"
+      :class="error ? 'mb-4' : 'mb-(--backdrop-gap)'"
       >{{ backLabel }}</NuxtLink
     >
     <header

@@ -374,17 +374,23 @@ func (q *Queries) GameIDByExternalID(ctx context.Context, arg GameIDByExternalID
 }
 
 const insertGame = `-- name: InsertGame :one
-INSERT INTO games (title, cover_url, kind) VALUES ($1, $2, $3) RETURNING id
+INSERT INTO games (title, cover_url, backdrop_url, kind) VALUES ($1, $2, $3, $4) RETURNING id
 `
 
 type InsertGameParams struct {
-	Title    string
-	CoverUrl *string
-	Kind     string
+	Title       string
+	CoverUrl    *string
+	BackdropUrl *string
+	Kind        string
 }
 
 func (q *Queries) InsertGame(ctx context.Context, arg InsertGameParams) (string, error) {
-	row := q.db.QueryRow(ctx, insertGame, arg.Title, arg.CoverUrl, arg.Kind)
+	row := q.db.QueryRow(ctx, insertGame,
+		arg.Title,
+		arg.CoverUrl,
+		arg.BackdropUrl,
+		arg.Kind,
+	)
 	var id string
 	err := row.Scan(&id)
 	return id, err
@@ -448,7 +454,7 @@ func (q *Queries) InsertRefreshJob(ctx context.Context, arg InsertRefreshJobPara
 
 const loadGames = `-- name: LoadGames :many
 
-SELECT g.id, g.title, g.kind, g.parent_id, parent.title AS parent_title, g.cover_url, g.is_active, g.updated_at,
+SELECT g.id, g.title, g.kind, g.parent_id, parent.title AS parent_title, g.cover_url, g.backdrop_url, g.is_active, g.updated_at,
     p.id AS platform_id, p.name AS platform_name
 FROM games g
 LEFT JOIN games parent ON parent.id = g.parent_id
@@ -465,6 +471,7 @@ type LoadGamesRow struct {
 	ParentID     *string
 	ParentTitle  *string
 	CoverUrl     *string
+	BackdropUrl  *string
 	IsActive     bool
 	UpdatedAt    time.Time
 	PlatformID   *string
@@ -489,6 +496,7 @@ func (q *Queries) LoadGames(ctx context.Context, ids []string) ([]LoadGamesRow, 
 			&i.ParentID,
 			&i.ParentTitle,
 			&i.CoverUrl,
+			&i.BackdropUrl,
 			&i.IsActive,
 			&i.UpdatedAt,
 			&i.PlatformID,
@@ -783,14 +791,16 @@ func (q *Queries) TouchSearchQuery(ctx context.Context, queryKey string) error {
 }
 
 const updateGame = `-- name: UpdateGame :exec
-UPDATE games SET title = $1::text, cover_url = $2::text, kind = $3::text, updated_at = now()
-WHERE id = $4::uuid AND (title IS DISTINCT FROM $1::text OR cover_url IS DISTINCT FROM $2::text
-    OR kind IS DISTINCT FROM $3::text OR $5::boolean)
+UPDATE games SET title = $1::text, cover_url = $2::text,
+    backdrop_url = $3::text, kind = $4::text, updated_at = now()
+WHERE id = $5::uuid AND (title IS DISTINCT FROM $1::text OR cover_url IS DISTINCT FROM $2::text
+    OR backdrop_url IS DISTINCT FROM $3::text OR kind IS DISTINCT FROM $4::text OR $6::boolean)
 `
 
 type UpdateGameParams struct {
 	Title            string
 	CoverUrl         *string
+	BackdropUrl      *string
 	Kind             string
 	ID               string
 	PlatformsChanged bool
@@ -801,6 +811,7 @@ func (q *Queries) UpdateGame(ctx context.Context, arg UpdateGameParams) error {
 	_, err := q.db.Exec(ctx, updateGame,
 		arg.Title,
 		arg.CoverUrl,
+		arg.BackdropUrl,
 		arg.Kind,
 		arg.ID,
 		arg.PlatformsChanged,

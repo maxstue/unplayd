@@ -44,6 +44,9 @@
   --stage-opacity: 0.34;
   --stage-brightness: 1;
   --shadow-color: rgb(0 0 0 / 45%);
+  /* Room above a game's title that shows its picture. */
+  --backdrop-gap: clamp(5rem, 17vw, 14rem);
+  --backdrop-brightness: 0.8;
 }
 @media (prefers-color-scheme: light) {
   :root {
@@ -73,6 +76,7 @@
     --die-shadow: #8c8c8c;
     --stage-opacity: 0.32;
     --stage-brightness: 1.45;
+    --backdrop-brightness: 1;
     --shadow-color: rgb(0 0 0 / 20%);
   }
 }
@@ -423,6 +427,35 @@
     @variant max-phone {
       width: calc(100% - 2rem);
     }
+  }
+  /* Picture of a game at the top of its page. It melts into the page on every side, is faint behind
+     the navigation so text stays readable on any picture, and ends where the title starts. */
+  .backdrop {
+    --gap-end: calc(9rem + var(--backdrop-gap));
+    --side: clamp(1.5rem, 24vw, 32rem);
+    height: calc(var(--gap-end) + clamp(3rem, 11vw, 9rem));
+    filter: brightness(var(--backdrop-brightness));
+    mask-image:
+      linear-gradient(
+        rgb(0 0 0 / 12%),
+        rgb(0 0 0 / 32%) 7rem,
+        rgb(0 0 0 / 85%) 13rem,
+        rgb(0 0 0 / 80%) calc(var(--gap-end) - 3rem),
+        rgb(0 0 0 / 28%) calc(var(--gap-end) + 2rem),
+        transparent
+      ),
+      linear-gradient(
+        90deg,
+        transparent,
+        rgb(0 0 0 / 35%) calc(var(--side) * 0.4),
+        rgb(0 0 0 / 85%) calc(var(--side) * 0.8),
+        #000 calc(var(--side) * 1.2),
+        #000 calc(100% - var(--side) * 1.2),
+        rgb(0 0 0 / 85%) calc(100% - var(--side) * 0.8),
+        rgb(0 0 0 / 35%) calc(100% - var(--side) * 0.4),
+        transparent
+      );
+    mask-composite: intersect;
   }
   /* Covers stand on a line that runs through neighbors without a gap and fades after the last. */
   .shelf {

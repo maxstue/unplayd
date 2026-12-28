@@ -101,10 +101,16 @@ func TestSearchRejectsMalformedParametersBeforeTheCatalog(t *testing.T) {
 }
 
 func TestDetailPassesThePathIDAndGroupsChildren(t *testing.T) {
-	games := &fakeCatalog{detail: catalog.Detail{Game: parent, Children: []catalog.ChildGroup{{Kind: catalog.KindExpansion, Games: []catalog.Game{child}}}}}
+	backdrop := "https://images.igdb.com/igdb/image/upload/t_1080p/ar1.jpg"
+	game := parent
+	game.BackdropURL = &backdrop
+	games := &fakeCatalog{detail: catalog.Detail{Game: game, Children: []catalog.ChildGroup{{Kind: catalog.KindExpansion, Games: []catalog.Game{child}}}}}
 	body := decode[gameDetailDTO](t, serve(newTestHandler(games), http.MethodGet, "/games/"+parent.ID, ""))
 	if games.detailID != parent.ID || body.Game.ID != parent.ID || len(body.Children) != 1 || body.Children[0].Games[0].Parent.ID != parent.ID {
 		t.Fatalf("detail id %q body %+v", games.detailID, body)
+	}
+	if body.BackdropURL == nil || *body.BackdropURL != backdrop {
+		t.Fatalf("backdrop = %v, want %s", body.BackdropURL, backdrop)
 	}
 }
 

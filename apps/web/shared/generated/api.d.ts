@@ -365,6 +365,11 @@ export interface components {
         };
         GameDetail: {
             game: components["schemas"]["Game"];
+            /**
+             * Format: uri
+             * @description Wide image for the background of the game's page.
+             */
+            backdropUrl: string | null;
             /** @description Active children grouped by kind in GameKind order; empty for children. */
             children: components["schemas"]["ChildGroup"][];
             /** @description The caller's entry, or null when the game is not in their library. */

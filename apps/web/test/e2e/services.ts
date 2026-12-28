@@ -222,7 +222,12 @@ function catalogRoute(path: string, url: URL, response: ServerResponse, entries:
           { kind: "dlc", games: dlcs },
         ]
       : [];
-  return json(response, { game: found, children, libraryEntry: byGame(found.id) });
+  return json(response, {
+    game: found,
+    backdropUrl: null,
+    children,
+    libraryEntry: byGame(found.id),
+  });
 }
 async function timeline(
   path: string,

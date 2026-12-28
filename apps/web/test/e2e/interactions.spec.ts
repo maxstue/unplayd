@@ -1145,14 +1145,14 @@ test("a list of new games loads on while scrolling and keeps the place", async (
   await expect(last).toBeInViewport();
 });
 
-test("the opened cover travels to the game page and back to its place", async ({
+test("the opened cover travels to the game page before its details are loaded", async ({
   page,
   request,
 }) => {
   await request.post(`${fixture}/config`, { data: { showCharts: true } });
   await page.goto("/dashboard");
   // Records whether the cover was on both pages of each view transition.
-  await page.evaluate(() => {
+  await page.evaluate((id) => {
     const travels: boolean[] = [];
     Object.assign(window, { travels });
     const start = document.startViewTransition.bind(document);
@@ -1163,12 +1163,12 @@ test("the opened cover travels to the game page and back to its place", async ({
           .getAnimations()
           .map(({ effect }) => (effect as KeyframeEffect).pseudoElement);
         travels.push(
-          ["old", "new"].every((side) => parts.includes(`::view-transition-${side}(cover)`)),
+          ["old", "new"].every((side) => parts.includes(`::view-transition-${side}(cover-${id})`)),
         );
       });
       return transition;
     };
-  });
+  }, "10000000-0000-4000-8000-000000000004");
   const travels = () => page.evaluate(() => (window as unknown as { travels: boolean[] }).travels);
   const game = page.getByRole("link", { name: /Hades II/ });
   // The page must not need the game's details to show its cover.
@@ -1180,9 +1180,6 @@ test("the opened cover travels to the game page and back to its place", async ({
   await expect(page.getByRole("heading", { name: "Hades II" })).toBeVisible();
   await expect.poll(travels).toEqual([true]);
   await expect(page.getByText("Spieldetails werden geladen")).toBeHidden();
-  await page.goBack();
-  await expect(game).toBeInViewport();
-  await expect.poll(travels).toEqual([true, true]);
 });
 
 test("a list of games recovers from a failed page and rejects unknown lists", async ({

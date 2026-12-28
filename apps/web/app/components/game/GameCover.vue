@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { travelingCovers, type TravelingCover } from "../../utils/coverTravel";
 type Variant = "card" | "row" | "shelf" | "hero" | "dialog";
 const props = withDefaults(
   defineProps<{
@@ -27,22 +26,20 @@ const fallbacks: Record<Variant, string> = {
   dialog: "p-[0.3rem] text-[0.65rem]",
 };
 const root = useTemplateRef<HTMLElement>("root");
-watchEffect(
-  (onCleanup) => {
-    if (!root.value || !props.travels) {
-      return;
+const openedGame = useOpenedGame();
+// A page may show a game twice, and a name used twice cancels the whole view transition. So a
+// cover inside a link only gets its name when that link is opened.
+const named = ref(false);
+onMounted(() => {
+  const link = root.value?.closest("a");
+  named.value = !link;
+  link?.addEventListener("click", () => {
+    if (props.travels) {
+      named.value = true;
+      openedGame.value = { id: props.travels, title: props.title, coverUrl: props.src };
     }
-    const cover: TravelingCover = {
-      id: props.travels,
-      title: props.title,
-      coverUrl: props.src,
-      element: root.value,
-    };
-    travelingCovers.add(cover);
-    onCleanup(() => travelingCovers.delete(cover));
-  },
-  { flush: "post" },
-);
+  });
+});
 const failed = ref(false);
 watch(
   () => props.src,
@@ -57,13 +54,14 @@ watch(
     ref="root"
     class="relative aspect-3/4 w-full overflow-hidden bg-muted after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:border after:border-foreground/12"
     :class="frames[variant]"
+    :style="travels && named && { viewTransitionName: `cover-${travels}` }"
   >
     <img
       v-if="src && !failed"
       :src="src"
       alt=""
       class="size-full object-cover"
-      loading="lazy"
+      :loading="variant === 'hero' ? 'eager' : 'lazy'"
       width="264"
       height="352"
       referrerpolicy="no-referrer"

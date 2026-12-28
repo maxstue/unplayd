@@ -55,6 +55,8 @@ const (
 	msgUnknownGame = "game is unknown or inactive"
 	// msgUnavailablePlatform rejects platforms the catalog does not list for a game.
 	msgUnavailablePlatform = "platform is not available for this game"
+	// msgUnknownOwnership rejects ownerships other than the listed ones.
+	msgUnknownOwnership = "ownership must be one of %s"
 )
 
 var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
@@ -206,7 +208,7 @@ func (s *Store) Add(ctx context.Context, userID string, request AddRequest) (ent
 		request.PlatformID = &id
 	}
 	if !slices.Contains(ownerships, request.Ownership) {
-		return Entry{}, false, invalid("ownership must be one of %s", strings.Join(ownerships, ", "))
+		return Entry{}, false, invalid(msgUnknownOwnership, strings.Join(ownerships, ", "))
 	}
 	if entry, err := get(ctx, s.q, userID, request.GameID); !errors.Is(err, ErrNotFound) {
 		if err != nil {
@@ -275,45 +277,13 @@ func (s *Store) Update(ctx context.Context, userID, gameID string, patch Patch) 
 	var entry Entry
 	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
-		key := librarydb.LockEntryParams{UserID: userID, GameID: gameID}
-		current, err := q.LockEntry(ctx, key)
-		if errors.Is(err, pgx.ErrNoRows) {
-			if !patch.setsValue() {
-				return ErrNotFound
-			}
-			if _, err := q.InsertEntry(ctx, librarydb.InsertEntryParams{UserID: userID, GameID: gameID, Ownership: "wishlist"}); err != nil {
-				return err
-			}
-			// Also finds an entry a concurrent request inserted meanwhile.
-			current, err = q.LockEntry(ctx, key)
-			if errors.Is(err, pgx.ErrNoRows) {
-				return invalid(msgUnknownGame)
-			}
-		}
+		current, err := lockOrAdd(ctx, q, userID, gameID, patch.setsValue())
 		if err != nil {
 			return err
 		}
 		if next := patch.apply(current); !sameValues(next, current) {
-			// An unchanged platform stays valid when the catalog drops it.
-			if !equal(next.PlatformID, current.PlatformID) {
-				available, err := q.GameAvailability(ctx, librarydb.GameAvailabilityParams{GameID: gameID, PlatformID: next.PlatformID})
-				if err != nil {
-					return err
-				}
-				if !available.PlatformAvailable {
-					return invalid(msgUnavailablePlatform)
-				}
-			}
-			if err := q.UpdateEntry(ctx, librarydb.UpdateEntryParams{
-				UserID: userID, GameID: gameID, Ownership: next.Ownership, PlatformID: next.PlatformID,
-				Status: next.Status, Favorite: next.Favorite, Rating: next.Rating, Note: next.Note,
-			}); err != nil {
+			if err := save(ctx, q, userID, gameID, current, next); err != nil {
 				return err
-			}
-			if next.Status != current.Status {
-				if err := q.InsertStatusEvent(ctx, librarydb.InsertStatusEventParams{UserID: userID, GameID: gameID, Status: next.Status}); err != nil {
-					return err
-				}
 			}
 		}
 		entry, err = get(ctx, q, userID, gameID)
@@ -322,12 +292,58 @@ func (s *Store) Update(ctx context.Context, userID, gameID string, patch Patch) 
 	return entry, err
 }
 
+// lockOrAdd locks the user's entry for the transaction. An untracked game is
+// first added to the wishlist if add is set and fails with ErrNotFound otherwise.
+func lockOrAdd(ctx context.Context, q *librarydb.Queries, userID, gameID string, add bool) (librarydb.LockEntryRow, error) {
+	key := librarydb.LockEntryParams{UserID: userID, GameID: gameID}
+	current, err := q.LockEntry(ctx, key)
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return current, err
+	}
+	if !add {
+		return current, ErrNotFound
+	}
+	if _, err := q.InsertEntry(ctx, librarydb.InsertEntryParams{UserID: userID, GameID: gameID, Ownership: "wishlist"}); err != nil {
+		return current, err
+	}
+	// Also finds an entry a concurrent request inserted meanwhile.
+	current, err = q.LockEntry(ctx, key)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return current, invalid(msgUnknownGame)
+	}
+	return current, err
+}
+
+// save writes the changed values of a locked entry and records a new status as an event.
+func save(ctx context.Context, q *librarydb.Queries, userID, gameID string, current, next librarydb.LockEntryRow) error {
+	// An unchanged platform stays valid when the catalog drops it.
+	if !equal(next.PlatformID, current.PlatformID) {
+		available, err := q.GameAvailability(ctx, librarydb.GameAvailabilityParams{GameID: gameID, PlatformID: next.PlatformID})
+		if err != nil {
+			return err
+		}
+		if !available.PlatformAvailable {
+			return invalid(msgUnavailablePlatform)
+		}
+	}
+	if err := q.UpdateEntry(ctx, librarydb.UpdateEntryParams{
+		UserID: userID, GameID: gameID, Ownership: next.Ownership, PlatformID: next.PlatformID,
+		Status: next.Status, Favorite: next.Favorite, Rating: next.Rating, Note: next.Note,
+	}); err != nil {
+		return err
+	}
+	if next.Status == current.Status {
+		return nil
+	}
+	return q.InsertStatusEvent(ctx, librarydb.InsertStatusEventParams{UserID: userID, GameID: gameID, Status: next.Status})
+}
+
 func (p Patch) validate() error {
 	switch {
 	case !p.Ownership.Set && !p.PlatformID.Set && !p.Status.Set && !p.Favorite.Set && !p.Rating.Set && !p.Note.Set:
 		return invalid("at least one of ownership, platformId, status, favorite, rating or note is required")
 	case p.Ownership.Set && (p.Ownership.Value == nil || !slices.Contains(ownerships, *p.Ownership.Value)):
-		return invalid("ownership must be one of %s", strings.Join(ownerships, ", "))
+		return invalid(msgUnknownOwnership, strings.Join(ownerships, ", "))
 	case p.Status.Set && (p.Status.Value == nil || !slices.Contains(Statuses, *p.Status.Value)):
 		return invalid("status must be one of %s", strings.Join(Statuses, ", "))
 	case p.Favorite.Set && p.Favorite.Value == nil:
@@ -490,7 +506,7 @@ func (f *Filter) params(userID string) (librarydb.ListEntriesParams, error) {
 	case f.Status != "" && !slices.Contains(Statuses, f.Status):
 		return librarydb.ListEntriesParams{}, invalid("status must be one of %s", strings.Join(Statuses, ", "))
 	case f.Ownership != "" && !slices.Contains(ownerships, f.Ownership):
-		return librarydb.ListEntriesParams{}, invalid("ownership must be one of %s", strings.Join(ownerships, ", "))
+		return librarydb.ListEntriesParams{}, invalid(msgUnknownOwnership, strings.Join(ownerships, ", "))
 	case f.Limit < 1 || f.Limit > MaxLimit:
 		return librarydb.ListEntriesParams{}, invalid("limit must be from 1 to %d", MaxLimit)
 	}

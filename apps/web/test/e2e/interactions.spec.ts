@@ -1027,11 +1027,8 @@ test("a logged evening shows on the overview, in the diary and on the game page"
   const note = "Endlich an den Mantis Lords vorbei.";
   const played = page.getByRole("button", { name: "Heute gespielt" });
   const dialog = page.getByRole("dialog", { name: "Heute gespielt" });
-  const field = dialog.getByLabel("Wie weit bist du gekommen?");
+  const field = dialog.getByLabel("Notiz (optional)");
   await played.click();
-  await expect(field).toBeHidden();
-  await dialog.getByRole("button", { name: "Notiz hinzufügen" }).click();
-  await expect(field).toBeFocused();
   await field.fill(note);
   await field.press("Escape");
   await expect(dialog).toBeHidden();

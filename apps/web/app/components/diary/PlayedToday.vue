@@ -15,20 +15,13 @@ const note = computed({
 const tooLong = computed(() => [...note.value.trim()].length > eventNoteMaxLength);
 const id = useId();
 const dialog = useTemplateRef<HTMLDialogElement>("dialog");
-const field = useTemplateRef<HTMLTextAreaElement>("field");
 const submit = useTemplateRef<HTMLButtonElement>("submit");
-const withNote = ref(Boolean(note.value));
 const failed = ref(false);
 // Selecting text may end outside of the dialog, which is no click on the backdrop.
 const pressedBackdrop = ref(false);
 function open() {
   failed.value = false;
   dialog.value?.showModal();
-}
-async function addNote() {
-  withNote.value = true;
-  await nextTick();
-  field.value?.focus();
 }
 async function save() {
   if (tooLong.value || props.disabled) {
@@ -43,7 +36,6 @@ async function save() {
     return;
   }
   note.value = "";
-  withNote.value = false;
   // The button is enabled again by then, so the closing dialog can give the focus back to it.
   await nextTick();
   dialog.value?.close();
@@ -79,27 +71,16 @@ async function save() {
             </p>
           </div>
         </div>
-        <button
-          v-if="!withNote"
-          type="button"
-          class="button-secondary mt-6"
-          :disabled="disabled"
-          @click="addNote()"
-        >
-          Notiz hinzufügen
-        </button>
-        <!-- Unfolds from where the button was. -->
-        <div
-          v-else
-          class="mt-6 motion-safe:transition-[clip-path,opacity] motion-safe:duration-250 motion-safe:ease-out motion-safe:[clip-path:inset(-0.5rem)] motion-safe:starting:opacity-0 motion-safe:starting:[clip-path:inset(0_60%_50%_0)]"
-        >
-          <label class="font-medium" :for="`${id}-note`">Wie weit bist du gekommen?</label>
+        <div class="mt-6">
+          <label class="font-medium" :for="`${id}-note`"
+            >Notiz <span class="font-normal text-muted-foreground">(optional)</span></label
+          >
           <textarea
             :id="`${id}-note`"
-            ref="field"
             v-model="note"
             class="block field-sizing-content resize-none leading-snug"
             rows="2"
+            placeholder="Wie weit bist du gekommen?"
             :aria-invalid="tooLong"
             :aria-describedby="tooLong ? `${id}-error` : undefined"
             :disabled="disabled"

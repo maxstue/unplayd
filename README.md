@@ -30,7 +30,7 @@ Der Katalog verwendet standardmäßig drei Sekunden Verbindungsaufbau, zwei Seku
 
 ## Telemetrie
 
-Ohne die folgenden Variablen verlässt nichts die Anwendung. Lokal gehen Traces, Logs und Metriken mit `vp run local:up` an das Aspire Dashboard (<http://localhost:18888>).
+Ohne die folgenden Variablen verlässt nichts die Anwendung. Lokal startet `vp run dev:otel` das Aspire Dashboard (<http://localhost:18888>) und dann `vp run dev` mit Export dorthin. `vp run db:down` beendet auch das Dashboard.
 
 | Variable                      | App      | Wirkung                                                                                        |
 | ----------------------------- | -------- | ---------------------------------------------------------------------------------------------- |
@@ -40,6 +40,6 @@ Ohne die folgenden Variablen verlässt nichts die Anwendung. Lokal gehen Traces,
 | `OTEL_EXPORTER_OTLP_HEADERS`  | API, Web | Für PostHog: `Authorization=Bearer%20<Projekt-Token>`.                                         |
 | `HOG_PERSONAL_API_KEY`        | Web      | Nur beim Build: lädt die Sourcemaps des Browsers zu PostHog hoch.                              |
 
-Railway baut Web mit [Railpack](https://railpack.com) aus GitHub, ohne Dockerfile (`railpack.json`). `apps/web/Dockerfile` gilt nur für `vp run local:up`. `HOG_PERSONAL_API_KEY` ist ein persönlicher PostHog-Schlüssel, der nur `error_tracking:write` darf. Schlägt der Upload fehl, bricht der Build ab und die alte Version bleibt online.
+Railway baut Web mit [Railpack](https://railpack.com) aus GitHub, ohne Dockerfile. `HOG_PERSONAL_API_KEY` ist ein persönlicher PostHog-Schlüssel, der nur `error_tracking:write` darf. Schlägt der Upload fehl, bricht der Build ab und die alte Version bleibt online.
 
 Der Browser sendet Ereignisse nur an die eigene Domain (`/ingest/e/`); der Nuxt-Server leitet sie ohne Cookies weiter. Es gibt keine Analytics-Cookies, keinen Browser-Speicher und keine Personenprofile. Suchbegriffe, Notizen und Seitentitel werden nicht übertragen. Im PostHog-Projekt muss „Cookieless server hash mode“ eingeschaltet sein, sonst verwirft PostHog die Browser-Ereignisse.

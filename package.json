@@ -4,6 +4,8 @@
   "type": "module",
   "scripts": {
     "dev": "vp run --filter \"@unplayd/*\" --parallel dev",
+    "dev:otel": "vp run otel:up && OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 vp run dev",
+    "otel:up": "infisical run --env=dev --path=/API --path=/External_Services/Postgres -- docker compose up --detach otel",
     "db:up": "infisical run --env=dev --path=/API --path=/External_Services/Postgres -- docker compose up --wait postgres",
     "dev:api": "vp run @unplayd/api#dev",
     "build": "vp run --filter \"@unplayd/*\" build",
@@ -28,13 +30,11 @@
     "dev:web": "vp run @unplayd/web#dev",
     "preview:web": "vp run @unplayd/web#preview",
     "check:repo": "vp run format:repo:check",
-    "format:repo": "vp fmt package.json pnpm-workspace.yaml .infisical.yaml README.md renovate.json posthog.json railpack.json contracts infra .railway .github redocly.yaml compose.yaml apps/api/package.json",
-    "format:repo:check": "vp fmt --check package.json pnpm-workspace.yaml .infisical.yaml README.md renovate.json posthog.json railpack.json contracts infra .railway .github redocly.yaml compose.yaml apps/api/package.json",
+    "format:repo": "vp fmt package.json pnpm-workspace.yaml .infisical.yaml README.md renovate.json posthog.json contracts infra .railway .github redocly.yaml compose.yaml apps/api/package.json",
+    "format:repo:check": "vp fmt --check package.json pnpm-workspace.yaml .infisical.yaml README.md renovate.json posthog.json contracts infra .railway .github redocly.yaml compose.yaml apps/api/package.json",
     "lint:web": "vp run @unplayd/web#lint",
     "format:web": "vp run @unplayd/web#format",
-    "db:down": "infisical run --env=dev --path=/API --path=/External_Services/Postgres -- docker compose down",
-    "local:up": "vp run db:up && vp run db:migrate && infisical run --env=dev --path=/Web --path=/API --path=/External_Services/Postgres -- docker compose --profile apps up --build --wait",
-    "local:down": "infisical run --env=dev --path=/Web --path=/API --path=/External_Services/Postgres -- docker compose --profile apps down"
+    "db:down": "infisical run --env=dev --path=/API --path=/External_Services/Postgres -- docker compose --profile otel down"
   },
   "devDependencies": {
     "openapi-typescript": "7.13.0",

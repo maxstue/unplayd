@@ -85,9 +85,10 @@ export default defineRailway(() => {
     // Web builds from the workspace root: it needs the root manifests and lockfile.
     source: source(),
     build: {
-      // Railpack reads the Node and pnpm versions from .node-version and package.json. The build
-      // and start commands are in railpack.json. apps/web/Dockerfile is only for compose.yaml.
+      // Railpack reads the Node and pnpm versions from .node-version and package.json.
       builder: "RAILPACK",
+      dockerfilePath: null,
+      buildCommand: "pnpm run build:web",
       watchPatterns: [
         "/apps/web/**",
         // Web consumes the api contract (generated types in apps/web/shared/generated).
@@ -97,15 +98,16 @@ export default defineRailway(() => {
         "/pnpm-workspace.yaml",
         "/.node-version",
         "/.dockerignore",
-        "/railpack.json",
         "/posthog.json",
         // Part of the workspace, so the frozen workspace install resolves.
         "/apps/api/package.json",
       ],
     },
-    deploy: { sleepApplication },
+    deploy: { startCommand: "node apps/web/.output/server/index.mjs", sleepApplication },
     healthcheck: "/api/health",
     env: {
+      // Leaves development packages out of the image.
+      RAILPACK_PRUNE_DEPS: "1",
       HOST: host,
       PORT: String(ports.web),
       NUXT_APP_ORIGIN: "https://${{RAILWAY_PUBLIC_DOMAIN}}",

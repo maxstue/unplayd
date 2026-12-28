@@ -23,9 +23,20 @@ import { chartIds } from "#shared/catalog";
 const propagator = new W3CTraceContextPropagator();
 const uuid = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi;
 /** Pages and own endpoints by route. Any other path could hold anything and stays out of metrics. */
-const knownRoute = new RegExp(
-  `^/(?:account|api/account|charts/(?:${chartIds.join("|")})|dashboard|diary|diary/stats|games/\\{gameId\\}|library|next-game|sign-in|sign-up)?$`,
-);
+const knownRoutes = new Set([
+  "/",
+  "/account",
+  "/api/account",
+  "/dashboard",
+  "/diary",
+  "/diary/stats",
+  "/games/{gameId}",
+  "/library",
+  "/next-game",
+  "/sign-in",
+  "/sign-up",
+  ...chartIds.map((chart) => `/charts/${chart}`),
+]);
 /** Paths without telemetry: liveness probes, build assets and the analytics relay. */
 export const withoutTelemetry = /^\/(?:api\/health(?:\/|$)|_nuxt\/|ingest\/|favicon\.svg$)/;
 
@@ -124,7 +135,7 @@ export function traceRequest(event: H3Event) {
       "http.request.method": event.method,
       "http.response.status_code": status,
       // Each path that is no route would become a time series of its own.
-      ...(event.context.apiRoute || knownRoute.test(route) ? { "http.route": route } : {}),
+      ...(event.context.apiRoute || knownRoutes.has(route) ? { "http.route": route } : {}),
     });
   };
   res.once("finish", end);

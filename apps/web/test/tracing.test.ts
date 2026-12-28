@@ -4,6 +4,12 @@ import { createServer, type RequestListener } from "node:http";
 import type { AddressInfo } from "node:net";
 import { logs, metrics, SpanStatusCode, trace } from "@opentelemetry/api";
 import {
+  AggregationTemporality,
+  InMemoryMetricExporter,
+  MeterProvider,
+  PeriodicExportingMetricReader,
+} from "@opentelemetry/sdk-metrics";
+import {
   InMemorySpanExporter,
   SimpleSpanProcessor,
   TracerProvider,
@@ -118,6 +124,49 @@ describe("request spans", () => {
   it("only pass a valid incoming trace on when tracing is off", async () => {
     expect(await request("/api/library")).toEqual({});
     expect(await request("/api/library", { traceparent })).toEqual({ traceparent });
+  });
+});
+
+describe("request metrics", () => {
+  function recordMetrics() {
+    const exporter = new InMemoryMetricExporter(AggregationTemporality.DELTA);
+    const reader = new PeriodicExportingMetricReader({ exporter });
+    metrics.setGlobalMeterProvider(new MeterProvider({ readers: [reader] }));
+    return async () => {
+      await reader.forceFlush();
+      const points = exporter
+        .getMetrics()
+        .flatMap(({ scopeMetrics }) => scopeMetrics.flatMap((scope) => scope.metrics))
+        .flatMap(({ dataPoints }) => dataPoints.map(({ attributes }) => attributes));
+      exporter.reset();
+      return points;
+    };
+  }
+
+  it("count requests whose trace is not sampled and send nothing while idle", async () => {
+    recordSpans();
+    const collect = recordMetrics();
+    await request(`/api/games/${randomUUID()}`, { traceparent: traceparent.replace(/01$/, "00") });
+    await vi.waitFor(async () =>
+      expect(await collect()).toEqual([
+        {
+          "http.request.method": "GET",
+          "http.response.status_code": 200,
+          "http.route": "/api/games/{gameId}",
+        },
+      ]),
+    );
+    expect(await collect()).toEqual([]);
+  });
+
+  it.each([401, 403, 404])("leave out the path of a request rejected with %i", async (status) => {
+    const collect = recordMetrics();
+    await request("/api/anything", {}, status);
+    await vi.waitFor(async () =>
+      expect(await collect()).toEqual([
+        { "http.request.method": "GET", "http.response.status_code": status },
+      ]),
+    );
   });
 });
 

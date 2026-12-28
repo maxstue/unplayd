@@ -97,29 +97,29 @@ export function traceRequest(event: H3Event) {
     },
     parent,
   );
-  if (!span.isRecording()) {
-    return;
+  if (span.isRecording()) {
+    event.context.trace = trace.setSpan(parent, span);
+    Object.assign(event.node.req.headers, traceHeaders(event));
   }
-  event.context.trace = trace.setSpan(parent, span);
-  Object.assign(event.node.req.headers, traceHeaders(event));
   const { res } = event.node;
   const startedAt = performance.now();
   const end = () => {
     res.off("finish", end);
     res.off("close", end);
-    span.setAttribute("http.response.status_code", res.statusCode);
+    const status = res.statusCode;
+    span.setAttribute("http.response.status_code", status);
     if (typeof event.context.requestId === "string") {
       span.setAttribute("request.id", event.context.requestId);
     }
-    if (res.statusCode >= 500) {
+    if (status >= 500) {
       span.setStatus({ code: SpanStatusCode.ERROR });
     }
     span.end();
     requestDuration().record((performance.now() - startedAt) / 1000, {
       "http.request.method": event.method,
-      "http.response.status_code": res.statusCode,
-      // Unknown paths are left out: each one would become a time series of its own.
-      ...(res.statusCode === 404 ? {} : { "http.route": route }),
+      "http.response.status_code": status,
+      // Rejected requests can have any path, and each path would become a time series of its own.
+      ...(status >= 400 && status < 500 ? {} : { "http.route": route }),
     });
   };
   res.once("finish", end);

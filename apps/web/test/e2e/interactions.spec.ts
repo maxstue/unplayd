@@ -1145,6 +1145,46 @@ test("a list of new games loads on while scrolling and keeps the place", async (
   await expect(last).toBeInViewport();
 });
 
+test("the opened cover travels to the game page and back to its place", async ({
+  page,
+  request,
+}) => {
+  await request.post(`${fixture}/config`, { data: { showCharts: true } });
+  await page.goto("/dashboard");
+  // Records whether the cover was on both pages of each view transition.
+  await page.evaluate(() => {
+    const travels: boolean[] = [];
+    Object.assign(window, { travels });
+    const start = document.startViewTransition.bind(document);
+    document.startViewTransition = (update) => {
+      const transition = start(update);
+      void transition.ready.then(() => {
+        const parts = document
+          .getAnimations()
+          .map(({ effect }) => (effect as KeyframeEffect).pseudoElement);
+        travels.push(
+          ["old", "new"].every((side) => parts.includes(`::view-transition-${side}(cover)`)),
+        );
+      });
+      return transition;
+    };
+  });
+  const travels = () => page.evaluate(() => (window as unknown as { travels: boolean[] }).travels);
+  const game = page.getByRole("link", { name: /Hades II/ });
+  // The page must not need the game's details to show its cover.
+  await page.route("**/api/games/10000000-*", async (route) => {
+    await expect.poll(travels).toEqual([true]);
+    await route.continue();
+  });
+  await game.click();
+  await expect(page.getByRole("heading", { name: "Hades II" })).toBeVisible();
+  await expect.poll(travels).toEqual([true]);
+  await expect(page.getByText("Spieldetails werden geladen")).toBeHidden();
+  await page.goBack();
+  await expect(game).toBeInViewport();
+  await expect.poll(travels).toEqual([true, true]);
+});
+
 test("a list of games recovers from a failed page and rejects unknown lists", async ({
   page,
   request,
@@ -1169,15 +1209,23 @@ test("a list of games recovers from a failed page and rejects unknown lists", as
   expect((await page.goto("/charts/best"))?.status()).toBe(404);
 });
 
-test("a diary entry is only deleted after a second click", async ({ page, request }) => {
+test("a diary entry is only deleted after confirming it in the dialog", async ({
+  page,
+  request,
+}) => {
   await startKnight(request);
   await page.goto("/diary");
   const entries = page.getByRole("main").getByRole("listitem");
   await expect(entries).toHaveCount(1);
   await entries.hover();
   await entries.getByRole("button", { name: /^Eintrag löschen/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Eintrag löschen?" });
+  await dialog.getByRole("button", { name: "Abbrechen" }).click();
+  await expect(dialog).toBeHidden();
   await expect(entries).toHaveCount(1);
-  await entries.getByRole("button", { name: /^Eintrag wirklich löschen/ }).click();
+  await expect(entries.getByRole("button", { name: /^Eintrag löschen/ })).toBeFocused();
+  await entries.getByRole("button", { name: /^Eintrag löschen/ }).click();
+  await dialog.getByRole("button", { name: "Eintrag löschen" }).click();
   await expect(toast(page, "Eintrag gelöscht.")).toBeVisible();
   await expect(entries).toHaveCount(0);
   await page.reload();

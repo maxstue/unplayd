@@ -36,6 +36,10 @@ const backLabel = computed(() => {
 });
 const id = route.params.gameId as string;
 const { data: detail, status, error, refresh } = useLazyFetch<GameDetailView>(`/api/games/${id}`);
+// Opened from its cover, the page starts with what the cover already showed.
+const openedGame = useOpenedGame();
+const preview = openedGame.value?.id === id ? openedGame.value : null;
+const shown = computed(() => detail.value?.game ?? (error.value ? null : preview));
 // The user's entry comes with the game. Writes on this page replace it, `null` after a removal.
 const writtenEntry = ref<LibraryEntryView | null>();
 const entry = computed<LibraryEntryView | null>({
@@ -87,7 +91,7 @@ const review = useTemplateRef<{ dirty: boolean }>("review");
 const { userId } = useAuth();
 // Signing out must always leave the page.
 const { asking, settle } = useLeaveGuard(() => !!userId.value && !!review.value?.dirty);
-useHead({ title: () => `${detail.value?.game.title ?? "Spieldetails"} · Unplayd` });
+useHead({ title: () => `${shown.value?.title ?? "Spieldetails"} · Unplayd` });
 
 /**
  * Writes everything but the status. Without an entry, the first write adds the game to the wishlist
@@ -310,12 +314,47 @@ useCommands(() => {
 
 <template>
   <section>
-    <PageBackground :loading="!detail && !error" :src="detail?.game.coverUrl" />
+    <PageBackground :loading="!shown && !error" :src="shown?.coverUrl" />
     <NuxtLink
       :to="returnTo ?? { path: '/dashboard', query: { query: route.query.query } }"
       class="mb-4 inline-flex min-h-11 items-center text-sm text-stage-foreground"
       >{{ backLabel }}</NuxtLink
     >
+    <header
+      v-if="shown"
+      class="grid grid-cols-[clamp(min(7rem,32vw),21vw,15rem)_minmax(0,1fr)] items-end gap-x-[clamp(1.125rem,4.4vw,3.5rem)] gap-y-6"
+    >
+      <GameCover :src="shown.coverUrl" :title="shown.title" variant="hero" :travels="id" />
+      <div class="grid justify-items-start gap-3">
+        <NuxtLink
+          v-if="detail?.game.parent"
+          class="text-sm"
+          :to="{
+            path: `/games/${detail.game.parent.id}`,
+            query: { query: route.query.query, returnTo: returnTo ?? undefined },
+          }"
+          >Hauptspiel: {{ detail.game.parent.title }}</NuxtLink
+        >
+        <h1
+          ref="titleHeading"
+          class="text-[clamp(1.75rem,6.2vw,5.25rem)] leading-[0.94] tracking-[-0.055em] wrap-anywhere focus:outline-none"
+          tabindex="-1"
+        >
+          {{ shown.title }}
+        </h1>
+        <p v-if="detail" class="leading-snug text-stage-foreground">
+          {{
+            entry
+              ? `${ownershipLabels[entry.ownership]} · ${entry.platform?.name ?? "Ohne Plattformzuordnung"}`
+              : detail.game.platforms.map((platform) => platform.name).join(" · ") ||
+                "Keine Plattformangabe"
+          }}
+        </p>
+        <p v-if="entry?.rating" class="text-note/snug font-medium">
+          {{ entry.rating }}, {{ ratingWords[entry.rating] }}
+        </p>
+      </div>
+    </header>
     <output v-if="status === 'pending'" class="state-message">
       Spieldetails werden geladen …
     </output>
@@ -335,45 +374,6 @@ useCommands(() => {
       </button>
     </div>
     <template v-else-if="detail">
-      <header
-        class="grid grid-cols-[clamp(min(7rem,32vw),21vw,15rem)_minmax(0,1fr)] items-end gap-x-[clamp(1.125rem,4.4vw,3.5rem)] gap-y-6"
-      >
-        <GameCover
-          :src="detail.game.coverUrl"
-          :title="detail.game.title"
-          variant="hero"
-          :travels="id"
-        />
-        <div class="grid justify-items-start gap-3">
-          <NuxtLink
-            v-if="detail.game.parent"
-            class="text-sm"
-            :to="{
-              path: `/games/${detail.game.parent.id}`,
-              query: { query: route.query.query, returnTo: returnTo ?? undefined },
-            }"
-            >Hauptspiel: {{ detail.game.parent.title }}</NuxtLink
-          >
-          <h1
-            ref="titleHeading"
-            class="text-[clamp(1.75rem,6.2vw,5.25rem)] leading-[0.94] tracking-[-0.055em] wrap-anywhere focus:outline-none"
-            tabindex="-1"
-          >
-            {{ detail.game.title }}
-          </h1>
-          <p class="leading-snug text-stage-foreground">
-            {{
-              entry
-                ? `${ownershipLabels[entry.ownership]} · ${entry.platform?.name ?? "Ohne Plattformzuordnung"}`
-                : detail.game.platforms.map((platform) => platform.name).join(" · ") ||
-                  "Keine Plattformangabe"
-            }}
-          </p>
-          <p v-if="entry?.rating" class="text-note/snug font-medium">
-            {{ entry.rating }}, {{ ratingWords[entry.rating] }}
-          </p>
-        </div>
-      </header>
       <p v-if="!detail.game.isActive" class="notice mt-6">
         Dieses Spiel ist im Katalog nicht mehr aktiv und kann nicht hinzugefügt werden.
       </p>

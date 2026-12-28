@@ -20,7 +20,7 @@ watchEffect(() => {
   <div
     class="pointer-events-none absolute inset-x-0 top-0 -z-10 h-160 max-h-[150vw] overflow-hidden mask-[linear-gradient(#000,#000c_35%,#0005_68%,transparent)] [view-transition-name:stage]"
     aria-hidden="true"
-    data-stage
+    :data-stage="loading ? 'loading' : 'ready'"
   >
     <!-- Blurring a quarter-size image and scaling it up looks the same and costs far less. -->
     <img

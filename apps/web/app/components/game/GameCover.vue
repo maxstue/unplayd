@@ -1,11 +1,12 @@
 <script setup lang="ts">
+import { travelingCovers, type TravelingCover } from "../../utils/coverTravel";
 type Variant = "card" | "row" | "shelf" | "hero" | "dialog";
 const props = withDefaults(
   defineProps<{
     src: string | null;
     title: string;
     variant?: Variant;
-    /** Lets the cover travel between pages; set the game's ID on one cover per page and game. */
+    /** Lets the cover travel between pages; the game's ID. */
     travels?: string;
   }>(),
   { variant: "card", travels: undefined },
@@ -25,6 +26,23 @@ const fallbacks: Record<Variant, string> = {
   hero: "p-4 text-lg",
   dialog: "p-[0.3rem] text-[0.65rem]",
 };
+const root = useTemplateRef<HTMLElement>("root");
+watchEffect(
+  (onCleanup) => {
+    if (!root.value || !props.travels) {
+      return;
+    }
+    const cover: TravelingCover = {
+      id: props.travels,
+      title: props.title,
+      coverUrl: props.src,
+      element: root.value,
+    };
+    travelingCovers.add(cover);
+    onCleanup(() => travelingCovers.delete(cover));
+  },
+  { flush: "post" },
+);
 const failed = ref(false);
 watch(
   () => props.src,
@@ -36,9 +54,9 @@ watch(
 
 <template>
   <div
+    ref="root"
     class="relative aspect-3/4 w-full overflow-hidden bg-muted after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:border after:border-foreground/12"
     :class="frames[variant]"
-    :style="travels && { viewTransitionName: `cover-${travels}` }"
   >
     <img
       v-if="src && !failed"

@@ -46,7 +46,7 @@ watch(userId, (current, previous) => {
     <a class="fixed -top-20 left-4 z-100 bg-card p-4 focus:top-4" href="#main-content"
       >Zum Inhalt</a
     >
-    <header class="app-header z-30 tablet:sticky tablet:top-0">
+    <header class="app-header z-30 tablet:sticky tablet:top-0 tablet:[view-transition-name:header]">
       <div
         class="page-width flex flex-wrap items-center gap-x-6 max-tablet:gap-x-2 stage:flex-nowrap"
       >
@@ -61,7 +61,7 @@ watch(userId, (current, previous) => {
         <nav
           v-if="signedIn"
           aria-label="Hauptnavigation"
-          class="app-tabs flex gap-1 max-tablet:fixed max-tablet:inset-x-0 max-tablet:bottom-0 max-tablet:z-40 max-tablet:gap-0 max-tablet:bg-background max-tablet:px-2 max-tablet:pb-[env(safe-area-inset-bottom)] tablet:mr-auto"
+          class="app-tabs flex gap-1 max-tablet:fixed max-tablet:inset-x-0 max-tablet:bottom-0 max-tablet:z-40 max-tablet:gap-0 max-tablet:bg-background max-tablet:px-2 max-tablet:pb-[env(safe-area-inset-bottom)] max-tablet:[view-transition-name:tabs] tablet:mr-auto"
         >
           <NuxtLink
             v-for="item in sections"

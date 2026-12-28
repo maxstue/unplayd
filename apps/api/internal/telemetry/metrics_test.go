@@ -46,3 +46,13 @@ func TestMetricsAreExportedOnlyWhenThereIsSomethingNew(t *testing.T) {
 	flush(1)
 	flush(1)
 }
+
+func TestMetricsCanBeTurnedOff(t *testing.T) {
+	reader, err := newMetricReader(t.Context(), func(string) string { return "none" })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := reader.(*sdkmetric.ManualReader); !ok {
+		t.Fatalf("reader = %T, want one that never exports", reader)
+	}
+}

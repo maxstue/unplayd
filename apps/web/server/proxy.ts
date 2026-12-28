@@ -122,7 +122,8 @@ type Session = ReturnType<typeof requireSession>;
 type Failure = "timeout" | "transport" | "parsing" | "http";
 
 function reportFailure(event: H3Event, startedAt: number, outcome: Failure, status: number | null) {
-  log(event, "WARN", `API call failed: ${status ?? outcome}`, {
+  const { pathname } = getRequestURL(event);
+  log(event, "WARN", `API call failed: ${event.method} ${pathname} ${status ?? outcome}`, {
     outcome,
     status,
     durationMs: Math.round(performance.now() - startedAt),
@@ -160,6 +161,8 @@ function route(event: H3Event, requestId: string) {
   if (!match) {
     throw publicError(404, requestId);
   }
+  // Tells the request metrics that the path is a route.
+  event.context.apiRoute = true;
   if (!match[1].includes(event.method)) {
     setResponseHeader(event, "Allow", match[1].join(", "));
     throw publicError(405, requestId);
@@ -343,8 +346,11 @@ async function send(
  * their body (and `Retry-After` on 503), anything else becomes a 401 or 503 without details.
  */
 async function forwardedError(event: H3Event, response: Response, call: UpstreamCall) {
-  reportFailure(call.event, call.startedAt, "http", response.status);
   const error = passedStatuses.has(response.status) ? await errorBody(response) : undefined;
+  // Answers such as "not found" or "already tracked" are part of normal use.
+  if (!error || response.status >= 500) {
+    reportFailure(call.event, call.startedAt, "http", response.status);
+  }
   if (!error) {
     return publicError(response.status === 401 ? 401 : 503, call.requestId);
   }

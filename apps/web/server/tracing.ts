@@ -18,11 +18,16 @@ import { BatchLogRecordProcessor, LoggerProvider } from "@opentelemetry/sdk-logs
 import { MeterProvider, PeriodicExportingMetricReader } from "@opentelemetry/sdk-metrics";
 import { BatchSpanProcessor, TracerProvider } from "@opentelemetry/sdk-trace";
 import { getHeader, getRequestURL, type H3Event } from "h3";
+import { chartIds } from "#shared/catalog";
 
 const propagator = new W3CTraceContextPropagator();
 const uuid = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi;
+/** Pages and own endpoints by route. Any other path could hold anything and stays out of metrics. */
+const knownRoute = new RegExp(
+  `^/(?:account|api/account|charts/(?:${chartIds.join("|")})|dashboard|diary|diary/stats|games/\\{gameId\\}|library|next-game|sign-in|sign-up)?$`,
+);
 /** Paths without telemetry: liveness probes, build assets and the analytics relay. */
-export const untraced = /^\/(?:api\/health(?:\/|$)|_nuxt\/|ingest\/|favicon\.svg$)/;
+export const withoutTelemetry = /^\/(?:api\/health(?:\/|$)|_nuxt\/|ingest\/|favicon\.svg$)/;
 
 /**
  * Exports spans, logs and metrics as configured by the standard `OTEL_*` variables. Off unless
@@ -74,8 +79,8 @@ function requestDuration() {
 }
 
 /**
- * Records the server span and the duration of a request until its response is done, continuing a valid incoming
- * `traceparent`. IDs in the path are replaced in the span name; the query string can carry search
+ * Records the server span and the duration of a request until its response is done, continuing a
+ * valid incoming `traceparent`. IDs in the path are replaced in the span name; the query string can carry search
  * text and is left out. Requests that a page makes to its own server while rendering become child
  * spans, because Nuxt forwards the headers of the page request to them.
  * Without {@link setupTelemetry} nothing is recorded.
@@ -84,7 +89,7 @@ function requestDuration() {
  */
 export function traceRequest(event: H3Event) {
   const path = getRequestURL(event).pathname;
-  if (untraced.test(path)) {
+  if (withoutTelemetry.test(path)) {
     return;
   }
   const route = path.replaceAll(uuid, "{gameId}");
@@ -118,8 +123,8 @@ export function traceRequest(event: H3Event) {
     requestDuration().record((performance.now() - startedAt) / 1000, {
       "http.request.method": event.method,
       "http.response.status_code": status,
-      // Rejected requests can have any path, and each path would become a time series of its own.
-      ...(status >= 400 && status < 500 ? {} : { "http.route": route }),
+      // Each path that is no route would become a time series of its own.
+      ...(event.context.apiRoute || knownRoute.test(route) ? { "http.route": route } : {}),
     });
   };
   res.once("finish", end);

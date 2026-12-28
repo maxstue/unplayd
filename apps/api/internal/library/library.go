@@ -232,6 +232,9 @@ func (s *Store) Add(ctx context.Context, userID string, request AddRequest) (ent
 	if err != nil {
 		return Entry{}, false, err
 	}
+	if inserted > 0 {
+		count(ctx, gamesAdded, attribute.String("ownership", request.Ownership))
+	}
 	if entry, err = get(ctx, s.q, userID, request.GameID); err != nil {
 		if errors.Is(err, ErrNotFound) {
 			return Entry{}, false, invalid(msgUnknownGame)
@@ -242,7 +245,6 @@ func (s *Store) Add(ctx context.Context, userID string, request AddRequest) (ent
 		// A concurrent request added the game first.
 		return entry, false, matches(entry, request)
 	}
-	count(ctx, gamesAdded, attribute.String("ownership", entry.Ownership))
 	return entry, true, nil
 }
 
@@ -676,12 +678,11 @@ func (s *Store) NextGame(ctx context.Context, userID, platformID, excludeGameID 
 		*field.target = &id
 	}
 	row, err := s.q.NextGame(ctx, params)
-	found := !errors.Is(err, pgx.ErrNoRows)
-	if found && err != nil {
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return nil, err
 	}
-	count(ctx, nextGameDraws, attribute.Bool("found", found), attribute.Bool("redraw", excludeGameID != ""))
-	if !found {
+	count(ctx, nextGameDraws, attribute.Bool("found", err == nil), attribute.Bool("redraw", excludeGameID != ""))
+	if err != nil {
 		return nil, nil
 	}
 	entry := newEntry(librarydb.GetEntryRow(row))

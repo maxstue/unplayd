@@ -14,7 +14,7 @@ var withoutBodySizes = sdkmetric.NewView(
 	sdkmetric.Stream{Aggregation: sdkmetric.AggregationDrop{}},
 )
 
-// newMetricReader exports metrics once a minute, or never with OTEL_METRICS_EXPORTER=none.
+// newMetricReader exports metrics once a minute over OTLP/HTTP, whatever OTEL_EXPORTER_OTLP_PROTOCOL says, or never with OTEL_METRICS_EXPORTER=none.
 func newMetricReader(ctx context.Context, getenv func(string) string) (sdkmetric.Reader, error) {
 	if getenv("OTEL_METRICS_EXPORTER") == "none" {
 		return sdkmetric.NewManualReader(), nil

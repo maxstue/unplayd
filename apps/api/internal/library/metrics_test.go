@@ -43,6 +43,13 @@ func TestUsageIsCountedWithoutUsersOrGames(t *testing.T) {
 	if _, err := f.store.LogPlayed(t.Context(), f.user, owned, ptr("Nice")); err != nil {
 		t.Fatal(err)
 	}
+	// Rejected changes do not count.
+	if _, _, err := f.store.Add(t.Context(), f.user, library.AddRequest{GameID: f.user, Ownership: "owned"}); err == nil {
+		t.Fatal("an unknown game was added")
+	}
+	if _, err := f.store.LogPlayed(t.Context(), f.user, owned, ptr("")); err == nil {
+		t.Fatal("an empty note was logged")
+	}
 
 	var collected metricdata.ResourceMetrics
 	if err := reader.Collect(t.Context(), &collected); err != nil {

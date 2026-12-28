@@ -1,6 +1,6 @@
 import { getRequestURL, type H3Event } from "h3";
 import { log } from "./log";
-import { untraced } from "./tracing";
+import { withoutTelemetry } from "./tracing";
 
 /**
  * Writes one entry such as `GET /library 200` with request ID, method, path, status and duration once the
@@ -9,7 +9,7 @@ import { untraced } from "./tracing";
  */
 export function logRequest(event: H3Event) {
   const path = getRequestURL(event).pathname;
-  if (untraced.test(path)) {
+  if (withoutTelemetry.test(path)) {
     return;
   }
   const startedAt = performance.now();

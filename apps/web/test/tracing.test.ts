@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
+import { readdirSync } from "node:fs";
 import { createServer, type RequestListener } from "node:http";
 import type { AddressInfo } from "node:net";
 import { logs, metrics, SpanStatusCode, trace } from "@opentelemetry/api";
@@ -54,6 +55,8 @@ async function request(path: string, headers: Record<string, string> = {}, statu
     .use(
       defineEventHandler((event) => {
         upstream = traceHeaders(event);
+        // As the proxy does for its routes.
+        event.context.apiRoute = event.path.endsWith("?apiRoute");
         log(event, "WARN", "handled", { status, missing: null });
         if (status !== 200) {
           throw createError({ statusCode: status });
@@ -132,41 +135,71 @@ describe("request metrics", () => {
     const exporter = new InMemoryMetricExporter(AggregationTemporality.DELTA);
     const reader = new PeriodicExportingMetricReader({ exporter });
     metrics.setGlobalMeterProvider(new MeterProvider({ readers: [reader] }));
+    /** The attributes of the new data points, one list per export. */
     return async () => {
       await reader.forceFlush();
-      const points = exporter
+      const exports = exporter
         .getMetrics()
-        .flatMap(({ scopeMetrics }) => scopeMetrics.flatMap((scope) => scope.metrics))
-        .flatMap(({ dataPoints }) => dataPoints.map(({ attributes }) => attributes));
+        .map(({ scopeMetrics }) =>
+          scopeMetrics
+            .flatMap((scope) => scope.metrics)
+            .flatMap(({ dataPoints }) => dataPoints.map(({ attributes }) => attributes)),
+        );
       exporter.reset();
-      return points;
+      return exports;
     };
   }
 
   it("count requests whose trace is not sampled and send nothing while idle", async () => {
     recordSpans();
     const collect = recordMetrics();
-    await request(`/api/games/${randomUUID()}`, { traceparent: traceparent.replace(/01$/, "00") });
+    await request(`/games/${randomUUID()}`, { traceparent: traceparent.replace(/01$/, "00") });
     await vi.waitFor(async () =>
       expect(await collect()).toEqual([
-        {
-          "http.request.method": "GET",
-          "http.response.status_code": 200,
-          "http.route": "/api/games/{gameId}",
-        },
+        [
+          {
+            "http.request.method": "GET",
+            "http.response.status_code": 200,
+            "http.route": "/games/{gameId}",
+          },
+        ],
       ]),
     );
     expect(await collect()).toEqual([]);
   });
 
-  it.each([401, 403, 404])("leave out the path of a request rejected with %i", async (status) => {
+  it.each([
+    ["/api/anything", 403],
+    ["/games/anything", 302],
+    ["/anything", 503],
+  ])("leave out the unknown path %s", async (path, status) => {
     const collect = recordMetrics();
-    await request("/api/anything", {}, status);
+    await request(path, {}, status);
     await vi.waitFor(async () =>
       expect(await collect()).toEqual([
-        { "http.request.method": "GET", "http.response.status_code": status },
+        [{ "http.request.method": "GET", "http.response.status_code": status }],
       ]),
     );
+  });
+
+  it("know every page and the API routes the proxy accepts", async () => {
+    const pages = readdirSync("app/pages", { recursive: true, encoding: "utf8" })
+      .filter((file) => file.endsWith(".vue"))
+      .map((file) =>
+        `/${file.slice(0, -".vue".length)}`
+          .replace(/\/?index$/, "")
+          .replace("[gameId]", randomUUID())
+          .replace("[chart]", "recent"),
+      );
+    const collect = recordMetrics();
+    for (const path of [...pages, "/api/library?apiRoute"]) {
+      await request(path || "/");
+    }
+    await vi.waitFor(async () => {
+      const routes = (await collect()).flat().map((attributes) => attributes["http.route"]);
+      expect(routes).toHaveLength(pages.length + 1);
+      expect(routes).not.toContain(undefined);
+    });
   });
 });
 
@@ -176,6 +209,24 @@ describe("setup", () => {
     expect(
       setupTelemetry({ OTEL_SDK_DISABLED: "true", OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel" }),
     ).toBeUndefined();
+  });
+
+  it("leaves only the metrics out with OTEL_METRICS_EXPORTER=none", async () => {
+    const urls: (string | undefined)[] = [];
+    await serving(
+      (incoming, response) => {
+        urls.push(incoming.url);
+        incoming.resume().on("end", () => response.end());
+      },
+      async (origin) => {
+        vi.stubEnv("OTEL_EXPORTER_OTLP_ENDPOINT", origin);
+        vi.stubEnv("OTEL_METRICS_EXPORTER", "none");
+        const shutdown = setupTelemetry(process.env);
+        await request("/library");
+        await shutdown?.();
+      },
+    );
+    expect(urls.sort()).toEqual(["/v1/logs", "/v1/traces"]);
   });
 
   it("flushes spans, logs and metrics without private values to the endpoint on shutdown", async () => {
@@ -197,7 +248,7 @@ describe("setup", () => {
       vi.stubEnv("OTEL_EXPORTER_OTLP_HEADERS", "Authorization=Bearer%20phc_test");
       vi.stubEnv("OTEL_SERVICE_NAME", "web");
       const shutdown = setupTelemetry(process.env);
-      await request("/api/library?query=private", {
+      await request("/library?query=private", {
         traceparent,
         Authorization: "Bearer private-token",
         "User-Agent": "private agent",
@@ -212,13 +263,13 @@ describe("setup", () => {
     ]);
     const metric = exports.find(({ url }) => url === "/i/v1/metrics")!;
     expect(metric.body.includes("http.server.request.duration")).toBe(true);
-    expect(metric.body.includes("/api/library")).toBe(true);
+    expect(metric.body.includes("/library")).toBe(true);
     for (const { url, authorization, body } of exports) {
       expect(authorization).toBe("Bearer phc_test");
       expect(body.includes("service.name")).toBe(true);
       expect(body.includes("private")).toBe(false);
       if (url !== "/i/v1/metrics") {
-        expect(body.includes(url === "/i/v1/logs" ? "handled" : "GET /api/library")).toBe(true);
+        expect(body.includes(url === "/i/v1/logs" ? "handled" : "GET /library")).toBe(true);
         expect(body.includes("request_test")).toBe(true);
         expect(body.includes(Buffer.from(incomingTrace, "hex"))).toBe(true);
       }

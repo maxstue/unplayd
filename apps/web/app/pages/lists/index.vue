@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { LibraryOverview } from "#shared/library";
 import type { GameListDraft, GameListsView, GameListView } from "#shared/lists";
-definePageMeta({ middleware: "auth" });
+definePageMeta({ middleware: "auth", viewTransition: { types: tabChange } });
 useHead({ title: "Listen · Unplayd" });
 const { data, error, refresh } = useLazyFetch<GameListsView>("/api/lists", browserLoad);
 const { data: overview, refresh: refreshOverview } = useLazyFetch<LibraryOverview>(

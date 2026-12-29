@@ -18,7 +18,7 @@ import {
 import { capitalize, duration, inWords } from "#shared/dates";
 import { isReleased, releaseDate, releaseText } from "#shared/releases";
 import { groupRuns } from "#shared/timeline";
-definePageMeta({ middleware: "auth" });
+definePageMeta({ middleware: "auth", viewTransition: { types: tabChange } });
 useHead({ title: "Bibliothek · Unplayd" });
 const route = useRoute();
 const router = useRouter();
@@ -34,30 +34,31 @@ const enabled = ref(false);
 onMounted(() => {
   enabled.value = true;
 });
-const { page, outdated, loading, refreshing, failed, pending, refresh, mutate } = useLibrary(
-  filters,
-  {
-    list: ({ sort, status, ...query }, signal) =>
-      requestFetch<LibraryPageView>("/api/library", {
-        query: {
-          ...query,
-          ...(status === "played" ? { status } : status && statusPatch(status)),
-          sort: sort ?? timeSort(status),
-          limit: 24,
-        },
-        signal,
-        retry: 0,
-      }),
-    status: saveStatus,
-    favorite: async (id, favorite) => {
-      await $fetch(`/api/library/${id}`, { method: "PATCH", body: { favorite } });
-      knownFavorites.value[id] = favorite;
+const { page, listed, outdated, loading, refreshing, failed, pending, refresh, mutate } =
+  useLibrary(
+    filters,
+    {
+      list: ({ sort, status, ...query }, signal) =>
+        requestFetch<LibraryPageView>("/api/library", {
+          query: {
+            ...query,
+            ...(status === "played" ? { status } : status && statusPatch(status)),
+            sort: sort ?? timeSort(status),
+            limit: 24,
+          },
+          signal,
+          retry: 0,
+        }),
+      status: saveStatus,
+      favorite: async (id, favorite) => {
+        await $fetch(`/api/library/${id}`, { method: "PATCH", body: { favorite } });
+        knownFavorites.value[id] = favorite;
+      },
+      remove: (id) => $fetch<null>(`/api/library/${id}`, { method: "DELETE" }),
     },
-    remove: (id) => $fetch<null>(`/api/library/${id}`, { method: "DELETE" }),
-  },
-  enabled,
-  useNotify(),
-);
+    enabled,
+    useNotify(),
+  );
 const {
   data: platforms,
   error: platformsError,
@@ -67,7 +68,13 @@ const { data: overview, refresh: refreshOverview } = useLazyFetch<LibraryOvervie
   "/api/library/overview",
   browserLoad,
 );
-useReturn(() => void Promise.all([refresh(), refreshPlatforms(), refreshOverview()]));
+useReturn(() => {
+  // Another tab was opened from outside the library, where its last tab is no useful preview.
+  if (outdated.value) {
+    page.value = null;
+  }
+  void Promise.all([refresh(), refreshPlatforms(), refreshOverview()]);
+});
 const knownEntries = useKnownEntries();
 const knownFavorites = useKnownFavorites();
 const removeTarget = ref<LibraryEntryView | null>(null);
@@ -130,18 +137,20 @@ const orders = computed(() => [
 /** The time the current order is about; `null` where it was not recorded. */
 function timeOf(entry: LibraryEntryView) {
   const time =
-    timeSort(filters.value.status) === "status_changed" ? entry.statusChangedAt : entry.createdAt;
+    timeSort(listed.value.status) === "status_changed" ? entry.statusChangedAt : entry.createdAt;
   return time ? new Date(time) : null;
 }
 /** One shelf per year, or a single one for the wishlist and when ordered by title. */
 const shelves = computed(() =>
   groupRuns(page.value?.items ?? [], (entry) =>
-    filters.value.sort || wishlist.value ? "" : String(timeOf(entry)?.getFullYear() ?? "Früher"),
+    listed.value.sort || listed.value.status === "wishlist"
+      ? ""
+      : String(timeOf(entry)?.getFullYear() ?? "Früher"),
   ),
 );
 function shelfHint(count: number) {
   const games = count === 1 ? "ein Spiel" : `${inWords(count)} Spiele`;
-  switch (filters.value.status) {
+  switch (listed.value.status) {
     case "backlog":
       return `${games} ${count === 1 ? "wartet" : "warten"} seitdem`;
     case "played":
@@ -160,7 +169,8 @@ function metaOf(entry: LibraryEntryView) {
   const { release } = entry.game;
   const now = new Date();
   const coming = !!release && !isReleased(release, now);
-  if (wishlist.value) {
+  const { status } = listed.value;
+  if (status === "wishlist") {
     if (!release) {
       return releaseStateLabels.undated;
     }
@@ -170,10 +180,10 @@ function metaOf(entry: LibraryEntryView) {
     return releaseText(release, now);
   }
   const time = timeOf(entry);
-  if (!time || !filters.value.status || filters.value.status === "playing") {
+  if (!time || !status || status === "playing") {
     return "";
   }
-  return ["backlog", "paused"].includes(filters.value.status)
+  return ["backlog", "paused"].includes(status)
     ? `Seit ${duration(time, now, true)}`
     : `Im ${capitalize(time.toLocaleDateString("de", { month: "long" }))}`;
 }
@@ -209,7 +219,16 @@ watch(
 );
 // A late search would call the user back to this page.
 onBeforeRouteLeave(() => clearTimeout(searchTimer));
-const emptyState = computed(() => {
+interface EmptyState {
+  title: string;
+  hint: string;
+  link: string;
+}
+const emptyState = computed<EmptyState>((previous) => {
+  // It describes the listed page, which stays until the next one arrives.
+  if (previous && outdated.value) {
+    return previous;
+  }
   if (filters.value.query) {
     return {
       title: `Kein Spiel mit „${filters.value.query}“ im Titel`,
@@ -362,70 +381,87 @@ function filter(key: "status" | "platformId" | "favorite" | "release" | "sort", 
         Plattformen erneut laden
       </button>
     </div>
-    <output v-if="loading" class="state-message">Bibliothek wird geladen …</output>
+    <output v-if="loading || (outdated && refreshing)" :class="page ? 'sr-only' : 'state-message'"
+      >Bibliothek wird geladen …</output
+    >
     <div v-if="failed" role="alert" class="state-message">
       <p>Die Bibliothek konnte nicht geladen werden.</p>
       <button type="button" class="mt-4" @click="refresh()">Erneut versuchen</button>
     </div>
-    <template v-if="page">
-      <div v-if="!page.items.length && !pending && !refreshing" class="state-message">
-        <h2 class="wrap-anywhere">{{ emptyState.title }}</h2>
-        <p>{{ emptyState.hint }}</p>
-        <NuxtLink
-          :to="{ path: '/dashboard', query: { query: filters.query } }"
-          class="button mt-4 inline-block"
-          >{{ emptyState.link }}</NuxtLink
+    <!-- Another tab takes the place of the last one at once and fades in. -->
+    <Transition
+      enter-active-class="motion-safe:transition-opacity motion-safe:duration-200"
+      enter-from-class="opacity-0"
+      leave-active-class="hidden"
+    >
+      <!-- Dimmed only when the next games take a moment. -->
+      <div
+        v-if="page"
+        :key="listed.status && tabOf(listed.status)"
+        :class="{ 'opacity-50 transition-opacity delay-300 duration-200': outdated && refreshing }"
+      >
+        <div
+          v-if="!page.items.length && (outdated || (!pending && !refreshing))"
+          class="state-message"
         >
-      </div>
-      <section v-for="shelf in shelves" :key="shelf.key" class="not-first:mt-9">
-        <div v-if="shelf.key" class="mb-3 flex items-baseline gap-3.5">
-          <h2 class="text-heading tracking-[-0.045em]">{{ shelf.key }}</h2>
-          <!-- Only a complete list can count a whole year. -->
-          <span v-if="!filters.cursor && !page.nextCursor" class="text-stage-foreground">{{
-            shelfHint(shelf.items.length)
-          }}</span>
+          <h2 class="wrap-anywhere">{{ emptyState.title }}</h2>
+          <p>{{ emptyState.hint }}</p>
+          <NuxtLink
+            :to="{ path: '/dashboard', query: { query: filters.query } }"
+            class="button mt-4 inline-block"
+            >{{ emptyState.link }}</NuxtLink
+          >
         </div>
-        <TransitionGroup
-          tag="ul"
-          class="shelf-grid relative"
-          move-class="motion-safe:[transition:transform_200ms_ease,scale_200ms_ease,opacity_160ms_ease]"
-          enter-active-class="motion-safe:[transition:transform_200ms_ease,scale_200ms_ease,opacity_160ms_ease]"
-          leave-active-class="pointer-events-none absolute motion-safe:[transition:transform_200ms_ease,scale_200ms_ease,opacity_160ms_ease]"
-          enter-from-class="scale-97 opacity-0"
-          leave-to-class="scale-97 opacity-0"
-          :aria-busy="!!pending || refreshing"
-          @before-leave="freezeLeavingCard"
-          @after-leave="clearLeavingCard"
-          @leave-cancelled="clearLeavingCard"
-        >
-          <li v-for="entry in shelf.items" :key="entry.gameId">
-            <LibraryEntryCard
-              :entry="entry"
-              :meta="metaOf(entry)"
-              :return-to="route.fullPath"
-              :disabled="!!pending || refreshing"
-              :saving="pending === entry.gameId"
-              @status="changeStatus(entry.gameId, $event)"
-              @favorite="mutate(entry.gameId, { favorite: !entry.favorite })"
-              @remove="removeTarget = entry"
-            />
-          </li>
-        </TransitionGroup>
-      </section>
-      <nav class="mt-8 flex flex-wrap items-center gap-4" aria-label="Bibliotheksseiten">
-        <NuxtLink
-          v-if="filters.cursor"
-          class="flex min-h-11 items-center font-medium no-underline"
-          :to="{ path: '/library', query: { ...filters, cursor: undefined } }"
-          >Zur ersten Seite</NuxtLink
-        ><NuxtLink
-          v-if="page.nextCursor && !outdated"
-          class="flex min-h-11 items-center font-medium no-underline"
-          :to="{ path: '/library', query: { ...filters, cursor: page.nextCursor } }"
-          >Nächste Seite</NuxtLink
-        >
-      </nav>
-    </template>
+        <section v-for="shelf in shelves" :key="shelf.key" class="not-first:mt-9">
+          <div v-if="shelf.key" class="mb-3 flex items-baseline gap-3.5">
+            <h2 class="text-heading tracking-[-0.045em]">{{ shelf.key }}</h2>
+            <!-- Only a complete list can count a whole year. -->
+            <span v-if="!listed.cursor && !page.nextCursor" class="text-stage-foreground">{{
+              shelfHint(shelf.items.length)
+            }}</span>
+          </div>
+          <TransitionGroup
+            tag="ul"
+            class="shelf-grid relative"
+            move-class="motion-safe:[transition:transform_200ms_ease,scale_200ms_ease,opacity_160ms_ease]"
+            enter-active-class="motion-safe:[transition:transform_200ms_ease,scale_200ms_ease,opacity_160ms_ease]"
+            leave-active-class="pointer-events-none absolute motion-safe:[transition:transform_200ms_ease,scale_200ms_ease,opacity_160ms_ease]"
+            enter-from-class="scale-97 opacity-0"
+            leave-to-class="scale-97 opacity-0"
+            :aria-busy="!!pending || refreshing"
+            @before-leave="freezeLeavingCard"
+            @after-leave="clearLeavingCard"
+            @leave-cancelled="clearLeavingCard"
+          >
+            <li v-for="entry in shelf.items" :key="entry.gameId">
+              <LibraryEntryCard
+                :entry="entry"
+                :meta="metaOf(entry)"
+                :return-to="route.fullPath"
+                :disabled="!!pending || refreshing"
+                :saving="pending === entry.gameId"
+                @status="changeStatus(entry.gameId, $event)"
+                @favorite="mutate(entry.gameId, { favorite: !entry.favorite })"
+                @remove="removeTarget = entry"
+              />
+            </li>
+          </TransitionGroup>
+        </section>
+        <nav class="mt-8 flex flex-wrap items-center gap-4" aria-label="Bibliotheksseiten">
+          <NuxtLink
+            v-if="filters.cursor"
+            class="flex min-h-11 items-center font-medium no-underline"
+            :to="{ path: '/library', query: { ...filters, cursor: undefined } }"
+            >Zur ersten Seite</NuxtLink
+          ><NuxtLink
+            v-if="page.nextCursor && !outdated"
+            class="flex min-h-11 items-center font-medium no-underline"
+            :to="{ path: '/library', query: { ...filters, cursor: page.nextCursor } }"
+            >Nächste Seite</NuxtLink
+          >
+        </nav>
+      </div>
+    </Transition>
     <RemoveGameDialog
       :entry="removeTarget"
       @cancel="removeTarget = null"

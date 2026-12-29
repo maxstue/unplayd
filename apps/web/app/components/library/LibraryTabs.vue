@@ -33,7 +33,7 @@ const tabs = computed(() => {
 <template>
   <nav
     aria-label="Bereiche der Bibliothek"
-    class="flex flex-wrap gap-x-6 max-phone:justify-between max-phone:gap-x-1"
+    class="page-tabs flex flex-wrap gap-x-6 max-phone:justify-between max-phone:gap-x-1"
   >
     <NuxtLink
       v-for="item in tabs"

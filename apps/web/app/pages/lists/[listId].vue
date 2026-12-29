@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { GameCardModel } from "#shared/catalog";
-import { gameCount, listGroupOf, moved } from "#shared/lists";
+import { gameCount, moved } from "#shared/lists";
 import type {
   GameListDraft,
   GameListItem,
@@ -19,12 +19,6 @@ useHead({ title: () => `${list.value?.name ?? "Liste"} · Unplayd` });
 const notify = useNotify();
 const { track } = useAnalytics();
 const group = ref<ListGroup | null>(null);
-// A group can lose its last game.
-watch(list, (value) => {
-  if (group.value && !value?.items.some((item) => listGroupOf(item) === group.value)) {
-    group.value = null;
-  }
-});
 const listed = computed(() => new Set(list.value?.items.map(({ game }) => game.id)));
 
 async function patchList(patch: GameListPatch) {

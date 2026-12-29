@@ -5,6 +5,12 @@ import type { GameListItem, ListGroup } from "#shared/lists";
 const props = defineProps<{ items: GameListItem[]; returnTo: string }>();
 const group = defineModel<ListGroup | null>("group", { required: true });
 const stats = computed(() => listStats(props.items));
+// A group without games has no button to turn its filter off.
+watch(stats, ({ groups }) => {
+  if (!groups.some((item) => item.group === group.value)) {
+    group.value = null;
+  }
+});
 const percent = computed(() => Math.round((stats.value.completed / stats.value.total) * 100));
 const averageRating = computed(() =>
   stats.value.averageRating?.toLocaleString("de-DE", { maximumFractionDigits: 1 }),

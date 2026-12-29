@@ -165,6 +165,17 @@ test("a shared list shows every reader only their own progress", async ({ page, 
   await page.getByRole("link", { name: "Zurück zur Liste" }).click();
   await expect(page).toHaveURL(link);
 
+  // A filter ends when its last game moves to another group.
+  await page.getByRole("button", { name: /^Backlog/ }).click();
+  await expect(titles(page)).toHaveText(["Celeste"]);
+  await page.getByRole("link", { name: /^Celeste/ }).click();
+  await expect(page).toHaveURL(/\/games\//);
+  await page.request.delete(`${api}/library/${celeste}`, {
+    headers: { Authorization: "Bearer bob" },
+  });
+  await page.getByRole("link", { name: "Zurück zur Liste" }).click();
+  await expect(titles(page)).toHaveText(["Hollow Knight", "Celeste", "Hades II"]);
+
   await page.request.patch(`${api}/lists/${id}`, { headers: alice, data: { shared: false } });
   const gone = await page.goto(link);
   expect(gone?.status()).toBe(404);

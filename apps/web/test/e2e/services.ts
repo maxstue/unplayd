@@ -78,7 +78,7 @@ function embedded(entry: Stored | undefined) {
 type Event = Schemas["LibraryEvent"];
 let libraries: Record<string, Stored[]>;
 let events: Record<string, Event[]>;
-/** Records an event of a library game, as the API does for status changes and logged evenings. */
+/** Records an event of a library game, as the API does for status changes and logged days. */
 function record(
   user: string,
   entry: Stored,

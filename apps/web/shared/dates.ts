@@ -17,7 +17,7 @@ const numberWords = [
 export const inWords = (value: number) => numberWords[value] ?? String(value);
 export const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
-/** The local calendar day as `YYYY-MM-DD`; an evening belongs to the day it is on for the user. */
+/** The local calendar day as `YYYY-MM-DD`; what was played counts for the day it is for the user. */
 export function dayKey(date: Date) {
   const pad = (value: number) => String(value).padStart(2, "0");
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;

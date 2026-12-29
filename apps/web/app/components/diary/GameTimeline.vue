@@ -2,9 +2,9 @@
 import type { LibraryEntryView } from "#shared/library";
 import { capitalize, daysBetween, duration } from "#shared/dates";
 import {
-  countEvenings,
-  evenings,
-  isEvening,
+  countPlayedDays,
+  playedDays,
+  isPlayed,
   waiting,
   type LibraryEventView,
 } from "#shared/timeline";
@@ -35,19 +35,19 @@ const steps = computed(() => {
     };
   });
 });
-const count = computed(() => countEvenings(props.events));
+const count = computed(() => countPlayedDays(props.events));
 const summary = computed(() => {
   if (props.entry.status === "backlog" && !count.value) {
     return waiting(added.value, props.now);
   }
-  const first = props.events.findLast(isEvening);
-  const last = props.events.find(isEvening);
+  const first = props.events.findLast(isPlayed);
+  const last = props.events.find(isPlayed);
   if (!first || !last) {
     return "";
   }
   const [from, to] = [new Date(first.occurredAt), new Date(last.occurredAt)];
-  const span = daysBetween(from, to) < noticeableDays ? "" : ` in ${duration(from, to, true)}`;
-  return `${capitalize(evenings(count.value))}${span}.`;
+  const span = daysBetween(from, to) < noticeableDays ? "" : `in ${duration(from, to, true)} `;
+  return `${capitalize(span + playedDays(count.value))}.`;
 });
 </script>
 

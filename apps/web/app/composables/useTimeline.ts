@@ -10,7 +10,7 @@ export interface TimelineTransport {
 }
 
 /**
- * Loads the events matching the current filters, newest first, and logs or removes evenings.
+ * Loads the events matching the current filters, newest first, and logs or removes played days.
  *
  * @param filters - Current {@link EventFilters}, or `null` to load nothing yet; changes reload.
  * @param transport - {@link TimelineTransport} for listing, logging and removing events.

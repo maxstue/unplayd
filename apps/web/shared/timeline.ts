@@ -2,7 +2,7 @@ import { dayKey, daysBetween, duration, inWords } from "./dates";
 import type { components } from "./generated/api";
 
 type Schemas = components["schemas"];
-/** A status change or a logged evening of a library game. */
+/** A status change or a logged day of a library game. */
 export type LibraryEventView = Schemas["LibraryEvent"];
 export type LibraryEventsView = Schemas["LibraryEvents"];
 export interface EventFilters {
@@ -10,7 +10,7 @@ export interface EventFilters {
   from?: string;
   to?: string;
 }
-/** Maximum length of an evening's note in Unicode code points, matching the API. */
+/** Maximum length of a logged day's note in Unicode code points, matching the API. */
 export const eventNoteMaxLength = 500;
 export const eventLabels = {
   played: "Gespielt",
@@ -22,33 +22,38 @@ export const eventLabels = {
 } satisfies Record<LibraryEventView["kind"], string>;
 
 /** Whether an event means the game was played that day; tidying up the library does not. */
-export const isEvening = ({ kind }: LibraryEventView) =>
+export const isPlayed = ({ kind }: LibraryEventView) =>
   kind === "played" || kind === "playing" || kind === "completed";
 /** Counts the days on which something was played. */
-export function countEvenings(events: LibraryEventView[]) {
-  return new Set(events.filter(isEvening).map(({ occurredAt }) => dayKey(new Date(occurredAt))))
+export function countPlayedDays(events: LibraryEventView[]) {
+  return new Set(events.filter(isPlayed).map(({ occurredAt }) => dayKey(new Date(occurredAt))))
     .size;
 }
-/** Counts evenings per slot of a scale, such as the twelve months; `slotOf` maps a date to its slot. */
-export function eveningsBy(
+/** Counts the played days per slot of a scale, such as the twelve months; `slotOf` maps a date to its slot. */
+export function playedDaysBy(
   events: LibraryEventView[],
   slots: number,
   slotOf: (date: Date) => number,
 ) {
   return Array.from({ length: slots }, (_, slot) =>
-    countEvenings(events.filter(({ occurredAt }) => slotOf(new Date(occurredAt)) === slot)),
+    countPlayedDays(events.filter(({ occurredAt }) => slotOf(new Date(occurredAt)) === slot)),
   );
 }
-/** Returns the games with the most evenings, most first; equal ones keep the order of the events. */
+/** Returns the games with the most played days, most first; equal ones keep the order of the events. */
 export function mostPlayed(events: LibraryEventView[], limit: number) {
-  const played = events.filter(isEvening);
+  const played = events.filter(isPlayed);
   return [...new Map(played.map(({ game }) => [game.id, game])).values()]
-    .map((game) => ({ game, count: countEvenings(played.filter((e) => e.game.id === game.id)) }))
+    .map((game) => ({ game, count: countPlayedDays(played.filter((e) => e.game.id === game.id)) }))
     .toSorted((a, b) => b.count - a.count)
     .slice(0, limit);
 }
-/** Names a number of evenings, such as „ein Abend“ or „drei Abende“. */
-export const evenings = (count: number) => `${inWords(count)} ${count === 1 ? "Abend" : "Abende"}`;
+/** Says on how many days something was played, such as „einen Tag gespielt“. */
+export function playedDays(count: number) {
+  if (count < 2) {
+    return `${count ? "einen" : "keinen"} Tag gespielt`;
+  }
+  return `${inWords(count)} Tage gespielt`;
+}
 
 /** Returns each game's latest event, keyed by game ID. Expects the newest event first. */
 export function latestByGame(events: LibraryEventView[]) {

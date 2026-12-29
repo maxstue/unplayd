@@ -6,7 +6,7 @@ import type {
   PlayStatus,
 } from "#shared/library";
 import { addDays, ago, daysBetween, duration } from "#shared/dates";
-import { isEvening, latestByGame } from "#shared/timeline";
+import { isPlayed, latestByGame } from "#shared/timeline";
 /** The start of the signed-in app: running and paused games and what is new in games. */
 const notify = useNotify();
 const saveStatus = useSaveStatus();
@@ -82,7 +82,7 @@ function standing(entry: LibraryEntryView) {
 const lastYear = computed(() => {
   const sameDay = addDays(now.value, -365);
   return events.value.find(
-    (event) => isEvening(event) && Math.abs(daysBetween(new Date(event.occurredAt), sameDay)) <= 7,
+    (event) => isPlayed(event) && Math.abs(daysBetween(new Date(event.occurredAt), sameDay)) <= 7,
   );
 });
 // The timeline decides which game is in front, so it must not arrive after the games.

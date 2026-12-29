@@ -1018,7 +1018,7 @@ test("the overview asks again while the lists of games are still loading", async
   await expect.poll(() => calls, { timeout: 10_000 }).toBe(2);
 });
 
-test("a logged evening shows on the overview, in the diary and on the game page", async ({
+test("a logged day shows on the overview, in the diary and on the game page", async ({
   page,
   request,
 }) => {
@@ -1059,7 +1059,7 @@ test("a logged evening shows on the overview, in the diary and on the game page"
 
   await page.getByRole("navigation").getByRole("link", { name: "Tagebuch" }).click();
   await expect(page).toHaveURL(/\/diary$/);
-  await expect(page.getByText("Ein Abend gespielt.")).toBeVisible();
+  await expect(page.getByText("Einen Tag gespielt.")).toBeVisible();
   const entries = page.getByRole("main").getByRole("listitem");
   await expect(entries).toHaveCount(2);
   await expect(entries.filter({ hasText: "Gespielt" })).toContainText(note);
@@ -1067,7 +1067,7 @@ test("a logged evening shows on the overview, in the diary and on the game page"
   // A month on the shelf leads to its entries.
   await page
     .getByRole("navigation", { name: "Monate" })
-    .getByRole("link", { name: / 1 Abend$/ })
+    .getByRole("link", { name: / 1 Tag gespielt$/ })
     .click();
   await expect(page).toHaveURL(/\/diary#month-\d+$/);
 
@@ -1146,7 +1146,7 @@ test("the statistics count the collection and the year and lead into the library
     .click();
   await page.getByRole("link", { name: "Zurück zur Statistik" }).click();
   await page.getByRole("link", { name: /^Jahr \d+$/ }).click();
-  await expect(page.getByText("Aus diesem Jahr gibt es keine Abende.")).toBeVisible();
+  await expect(page.getByText("Aus diesem Jahr gibt es keine gespielten Tage.")).toBeVisible();
   // The diary shows the same year.
   await page
     .getByRole("navigation", { name: "Tagebuch" })

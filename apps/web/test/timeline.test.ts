@@ -3,9 +3,9 @@ import { effectScope, nextTick, ref } from "vue";
 import { useTimeline, type TimelineTransport } from "../app/composables/useTimeline";
 import { addDays, ago, capitalize, dayKey, daysBetween, duration } from "../shared/dates";
 import {
-  countEvenings,
-  evenings,
-  eveningsBy,
+  countPlayedDays,
+  playedDays,
+  playedDaysBy,
   groupRuns,
   latestByGame,
   mostPlayed,
@@ -31,7 +31,7 @@ function event(
   };
 }
 
-describe("evenings in numbers", () => {
+describe("played days in numbers", () => {
   const events = [
     event("5", "2026-03-02", "paused", "inside"),
     event("4", "2026-03-01", "played", "inside"),
@@ -39,10 +39,10 @@ describe("evenings in numbers", () => {
     event("2", "2026-01-02"),
     event("1", "2026-01-01", "playing"),
   ];
-  it("counts each evening once per slot and skips tidying up", () => {
-    expect(eveningsBy(events, 3, (date) => date.getMonth())).toEqual([2, 0, 1]);
+  it("counts each day once per slot and skips tidying up", () => {
+    expect(playedDaysBy(events, 3, (date) => date.getMonth())).toEqual([2, 0, 1]);
   });
-  it("orders games by their evenings", () => {
+  it("orders games by their played days", () => {
     const counts = mostPlayed(events, 5).map(({ game, count }) => [game.id, count]);
     expect(counts).toEqual([
       ["hades", 2],
@@ -95,9 +95,10 @@ describe("events", () => {
       event("2", "2026-05-09"),
       event("1", "2026-05-08"),
     ];
-    expect(countEvenings(events)).toBe(2);
-    expect(evenings(0)).toBe("keine Abende");
-    expect(capitalize(evenings(1))).toBe("Ein Abend");
+    expect(countPlayedDays(events)).toBe(2);
+    expect(playedDays(0)).toBe("keinen Tag gespielt");
+    expect(capitalize(playedDays(1))).toBe("Einen Tag gespielt");
+    expect(playedDays(3)).toBe("drei Tage gespielt");
   });
 
   it("keeps the latest event per game and groups neighbors in order", () => {
@@ -160,7 +161,7 @@ describe("useTimeline", () => {
     expect(ids()).toEqual(["1"]);
   });
 
-  it("puts a logged evening first and saves only one at a time", async () => {
+  it("puts a logged day first and saves only one at a time", async () => {
     const { transport, flow, ids, notify } = setup();
     await vi.waitFor(() => expect(ids()).toEqual(["1"]));
     const saved = flow.log("hades", "Fast geschafft.");

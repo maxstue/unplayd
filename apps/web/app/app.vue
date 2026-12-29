@@ -27,11 +27,13 @@ const keptPages = computed(() => ({
   include: signedIn.value ? ["dashboard", "library", "[chart]", "index", "stats"] : [],
 }));
 const knownEntries = useKnownEntries();
+const knownFavorites = useKnownFavorites();
 const diaryNotes = useDiaryNotes();
 const commandMenu = useTemplateRef<{ openShortcuts: () => void }>("commandMenu");
 watch(userId, (current, previous) => {
   if (previous && current !== previous) {
     knownEntries.value = {};
+    knownFavorites.value = {};
     diaryNotes.value = {};
     clearNuxtData();
     clearNuxtState((key) => key.startsWith("chart:"));

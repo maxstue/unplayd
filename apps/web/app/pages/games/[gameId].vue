@@ -92,6 +92,7 @@ const timeline = useTimeline(
   useNotify(),
 );
 const knownEntries = useKnownEntries();
+const knownFavorites = useKnownFavorites();
 const ownership = ref<Ownership>("owned");
 const platformId = ref("");
 const saving = ref(false);
@@ -109,6 +110,7 @@ watch(
   (value) => {
     if (value) {
       knownEntries.value[id] = true;
+      knownFavorites.value[id] = value.favorite;
     }
   },
   { immediate: true },
@@ -271,6 +273,7 @@ async function remove() {
   try {
     await $fetch<null>(`/api/library/${id}`, { method: "DELETE" });
     knownEntries.value[id] = false;
+    knownFavorites.value[id] = false;
     reviewError.value = "";
     notify.success(`${quotedTitle()} wurde entfernt.`, toastKey);
     entry.value = null;

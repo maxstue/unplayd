@@ -39,8 +39,10 @@ const { page, outdated, loading, refreshing, failed, pending, refresh, mutate } 
         retry: 0,
       }),
     status: saveStatus,
-    favorite: (id, favorite) =>
-      $fetch(`/api/library/${id}`, { method: "PATCH", body: { favorite } }),
+    favorite: async (id, favorite) => {
+      await $fetch(`/api/library/${id}`, { method: "PATCH", body: { favorite } });
+      knownFavorites.value[id] = favorite;
+    },
     remove: (id) => $fetch<null>(`/api/library/${id}`, { method: "DELETE" }),
   },
   enabled,
@@ -57,12 +59,14 @@ const { data: overview, refresh: refreshOverview } = useLazyFetch<LibraryOvervie
 );
 useReturn(() => void Promise.all([refresh(), refreshPlatforms(), refreshOverview()]));
 const knownEntries = useKnownEntries();
+const knownFavorites = useKnownFavorites();
 const removeTarget = ref<LibraryEntryView | null>(null);
 const heading = ref<HTMLHeadingElement | null>(null);
 async function remove(id: string) {
   removeTarget.value = null;
   if (await mutate(id)) {
     knownEntries.value[id] = false;
+    knownFavorites.value[id] = false;
     void refreshPlatforms();
     void refreshOverview();
   }

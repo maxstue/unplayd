@@ -382,6 +382,20 @@ test("deleting the account needs the password, removes the data and signs out", 
   expect(await library()).toHaveLength(0);
 });
 
+test("search results show a favorite set on the game page", async ({ page }) => {
+  await page.goto("/dashboard?query=Celeste");
+  const favorite = page.getByRole("button", { name: "Celeste als Favorit markieren" });
+  await expect(favorite).toHaveAttribute("aria-pressed", "false");
+  await page
+    .getByRole("link", { name: /Celeste/ })
+    .first()
+    .click();
+  await page.getByRole("button", { name: "Favorit", exact: true }).click();
+  await expect(toast(page, "„Celeste“ als Favorit gespeichert.")).toBeVisible();
+  await page.getByRole("link", { name: "Zurück zur Suche" }).click();
+  await expect(favorite).toHaveAttribute("aria-pressed", "true");
+});
+
 test("favorites from search and the library stay separate from library state", async ({
   page,
   request,

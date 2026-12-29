@@ -5,6 +5,7 @@ import {
   statusLabels,
   timeSort,
   type LibraryEntryView,
+  type LibraryFilters,
   type LibraryOverview,
   type LibraryPageView,
   type LibraryPlatforms,
@@ -18,7 +19,11 @@ const route = useRoute();
 const router = useRouter();
 const requestFetch = useRequestFetch();
 const saveStatus = useSaveStatus();
-const filters = computed(() => libraryFilters(route.query));
+// Coming back with the same filters keeps the object, so the list does not start over.
+const filters = computed<LibraryFilters>((previous) => {
+  const next = libraryFilters(route.query);
+  return JSON.stringify(next) === JSON.stringify(previous) ? previous! : next;
+});
 // Start interactive list state after hydration; SSR and the first client render share the loading state.
 const enabled = ref(false);
 onMounted(() => {
@@ -50,6 +55,7 @@ const { data: overview, refresh: refreshOverview } = useLazyFetch<LibraryOvervie
   "/api/library/overview",
   browserLoad,
 );
+useReturn(() => void Promise.all([refresh(), refreshPlatforms(), refreshOverview()]));
 const knownEntries = useKnownEntries();
 const removeTarget = ref<LibraryEntryView | null>(null);
 const heading = ref<HTMLHeadingElement | null>(null);

@@ -12,8 +12,13 @@ import {
   type PlayStatus,
 } from "#shared/library";
 import type { Command } from "~/utils/commands";
-definePageMeta({ middleware: "auth", key: (route) => route.params.gameId as string });
+definePageMeta({
+  middleware: "auth",
+  key: (route) => route.params.gameId as string,
+  viewTransition: { fromTypes: ["leave-game"] },
+});
 const route = useRoute();
+const router = useRouter();
 const returnTo = computed(() => libraryReturnPath(route.query.returnTo));
 const backLabel = computed(() => {
   if (!returnTo.value) {
@@ -34,6 +39,22 @@ const backLabel = computed(() => {
   }
   return returnTo.value.startsWith("/library") ? "Zurück zur Bibliothek" : "Zurück zur Übersicht";
 });
+const backTarget = computed(
+  () => returnTo.value ?? { path: "/dashboard", query: { query: route.query.query } },
+);
+/** If the list is the previous page, going back in the history also restores how far it was scrolled. */
+function goBack(event: MouseEvent) {
+  const previous: unknown = window.history.state?.back;
+  const withoutHash = (path: string) => path.split("#")[0];
+  if (
+    typeof previous === "string" &&
+    !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) &&
+    withoutHash(previous) === withoutHash(router.resolve(backTarget.value).fullPath)
+  ) {
+    event.preventDefault();
+    router.back();
+  }
+}
 const id = route.params.gameId as string;
 const {
   data: detail,
@@ -325,9 +346,10 @@ useCommands(() => {
       :backdrop="detail?.backdropUrl"
     />
     <NuxtLink
-      :to="returnTo ?? { path: '/dashboard', query: { query: route.query.query } }"
+      :to="backTarget"
       class="inline-flex min-h-11 items-center text-sm text-stage-foreground"
       :class="error ? 'mb-4' : 'mb-(--backdrop-gap)'"
+      @click.capture="goBack($event)"
       >{{ backLabel }}</NuxtLink
     >
     <header

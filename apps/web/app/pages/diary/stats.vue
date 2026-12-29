@@ -27,6 +27,7 @@ function retry() {
   void refreshOverview();
   void refreshStats();
 }
+useReturn(retry);
 const headline = computed(() => {
   const { total = 0, statuses } = overview.value ?? {};
   const completed = statuses?.completed ?? 0;

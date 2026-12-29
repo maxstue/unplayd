@@ -635,6 +635,20 @@
 ::view-transition-new(page) {
   animation: page-in 380ms cubic-bezier(0.2, 0.8, 0.2, 1) 80ms both;
 }
+/* The page behind a game is still there, so it only shows through again and does not enter anew. */
+html:active-view-transition-type(leave-game) {
+  &::view-transition-old(page) {
+    animation: page-out 220ms linear both;
+  }
+  &::view-transition-new(page) {
+    animation: page-show 220ms linear both;
+  }
+}
+@keyframes page-show {
+  from {
+    opacity: 0;
+  }
+}
 @keyframes header-fade {
   to {
     opacity: 1;

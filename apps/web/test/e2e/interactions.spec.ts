@@ -310,7 +310,12 @@ test("a search typed right before leaving does not lead back to the library", as
 });
 
 test("logout clears cached ownership before another user signs in", async ({ page }) => {
-  await page.goto(`/games/${knight}`);
+  // Leaves a kept library behind, which the next user must never see.
+  await page.goto("/library");
+  await page
+    .getByRole("link", { name: /Hollow Knight/ })
+    .first()
+    .click();
   await expect(statusButton(page, "Backlog")).toBeVisible();
   await page.getByRole("link", { name: "Konto", exact: true }).click();
   await page.getByRole("button", { name: "Abmelden" }).click();
@@ -320,9 +325,15 @@ test("logout clears cached ownership before another user signs in", async ({ pag
   await page.getByLabel("Passwort", { exact: true }).fill("test-password-only");
   await page.getByRole("button", { name: "Anmelden", exact: true }).click();
   await expect(page).toHaveURL("http://127.0.0.1:9346/dashboard");
+  // Nothing of the previous user may show even before the answer arrives.
+  const previous = page.getByRole("heading", { name: "Hollow Knight", exact: true });
+  await page.route("**/api/library?*", async (route) => {
+    await expect(previous).toHaveCount(0);
+    await route.continue();
+  });
   await page.getByRole("link", { name: "Bibliothek", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Celeste", exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Hollow Knight", exact: true })).not.toBeVisible();
+  await expect(previous).toHaveCount(0);
 });
 
 test("the password changes only with the correct current password", async ({ page }) => {
@@ -1206,7 +1217,7 @@ test("a list of new games loads on while scrolling and keeps the place", async (
   await expect(last).toBeInViewport();
 });
 
-test("the opened cover travels to the game page before its details are loaded", async ({
+test("the opened cover travels to the game page and back to its place", async ({
   page,
   request,
 }) => {
@@ -1241,6 +1252,23 @@ test("the opened cover travels to the game page before its details are loaded", 
   await expect(page.getByRole("heading", { name: "Hades II" })).toBeVisible();
   await expect.poll(travels).toEqual([true]);
   await expect(page.getByText("Spieldetails werden geladen")).toBeHidden();
+
+  await page.getByRole("link", { name: "Zurück zur Übersicht" }).click();
+  await expect.poll(travels).toEqual([true, true]);
+  await expect(game).toBeInViewport();
+});
+
+test("a list shows what changed while a game was open", async ({ page }) => {
+  await page.goto("/library?status=backlog");
+  await page
+    .getByRole("link", { name: /Hollow Knight/ })
+    .first()
+    .click();
+  await statusButton(page, "Pausiert").click();
+  await expect(toast(page, /Pausiert gespeichert/)).toBeVisible();
+  await page.getByRole("link", { name: "Zurück zur Bibliothek" }).click();
+  await expect(page).toHaveURL(/\/library\?status=backlog$/);
+  await expect(page.getByRole("heading", { name: "Hollow Knight", exact: true })).toHaveCount(0);
 });
 
 test("a list of games recovers from a failed page and rejects unknown lists", async ({

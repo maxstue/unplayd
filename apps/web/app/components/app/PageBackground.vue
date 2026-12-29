@@ -17,6 +17,11 @@ watchEffect(() => {
     cover.value = props.src ?? null;
   }
 });
+// Fades in once; a page the user comes back to still has its background.
+const kept = ref(false);
+onDeactivated(() => {
+  kept.value = true;
+});
 const picture = useTemplateRef<HTMLImageElement>("picture");
 const pictureLoaded = ref(false);
 function checkPicture() {
@@ -42,7 +47,8 @@ onMounted(checkPicture);
         :key="cover"
         :src="cover"
         alt=""
-        class="size-1/4 origin-top-left scale-400 object-cover opacity-(--stage-opacity) blur-[18px] brightness-(--stage-brightness) saturate-135 transition-opacity duration-500 starting:opacity-0"
+        class="size-1/4 origin-top-left scale-400 object-cover opacity-(--stage-opacity) blur-[18px] brightness-(--stage-brightness) saturate-135"
+        :class="{ 'transition-opacity duration-500 starting:opacity-0': !kept }"
         referrerpolicy="no-referrer"
       />
       <div

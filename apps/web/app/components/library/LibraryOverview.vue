@@ -32,7 +32,9 @@ function section(status: "playing" | "paused") {
     notify,
   );
 }
-const { data: overview } = useLazyFetch<LibraryOverview>("/api/library/overview");
+const { data: overview } = useLazyFetch<LibraryOverview>("/api/library/overview", {
+  server: false,
+});
 const playing = section("playing");
 const paused = section("paused");
 // One year and a week back, so the same days last year are included.

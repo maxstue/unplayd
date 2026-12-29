@@ -44,9 +44,11 @@ const {
   data: platforms,
   error: platformsError,
   refresh: refreshPlatforms,
-} = await useLazyFetch<LibraryPlatforms>("/api/library/platforms");
-const { data: overview, refresh: refreshOverview } =
-  useLazyFetch<LibraryOverview>("/api/library/overview");
+} = useLazyFetch<LibraryPlatforms>("/api/library/platforms", { server: false });
+const { data: overview, refresh: refreshOverview } = useLazyFetch<LibraryOverview>(
+  "/api/library/overview",
+  { server: false },
+);
 const knownEntries = useKnownEntries();
 const removeTarget = ref<LibraryEntryView | null>(null);
 const heading = ref<HTMLHeadingElement | null>(null);

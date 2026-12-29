@@ -56,9 +56,10 @@ const {
   data: platforms,
   error: platformsError,
   refresh: refreshPlatforms,
-} = useLazyFetch<LibraryPlatforms>("/api/library/platforms");
+} = useLazyFetch<LibraryPlatforms>("/api/library/platforms", { server: false });
 // The page's first shelf of the backlog, longest waiting first. Decorative, so it may be missing.
 const { data: backlog, refresh: refreshBacklog } = useLazyFetch<LibraryPageView>("/api/library", {
+  server: false,
   query: computed(() => ({
     status: "backlog",
     sort: "oldest",

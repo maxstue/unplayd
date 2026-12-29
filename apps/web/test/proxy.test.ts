@@ -67,6 +67,11 @@ function upstream() {
   return { url: String(url), init: init!, headers: new Headers(init!.headers) };
 }
 
+/** How Node's fetch reports a connection that failed. */
+function connectionError(code: string) {
+  return new TypeError("fetch failed", { cause: Object.assign(new Error(code), { code }) });
+}
+
 /** Parsed log lines of one console method. */
 function logged(method: "log" | "warn") {
   return vi.mocked(console[method]).mock.calls.map(([line]) => JSON.parse(String(line)));
@@ -326,6 +331,39 @@ describe("upstream failures", () => {
       expect.objectContaining({ outcome: "transport", status: null }),
     ]);
     expect(JSON.stringify(vi.mocked(console.warn).mock.calls)).not.toMatch(/secret|private/);
+  });
+
+  it.each([
+    { method: "GET", code: "ECONNREFUSED" },
+    { method: "GET", code: "ECONNRESET" },
+    { method: "POST", code: "ECONNREFUSED" },
+  ])("repeats a $method call after $code until the API is awake", async ({ method, code }) => {
+    fetcher
+      .mockRejectedValueOnce(connectionError(code))
+      .mockResolvedValueOnce(Response.json({ ok: true }));
+    const response = await send("/api/library", {
+      method,
+      body: method === "POST" ? "{}" : undefined,
+    });
+    expect(response.status).toBe(200);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(fetcher.mock.calls[1]).toEqual(fetcher.mock.calls[0]);
+    expect(console.warn).not.toHaveBeenCalled();
+  });
+
+  it("does not repeat a write that may have reached the API", async () => {
+    fetcher.mockRejectedValue(connectionError("ECONNRESET"));
+    const response = await send("/api/library", { method: "POST", body: "{}" });
+    expect(response.status).toBe(503);
+    expect(fetcher).toHaveBeenCalledOnce();
+  });
+
+  it("gives up on an API that stays away at the timeout and logs it once", async () => {
+    fetcher.mockRejectedValue(connectionError("ECONNREFUSED"));
+    const response = await send("/api/me", {}, 300);
+    expect(response.status).toBe(503);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(logged("warn")).toEqual([expect.objectContaining({ outcome: "transport" })]);
   });
 
   it("bounds the API call by the timeout", async () => {

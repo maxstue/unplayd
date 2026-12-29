@@ -120,8 +120,12 @@ test("a game goes on lists from its own page", async ({ page }) => {
   await dialog.getByLabel("Neue Liste").fill("Klettern");
   await dialog.getByRole("button", { name: "Anlegen" }).click();
   await expect(dialog.getByRole("checkbox", { name: /Klettern/ })).toBeChecked();
+  // Quick clicks on several lists all count.
   await list.click();
+  await dialog.getByRole("checkbox", { name: /Klettern/ }).click();
+  await dialog.getByRole("checkbox", { name: /Klettern/ }).click();
   await expect(list).not.toBeChecked();
+  await expect(dialog.getByRole("checkbox", { name: /Klettern/ })).toBeChecked();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await page.goto("/lists");

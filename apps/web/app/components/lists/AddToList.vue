@@ -36,42 +36,36 @@ async function open() {
   await dialog.value?.open();
 }
 defineExpose({ open });
-async function save(task: () => Promise<void>) {
+function show(list: GameListSummary, hasGame: boolean) {
+  if (list.hasGame !== hasGame) {
+    list.hasGame = hasGame;
+    list.games += hasGame ? 1 : -1;
+  }
+}
+// One after the other, so that quick clicks on the same list end where the user left it.
+let toggles: Promise<unknown> = Promise.resolve();
+function toggle(list: GameListSummary) {
+  const hasGame = !list.hasGame;
+  failed.value = false;
+  show(list, hasGame);
+  toggles = toggles.then(async () => {
+    try {
+      await $fetch<null>(`/api/lists/${list.id}/games/${props.game.id}`, {
+        method: hasGame ? "PUT" : "DELETE",
+      });
+    } catch {
+      show(list, !hasGame);
+      failed.value = true;
+    }
+  });
+}
+async function create() {
   if (pending.value) {
     return;
   }
   failed.value = false;
   pending.value = true;
   try {
-    await task();
-  } catch {
-    failed.value = true;
-  } finally {
-    pending.value = false;
-  }
-}
-async function toggle(list: GameListSummary, event: Event) {
-  await save(async () => {
-    const hasGame = !list.hasGame;
-    const change = (value: boolean) => {
-      list.hasGame = value;
-      list.games += value ? 1 : -1;
-    };
-    change(hasGame);
-    try {
-      await $fetch<null>(`/api/lists/${list.id}/games/${props.game.id}`, {
-        method: hasGame ? "PUT" : "DELETE",
-      });
-    } catch (cause) {
-      change(!hasGame);
-      throw cause;
-    }
-  });
-  // The box already changed by itself, also when nothing was saved.
-  (event.target as HTMLInputElement).checked = list.hasGame;
-}
-const create = () =>
-  save(async () => {
     const { items, ...list } = await $fetch<GameListView>("/api/lists", {
       method: "POST",
       body: { name: name.value.trim(), gameId: props.game.id },
@@ -85,7 +79,12 @@ const create = () =>
       coverUrls: [],
       hasGame: true,
     });
-  });
+  } catch {
+    failed.value = true;
+  } finally {
+    pending.value = false;
+  }
+}
 </script>
 
 <template>
@@ -116,8 +115,7 @@ const create = () =>
                 type="checkbox"
                 class="size-5 min-h-0 flex-none accent-brand"
                 :checked="list.hasGame"
-                :aria-disabled="pending"
-                @change="toggle(list, $event)"
+                @change="toggle(list)"
               />
               <span class="min-w-0 flex-1 font-medium wrap-anywhere">{{ list.name }}</span>
               <span class="flex-none text-compact text-muted-foreground">{{

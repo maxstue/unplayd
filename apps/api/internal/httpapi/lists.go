@@ -99,11 +99,7 @@ func (a api) createList(w http.ResponseWriter, r *http.Request) {
 func (a api) list(w http.ResponseWriter, r *http.Request) {
 	list, err := a.library.GameList(r.Context(), currentUser(r).ID, r.PathValue("listId"))
 	if err == nil {
-		gameIDs := make([]string, len(list.Items))
-		for index, item := range list.Items {
-			gameIDs[index] = item.Game.ID
-		}
-		a.games.QueueChecks(r.Context(), gameIDs...)
+		a.games.QueueChecks(r.Context(), listedGameIDs(list)...)
 	}
 	a.writeList(w, r, http.StatusOK, list, err)
 }
@@ -152,17 +148,21 @@ func (a api) sharedList(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, body)
 }
 
+func listedGameIDs(list library.List) []string {
+	ids := make([]string, len(list.Items))
+	for index, item := range list.Items {
+		ids[index] = item.Game.ID
+	}
+	return ids
+}
+
 // listItems adds the reader's library entries to the games of a list. Readers
 // without an account have none.
 func (a api) listItems(r *http.Request, list library.List) ([]listItemDTO, error) {
 	entries := map[string]library.Entry{}
 	if user := currentUser(r); user.ID != "" {
-		gameIDs := make([]string, len(list.Items))
-		for index, item := range list.Items {
-			gameIDs[index] = item.Game.ID
-		}
 		var err error
-		if entries, err = a.library.ForGames(r.Context(), user.ID, gameIDs); err != nil {
+		if entries, err = a.library.ForGames(r.Context(), user.ID, listedGameIDs(list)); err != nil {
 			return nil, err
 		}
 	}

@@ -1,93 +1,42 @@
 <script setup lang="ts">
-import type { GameCardModel } from "#shared/catalog";
-import { gameCount, moved } from "#shared/lists";
-import type {
-  GameListDraft,
-  GameListItem,
-  GameListItemPatch,
-  GameListPatch,
-  GameListView,
-  ListGroup,
-} from "#shared/lists";
+import { gameCount, type GameListItem, type GameListView, type ListGroup } from "#shared/lists";
 definePageMeta({ middleware: "auth" });
 const route = useRoute();
 const id = route.params.listId as string;
 const path = `/lists/${id}`;
 const { data: list, error, refresh } = useLazyFetch<GameListView>(`/api${path}`, browserLoad);
-useReturn(() => refresh());
+const changes = useGameList(list, {
+  refresh,
+  update: (body) => $fetch<GameListView>(`/api${path}`, { method: "PATCH", body }),
+  addGame: (gameId) => $fetch<null>(`/api${path}/games/${gameId}`, { method: "PUT" }),
+  updateGame: (gameId, body) =>
+    $fetch<null>(`/api${path}/games/${gameId}`, { method: "PATCH", body }),
+  removeGame: (gameId) => $fetch<null>(`/api${path}/games/${gameId}`, { method: "DELETE" }),
+});
+useReturn(changes.refresh);
 useHead({ title: () => `${list.value?.name ?? "Liste"} · Unplayd` });
 const notify = useNotify();
 const { track } = useAnalytics();
 const group = ref<ListGroup | null>(null);
 const listed = computed(() => new Set(list.value?.items.map(({ game }) => game.id)));
 
-async function patchList(patch: GameListPatch) {
-  try {
-    list.value = await $fetch<GameListView>(`/api${path}`, { method: "PATCH", body: patch });
-    return true;
-  } catch {
-    return false;
-  }
-}
-const saveTexts = (draft: GameListDraft) => patchList(draft);
 async function share(shared: boolean) {
-  const saved = await patchList({ shared });
+  const saved = await changes.update({ shared });
   if (saved && shared) {
     track("list_shared", {});
   }
   return saved;
 }
-
-// Changes of the games go out one after the other, because a position counts from the order before.
-let queue: Promise<unknown> = Promise.resolve();
-function send(gameId: string, method: "PUT" | "PATCH" | "DELETE", body?: GameListItemPatch) {
-  const sent = queue.then(async () => {
-    try {
-      await $fetch<null>(`/api${path}/games/${gameId}`, { method, body });
-      return true;
-    } catch {
-      return false;
-    }
-  });
-  queue = sent;
-  return sent;
-}
-function showItems(items: GameListItem[]) {
-  if (list.value) {
-    list.value = { ...list.value, items };
-  }
-}
-async function add(game: GameCardModel) {
-  const saved = await send(game.id, "PUT");
-  if (saved) {
-    await refresh();
-  }
-  return saved;
-}
 async function move(from: number, to: number) {
-  const item = list.value?.items[from];
-  if (!item) {
-    return;
-  }
-  showItems(moved(list.value!.items, from, to));
-  if (!(await send(item.game.id, "PATCH", { position: to + 1 }))) {
+  if (!(await changes.move(from, to))) {
     notify.error("Die Reihenfolge konnte nicht gespeichert werden. Bitte versuche es erneut.", id);
-    await refresh();
   }
-}
-async function saveItem(item: GameListItem, patch: GameListItemPatch) {
-  const saved = await send(item.game.id, "PATCH", patch);
-  if (saved) {
-    await refresh();
-  }
-  return saved;
 }
 const itemToRemove = ref<GameListItem>();
 async function removeItem() {
   const item = itemToRemove.value!;
   itemToRemove.value = undefined;
-  if (await send(item.game.id, "DELETE")) {
-    showItems(list.value!.items.filter(({ game }) => game.id !== item.game.id));
+  if (await changes.remove(item)) {
     notify.success(`„${item.game.title}“ steht nicht mehr auf der Liste.`, id);
   } else {
     notify.error(
@@ -214,15 +163,15 @@ useCommands(() =>
       >
         Liste löschen
       </button>
-      <ListDialog ref="editDialog" :list="list" :save="saveTexts" />
+      <ListDialog ref="editDialog" :list="list" :save="changes.update" />
       <ShareListDialog
         ref="shareDialog"
         :name="list.name"
         :share-id="list.shareId"
         :share="share"
       />
-      <AddGamesDialog ref="addDialog" :listed="listed" :add="add" />
-      <ListItemDialog ref="itemDialog" :save="saveItem" />
+      <AddGamesDialog ref="addDialog" :listed="listed" :add="(game) => changes.add(game.id)" />
+      <ListItemDialog ref="itemDialog" :save="changes.updateItem" />
       <RemoveDialog
         v-if="itemToRemove"
         :game="itemToRemove.game"

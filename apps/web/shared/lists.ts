@@ -1,5 +1,5 @@
 import type { components } from "./generated/api";
-import { statusLabels, statusOf, type GameStatus } from "./library";
+import { statusLabels, statusOf, uuidPattern, type GameStatus } from "./library";
 
 type Schemas = components["schemas"];
 export type GameListView = Schemas["GameList"];
@@ -83,10 +83,8 @@ const sharedPath = /(\/shared(?:-lists)?\/)[^/?#]+/g;
 /** Replaces the secret part of a shared list's address, for logs and analytics. */
 export const withoutShareId = (path: string) => path.replace(sharedPath, "$1{shareId}");
 
+const sharedListAddress = new RegExp(`^/shared/${uuidPattern}$`);
 /** Accepts only the address of a shared list as the page to return to after signing in. */
 export function sharedListPath(value: unknown) {
-  return typeof value === "string" &&
-    /^\/shared\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value)
-    ? value
-    : null;
+  return typeof value === "string" && sharedListAddress.test(value) ? value : null;
 }

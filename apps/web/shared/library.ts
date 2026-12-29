@@ -165,7 +165,7 @@ export function libraryFilters(query: Record<string, unknown>): LibraryFilters {
       : {}),
   };
 }
-const uuidPattern = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
+export const uuidPattern = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
 const returnPath = new RegExp(
   `^/(library|dashboard|charts/(?:${chartIds.join("|")})|diary|diary/stats|next-game|lists|(?:lists|shared)/${uuidPattern})([?#]|$)`,
 );

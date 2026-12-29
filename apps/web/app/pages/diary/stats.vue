@@ -167,7 +167,7 @@ const favorites = computed(() => mostPlayed(events.value ?? [], 5));
       <p v-else-if="!yearSummary" class="mt-1 text-muted-foreground">
         {{
           year === thisYear
-            ? "Noch nichts eingetragen. Trag auf der Übersicht ein, was du gespielt hast."
+            ? "Noch keine gespielten Tage. Trag auf der Übersicht ein, was du gespielt hast."
             : "Aus diesem Jahr gibt es keine gespielten Tage."
         }}
       </p>

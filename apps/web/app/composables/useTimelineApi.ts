@@ -1,7 +1,7 @@
 import type { TimelineTransport } from "./useTimeline";
 import type { LibraryEventView, LibraryEventsView } from "#shared/timeline";
 
-/** Returns the requests behind {@link useTimeline}; a played day is recorded as an event. */
+/** Returns the requests behind {@link useTimeline}; a logged day is recorded as an event. */
 export function useTimelineApi(): TimelineTransport {
   const { track } = useAnalytics();
   return {

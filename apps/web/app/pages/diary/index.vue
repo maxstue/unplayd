@@ -10,7 +10,7 @@ const summary = computed(() => {
   const count = countPlayedDays(events.value ?? []);
   const games =
     finished.value.length === 1 ? "ein Spiel" : `${inWords(finished.value.length)} Spiele`;
-  return [`${capitalize(playedDays(count))}`, finished.value.length && `${games} geschafft`]
+  return [capitalize(playedDays(count)), finished.value.length && `${games} geschafft`]
     .filter(Boolean)
     .join(", ");
 });

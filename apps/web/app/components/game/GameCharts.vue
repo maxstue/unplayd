@@ -2,7 +2,7 @@
 import { chartIds, chartLabels, chartSubtitle, type GameCharts } from "#shared/catalog";
 import { chartRetry } from "~/composables/useChart";
 /** What is going on in games beyond the own library; stays away while there is nothing to show. */
-const { data, error, refresh } = useLazyFetch<GameCharts>("/api/games/charts", { server: false });
+const { data, error, refresh } = useLazyFetch<GameCharts>("/api/games/charts", browserLoad);
 const sections = computed(() =>
   chartIds.flatMap((id) => {
     const games = data.value?.[id];

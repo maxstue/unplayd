@@ -22,7 +22,11 @@ function section(status: "playing" | "paused") {
     computed(() => ({ status })),
     {
       list: (query, signal) =>
-        $fetch<LibraryPageView>("/api/library", { query: { ...query, limit: 24 }, signal }),
+        $fetch<LibraryPageView>("/api/library", {
+          query: { ...query, limit: 24 },
+          signal,
+          retry: 0,
+        }),
       status: saveStatus,
       favorite: (id, favorite) =>
         $fetch(`/api/library/${id}`, { method: "PATCH", body: { favorite } }),
@@ -32,7 +36,10 @@ function section(status: "playing" | "paused") {
     notify,
   );
 }
-const { data: overview } = useLazyFetch<LibraryOverview>("/api/library/overview");
+const { data: overview, error: overviewError } = useLazyFetch<LibraryOverview>(
+  "/api/library/overview",
+  browserLoad,
+);
 const playing = section("playing");
 const paused = section("paused");
 // One year and a week back, so the same days last year are included.
@@ -90,6 +97,8 @@ const loading = computed(
   () =>
     playing.loading.value ||
     paused.loading.value ||
+    // Decides what an empty overview suggests.
+    (!overview.value && !overviewError.value) ||
     (!timeline.events.value && !timeline.failed.value),
 );
 const failed = computed(() => playing.failed.value || paused.failed.value);

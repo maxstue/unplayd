@@ -35,7 +35,12 @@ const backLabel = computed(() => {
   return returnTo.value.startsWith("/library") ? "Zurück zur Bibliothek" : "Zurück zur Übersicht";
 });
 const id = route.params.gameId as string;
-const { data: detail, status, error, refresh } = useLazyFetch<GameDetailView>(`/api/games/${id}`);
+const {
+  data: detail,
+  status,
+  error,
+  refresh,
+} = useLazyFetch<GameDetailView>(`/api/games/${id}`, browserLoad);
 // Opened from its cover, the page starts with what the cover already showed.
 const openedGame = useOpenedGame();
 const preview = openedGame.value?.id === id ? openedGame.value : null;
@@ -360,7 +365,7 @@ useCommands(() => {
         </p>
       </div>
     </header>
-    <output v-if="status === 'pending'" class="state-message">
+    <output v-if="status === 'idle' || status === 'pending'" class="state-message">
       Spieldetails werden geladen …
     </output>
     <div v-else-if="error" role="alert" class="state-message">

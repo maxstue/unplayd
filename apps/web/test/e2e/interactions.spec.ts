@@ -1415,3 +1415,26 @@ test("a game page shows the picture of its game, or the cover if that fails to l
   await expect(picture).toHaveCSS("opacity", "0");
   await expect(cover).toHaveCSS("opacity", "1");
 });
+
+test("pages arrive before their data", async ({ context }) => {
+  for (const [path, loading] of [
+    ["/dashboard", "Spiele werden geladen"],
+    ["/library", "Bibliothek wird geladen"],
+    ["/diary/stats", "Statistik wird geladen"],
+    [`/games/${knight}`, "Spieldetails werden geladen"],
+  ] as const) {
+    const response = await context.request.get(path);
+    expect(await response.text()).toContain(loading);
+  }
+});
+
+test("a failed read shows its error without being repeated", async ({ page, request }) => {
+  await request.post(`${fixture}/config`, { data: { failLibrary: true } });
+  let reads = 0;
+  page.on("request", (sent) => {
+    reads += Number(new URL(sent.url()).pathname === "/api/library");
+  });
+  await page.goto("/library");
+  await expect(page.getByText("Die Bibliothek konnte nicht geladen werden.")).toBeVisible();
+  expect(reads).toBe(1);
+});

@@ -26,7 +26,7 @@ function dieLanded() {
   return still ? undefined : new Promise((resolve) => setTimeout(resolve, rollMs));
 }
 async function fetchNextGame(...[query, signal]: Parameters<NextGameTransport["draw"]>) {
-  const drawn = await $fetch<NextGameView>("/api/library/next-game", { query, signal });
+  const drawn = await $fetch<NextGameView>("/api/library/next-game", { query, signal, retry: 0 });
   track("next_game_used", { found: !!drawn.entry });
   return drawn;
 }
@@ -56,9 +56,10 @@ const {
   data: platforms,
   error: platformsError,
   refresh: refreshPlatforms,
-} = useLazyFetch<LibraryPlatforms>("/api/library/platforms");
+} = useLazyFetch<LibraryPlatforms>("/api/library/platforms", browserLoad);
 // The page's first shelf of the backlog, longest waiting first. Decorative, so it may be missing.
 const { data: backlog, refresh: refreshBacklog } = useLazyFetch<LibraryPageView>("/api/library", {
+  ...browserLoad,
   query: computed(() => ({
     status: "backlog",
     sort: "oldest",

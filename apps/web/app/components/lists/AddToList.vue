@@ -7,7 +7,9 @@ import {
   type GameListView,
 } from "#shared/lists";
 /** Button that opens the user's lists to put a game on them or take it off, or on a new one. */
-const props = defineProps<{ game: { id: string; title: string } }>();
+const props = defineProps<{
+  game: { id: string; title: string; coverUrl: string | null };
+}>();
 const dialog = useTemplateRef<{ open: () => Promise<void> }>("dialog");
 const id = useId();
 const lists = ref<GameListSummary[]>();
@@ -53,11 +55,24 @@ function toggle(list: GameListSummary) {
       await $fetch<null>(`/api/lists/${list.id}/games/${props.game.id}`, {
         method: hasGame ? "PUT" : "DELETE",
       });
+      list.hasNote &&= hasGame;
     } catch {
       show(list, !hasGame);
       failed.value = true;
     }
   });
+}
+/** The list to take the game off, once the user agrees to lose the note. */
+const listWithNote = ref<GameListSummary>();
+function askFirst(list: GameListSummary, event: Event) {
+  if (list.hasGame && list.hasNote) {
+    event.preventDefault();
+    listWithNote.value = list;
+  }
+}
+function removeWithNote() {
+  toggle(listWithNote.value!);
+  listWithNote.value = undefined;
 }
 async function create() {
   if (pending.value) {
@@ -78,6 +93,7 @@ async function create() {
       completed: 0,
       coverUrls: [],
       hasGame: true,
+      hasNote: false,
     });
   } catch {
     failed.value = true;
@@ -115,6 +131,7 @@ async function create() {
                 type="checkbox"
                 class="size-5 min-h-0 flex-none accent-brand"
                 :checked="list.hasGame"
+                @click="askFirst(list, $event)"
                 @change="toggle(list)"
               />
               <span class="min-w-0 flex-1 font-medium wrap-anywhere">{{ list.name }}</span>
@@ -150,5 +167,15 @@ async function create() {
         <button type="button" @click="close()">Fertig</button>
       </div>
     </FormDialog>
+    <RemoveDialog
+      v-if="listWithNote"
+      :game="game"
+      heading="Von der Liste nehmen?"
+      action="Von der Liste nehmen"
+      @cancel="listWithNote = undefined"
+      @confirm="removeWithNote()"
+      >„{{ game.title }}“ verschwindet von „{{ listWithNote.name }}“, samt deiner Notiz dazu. In
+      deiner Bibliothek ändert sich nichts.</RemoveDialog
+    >
   </div>
 </template>

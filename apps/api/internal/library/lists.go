@@ -51,6 +51,8 @@ type ListSummary struct {
 	CoverURLs []string
 	// HasGame reports whether the list holds the game asked for.
 	HasGame bool
+	// HasNote reports whether that game has a note there.
+	HasNote bool
 }
 
 // List is a list with its games in order.
@@ -110,7 +112,7 @@ func (s *Store) Lists(ctx context.Context, userID, gameID string) ([]ListSummary
 	for index, row := range rows {
 		lists[index] = ListSummary{
 			ListInfo: ListInfo{ID: row.ID, Name: row.Name, Description: row.Description, Ranked: row.Ranked, ShareID: row.ShareID, UpdatedAt: row.UpdatedAt},
-			Games:    int(row.Games), Completed: int(row.Completed), CoverURLs: row.CoverUrls, HasGame: row.HasGame,
+			Games:    int(row.Games), Completed: int(row.Completed), CoverURLs: row.CoverUrls, HasGame: row.HasGame, HasNote: row.HasNote,
 		}
 	}
 	return lists, nil

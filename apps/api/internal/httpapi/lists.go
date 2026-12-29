@@ -22,6 +22,7 @@ type listSummaryDTO struct {
 	Completed int      `json:"completed"`
 	CoverURLs []string `json:"coverUrls"`
 	HasGame   bool     `json:"hasGame"`
+	HasNote   bool     `json:"hasNote"`
 }
 
 type listDTO struct {
@@ -81,7 +82,7 @@ func (a api) lists(w http.ResponseWriter, r *http.Request) {
 	}
 	items := make([]listSummaryDTO, len(lists))
 	for index, list := range lists {
-		items[index] = listSummaryDTO{listInfoDTO(list.ListInfo), list.Games, list.Completed, list.CoverURLs, list.HasGame}
+		items[index] = listSummaryDTO{listInfoDTO(list.ListInfo), list.Games, list.Completed, list.CoverURLs, list.HasGame, list.HasNote}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }

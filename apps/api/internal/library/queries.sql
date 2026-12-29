@@ -180,6 +180,7 @@ DELETE FROM library_events WHERE user_id = @user_id AND id = @id;
 SELECT l.id, l.name, l.description, l.ranked, l.share_id, l.updated_at, count(i.game_id) AS games,
        count(e.id) FILTER (WHERE e.status = 'completed') AS completed,
        COALESCE(bool_or(i.game_id = sqlc.narg(game_id)::uuid), false)::boolean AS has_game,
+       COALESCE(bool_or(i.game_id = sqlc.narg(game_id)::uuid AND i.note IS NOT NULL), false)::boolean AS has_note,
        ARRAY(SELECT g.cover_url FROM game_list_items c JOIN games g ON g.id = c.game_id
              WHERE c.list_id = l.id AND g.cover_url IS NOT NULL
              ORDER BY c.position LIMIT 5)::text[] AS cover_urls

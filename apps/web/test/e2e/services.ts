@@ -440,6 +440,9 @@ async function listRoute(
         coverUrls: listItems(list, user)
           .flatMap(({ game: listed }) => listed.coverUrl ?? [])
           .slice(0, 5),
+        hasNote: list.items.some(
+          (item) => item.gameId === url.searchParams.get("gameId") && !!item.note,
+        ),
         hasGame: list.items.some((item) => item.gameId === url.searchParams.get("gameId")),
       })),
     } satisfies Schemas["GameLists"]);

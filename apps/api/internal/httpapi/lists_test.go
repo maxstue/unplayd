@@ -30,6 +30,9 @@ func TestListRoutesThroughPostgreSQL(t *testing.T) {
 		t.Fatalf("list = %+v", list)
 	}
 	summaries := decode[map[string][]listSummaryDTO](t, f.get("/lists?gameId="+first))["items"]
+	if noted := decode[map[string][]listSummaryDTO](t, f.get("/lists?gameId="+second))["items"]; !noted[0].HasNote || summaries[0].HasNote {
+		t.Fatalf("notes = %+v, %+v", noted, summaries)
+	}
 	if len(summaries) != 1 || summaries[0].Games != 2 || summaries[0].Completed != 1 || !summaries[0].HasGame || summaries[0].CoverURLs == nil {
 		t.Fatalf("summaries = %+v", summaries)
 	}

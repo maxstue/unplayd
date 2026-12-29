@@ -769,6 +769,8 @@ export interface components {
             coverUrls: string[];
             /** @description Whether the list holds the game asked for with gameId. */
             hasGame: boolean;
+            /** @description Whether that game has a note on the list. */
+            hasNote: boolean;
         };
         GameLists: {
             items: components["schemas"]["GameListSummary"][];

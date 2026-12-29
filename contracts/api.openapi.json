@@ -2562,6 +2562,10 @@
           "hasGame": {
             "type": "boolean",
             "description": "Whether the list holds the game asked for with gameId."
+          },
+          "hasNote": {
+            "type": "boolean",
+            "description": "Whether that game has a note on the list."
           }
         },
         "required": [
@@ -2574,7 +2578,8 @@
           "games",
           "completed",
           "coverUrls",
-          "hasGame"
+          "hasGame",
+          "hasNote"
         ]
       },
       "GameLists": {

@@ -133,6 +133,26 @@ test("a game goes on lists from its own page", async ({ page }) => {
   await expect(page.getByRole("link", { name: /Top 3 0 Spiele/ })).toBeVisible();
 });
 
+test("a game with a note leaves a list only after a question", async ({ page }) => {
+  const id = await createList(page, [celeste]);
+  await page.request.patch(`${api}/lists/${id}/games/${celeste}`, {
+    headers: alice,
+    data: { note: "Der Berg ruft" },
+  });
+  await page.goto(`/games/${celeste}`);
+  await page.getByRole("button", { name: "Zu Liste hinzufügen" }).click();
+  const list = page.getByRole("checkbox", { name: /Top 3/ });
+  const question = page.getByRole("dialog", { name: "Von der Liste nehmen?" });
+  await list.click();
+  await expect(question).toContainText("samt deiner Notiz");
+  await question.getByRole("button", { name: "Abbrechen" }).click();
+  await expect(list).toBeChecked();
+  await list.click();
+  await question.getByRole("button", { name: "Von der Liste nehmen" }).click();
+  await expect(question).toBeHidden();
+  await expect(list).not.toBeChecked();
+});
+
 test("a shared list shows every reader only their own progress", async ({ page, context }) => {
   const id = await createList(page, [knight, celeste, hades]);
   await page.request.patch(`${api}/library/${knight}`, {

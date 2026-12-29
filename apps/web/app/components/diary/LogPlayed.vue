@@ -29,6 +29,8 @@ function open() {
   day.value = today.value;
   dialog.value?.showModal();
 }
+// Going back in the browser also leaves the dialog.
+onDeactivated(() => dialog.value?.close());
 async function save() {
   if (tooLong.value || props.disabled) {
     return;

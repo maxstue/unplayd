@@ -1,3 +1,5 @@
+import { dayKey } from "#shared/dates";
+
 /**
  * The timeline of the year in the route's `year` query, shared by the diary and its statistics.
  *
@@ -30,5 +32,12 @@ export function useYearTimeline() {
     useTimelineApi(),
     useNotify(),
   );
+  useReturn(() => {
+    const today = new Date();
+    if (now.value && dayKey(today) !== dayKey(now.value)) {
+      now.value = today;
+    }
+    void timeline.refresh();
+  });
   return { ...timeline, now, year, thisYear };
 }

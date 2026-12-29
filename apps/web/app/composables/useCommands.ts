@@ -1,5 +1,13 @@
 import { useHotkeys } from "@tanstack/vue-hotkeys";
-import { computed, onMounted, onUnmounted, type ComputedRef } from "vue";
+import {
+  computed,
+  onActivated,
+  onDeactivated,
+  onMounted,
+  onUnmounted,
+  ref,
+  type ComputedRef,
+} from "vue";
 import type { Command } from "../utils/commands";
 
 export type CommandRegistry = Map<symbol, ComputedRef<Command[]>>;
@@ -12,7 +20,15 @@ export type CommandRegistry = Map<symbol, ComputedRef<Command[]>>;
 export function useCommands(list: () => Command[]) {
   const registry = useNuxtApp().$commands;
   const key = Symbol("commands");
-  const commands = computed(list);
+  // A kept page is still mounted while another one shows.
+  const shown = ref(true);
+  onActivated(() => {
+    shown.value = true;
+  });
+  onDeactivated(() => {
+    shown.value = false;
+  });
+  const commands = computed(() => (shown.value ? list() : []));
   onMounted(() => registry.set(key, commands));
   onUnmounted(() => registry.delete(key));
   useHotkeys(() =>

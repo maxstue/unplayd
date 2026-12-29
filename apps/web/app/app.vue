@@ -21,12 +21,26 @@ const section = computed(() => {
 });
 // Tells screen readers about a new page, which loads without the browser announcing it.
 const { message: pageAnnouncement } = useRouteAnnouncer();
+// Pages stay as they were while a game is open, so its cover can travel back to its place. They hold
+// the user's games, so signing out drops them.
+const pagesWithGames = [
+  "dashboard",
+  "library",
+  "[chart]",
+  "next-game",
+  "index",
+  "stats",
+  "[gameId]",
+];
+const keptPages = computed(() => ({ include: signedIn.value ? pagesWithGames : [], max: 10 }));
 const knownEntries = useKnownEntries();
+const knownFavorites = useKnownFavorites();
 const diaryNotes = useDiaryNotes();
 const commandMenu = useTemplateRef<{ openShortcuts: () => void }>("commandMenu");
 watch(userId, (current, previous) => {
   if (previous && current !== previous) {
     knownEntries.value = {};
+    knownFavorites.value = {};
     diaryNotes.value = {};
     clearNuxtData();
     clearNuxtState((key) => key.startsWith("chart:"));
@@ -101,7 +115,7 @@ watch(userId, (current, previous) => {
       class="page-width flex-1 pt-6 pb-16 [view-transition-name:page] focus:outline-none max-tablet:pt-3 max-tablet:pb-10"
       tabindex="-1"
     >
-      <NuxtPage />
+      <NuxtPage :keepalive="keptPages" />
     </main>
     <footer class="py-6 text-sm text-muted-foreground">
       <div class="page-width flex items-center justify-between gap-4">

@@ -35,8 +35,9 @@ const loading = computed(() => status.value === "idle" || status.value === "load
 const visibleItems = computed(() => (items.value.length ? items.value : previewItems.value));
 defineExpose({ retry });
 const knownEntries = useKnownEntries();
-// Confirmed or pending toggles of this search; the hits keep the state from loading time.
-const favorites = ref<Record<string, boolean>>({});
+// Confirmed or pending toggles, also from a game opened here; the hits keep the state from loading time.
+const favorites = useKnownFavorites();
+favorites.value = {};
 const favoritePending = ref<string | null>(null);
 const notify = useNotify();
 watch(query, () => {

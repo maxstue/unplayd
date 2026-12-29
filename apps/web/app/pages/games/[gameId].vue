@@ -12,8 +12,13 @@ import {
   type PlayStatus,
 } from "#shared/library";
 import type { Command } from "~/utils/commands";
-definePageMeta({ middleware: "auth", key: (route) => route.params.gameId as string });
+definePageMeta({
+  middleware: "auth",
+  key: (route) => route.params.gameId as string,
+  viewTransition: { fromTypes: ["leave-game"] },
+});
 const route = useRoute();
+const router = useRouter();
 const returnTo = computed(() => libraryReturnPath(route.query.returnTo));
 const backLabel = computed(() => {
   if (!returnTo.value) {
@@ -34,6 +39,22 @@ const backLabel = computed(() => {
   }
   return returnTo.value.startsWith("/library") ? "Zurück zur Bibliothek" : "Zurück zur Übersicht";
 });
+const backTarget = computed(
+  () => returnTo.value ?? { path: "/dashboard", query: { query: route.query.query } },
+);
+/** If the list is the previous page, going back in the history also restores how far it was scrolled. */
+function goBack(event: MouseEvent) {
+  const previous: unknown = window.history.state?.back;
+  const withoutHash = (path: string) => path.split("#")[0];
+  if (
+    typeof previous === "string" &&
+    !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) &&
+    withoutHash(previous) === withoutHash(router.resolve(backTarget.value).fullPath)
+  ) {
+    event.preventDefault();
+    router.back();
+  }
+}
 const id = route.params.gameId as string;
 const {
   data: detail,
@@ -59,6 +80,19 @@ const entry = computed<LibraryEntryView | null>({
     writtenEntry.value = value;
   },
 });
+// The page is kept, so discarding edits on leaving has to reset their form.
+const reviewKey = ref(0);
+function discard() {
+  reviewKey.value++;
+  settle(true);
+}
+useReturn(async () => {
+  void timeline.refresh();
+  await refresh();
+  if (!entryBusy.value) {
+    writtenEntry.value = undefined;
+  }
+});
 // Start after hydration: the days of a timeline depend on the browser's time zone.
 const now = ref<Date>();
 onMounted(() => {
@@ -71,6 +105,7 @@ const timeline = useTimeline(
   useNotify(),
 );
 const knownEntries = useKnownEntries();
+const knownFavorites = useKnownFavorites();
 const ownership = ref<Ownership>("owned");
 const platformId = ref("");
 const saving = ref(false);
@@ -88,6 +123,7 @@ watch(
   (value) => {
     if (value) {
       knownEntries.value[id] = true;
+      knownFavorites.value[id] = value.favorite;
     }
   },
   { immediate: true },
@@ -250,6 +286,7 @@ async function remove() {
   try {
     await $fetch<null>(`/api/library/${id}`, { method: "DELETE" });
     knownEntries.value[id] = false;
+    knownFavorites.value[id] = false;
     reviewError.value = "";
     notify.success(`${quotedTitle()} wurde entfernt.`, toastKey);
     entry.value = null;
@@ -325,9 +362,10 @@ useCommands(() => {
       :backdrop="detail?.backdropUrl"
     />
     <NuxtLink
-      :to="returnTo ?? { path: '/dashboard', query: { query: route.query.query } }"
+      :to="backTarget"
       class="inline-flex min-h-11 items-center text-sm text-stage-foreground"
       :class="error ? 'mb-4' : 'mb-(--backdrop-gap)'"
+      @click.capture="goBack($event)"
       >{{ backLabel }}</NuxtLink
     >
     <header
@@ -365,7 +403,7 @@ useCommands(() => {
         </p>
       </div>
     </header>
-    <output v-if="status === 'idle' || status === 'pending'" class="state-message">
+    <output v-if="!detail && (status === 'idle' || status === 'pending')" class="state-message">
       Spieldetails werden geladen …
     </output>
     <div v-else-if="error" role="alert" class="state-message">
@@ -463,6 +501,7 @@ useCommands(() => {
         <PersonalReview
           v-if="canWritePersonal"
           ref="review"
+          :key="reviewKey"
           :rating="entry?.rating ?? null"
           :note="entry?.note ?? null"
           :disabled="entryBusy || saving"
@@ -484,6 +523,6 @@ useCommands(() => {
       </button>
     </template>
     <RemoveGameDialog :entry="removeTarget" @cancel="cancelRemove()" @confirm="remove()" />
-    <UnsavedNoteDialog :open="asking" @stay="settle(false)" @leave="settle(true)" />
+    <UnsavedNoteDialog :open="asking" @stay="settle(false)" @leave="discard()" />
   </section>
 </template>

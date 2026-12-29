@@ -5,7 +5,7 @@ import type {
   LibraryPageView,
   PlayStatus,
 } from "#shared/library";
-import { addDays, ago, daysBetween, duration } from "#shared/dates";
+import { addDays, ago, dayKey, daysBetween, duration } from "#shared/dates";
 import { isPlayed, latestByGame } from "#shared/timeline";
 /** The start of the signed-in app: running and paused games and what is new in games. */
 const notify = useNotify();
@@ -36,10 +36,11 @@ function section(status: "playing" | "paused") {
     notify,
   );
 }
-const { data: overview, error: overviewError } = useLazyFetch<LibraryOverview>(
-  "/api/library/overview",
-  browserLoad,
-);
+const {
+  data: overview,
+  error: overviewError,
+  refresh: refreshOverview,
+} = useLazyFetch<LibraryOverview>("/api/library/overview", browserLoad);
 const playing = section("playing");
 const paused = section("paused");
 // One year and a week back, so the same days last year are included.
@@ -101,6 +102,13 @@ const loading = computed(
     (!overview.value && !overviewError.value) ||
     (!timeline.events.value && !timeline.failed.value),
 );
+useReturn(() => {
+  const today = new Date();
+  if (dayKey(today) !== dayKey(now.value)) {
+    now.value = today;
+  }
+  void Promise.all([playing.refresh(), paused.refresh(), timeline.refresh(), refreshOverview()]);
+});
 const failed = computed(() => playing.failed.value || paused.failed.value);
 function retry() {
   void playing.refresh();

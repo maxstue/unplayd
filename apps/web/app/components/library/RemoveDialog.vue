@@ -12,6 +12,8 @@ const emit = defineEmits<{ cancel: []; confirm: [] }>();
 const dialog = useTemplateRef<HTMLDialogElement>("dialog");
 const id = useId();
 onMounted(() => dialog.value?.showModal());
+// Going back in the browser also leaves the dialog.
+onDeactivated(cancel);
 function confirm() {
   dialog.value?.close();
   emit("confirm");

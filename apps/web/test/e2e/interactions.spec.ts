@@ -219,7 +219,7 @@ test("a status mutation finishing after a filter change reconciles the current v
   await expect(statusTab(page, "Gespielt")).toHaveAttribute("aria-current", "page");
   await expect(statusTab(page, "Gespielt")).toBeInViewport({ ratio: 1 });
   await expect(page.getByLabel("Spielstatus für Hollow Knight")).toHaveValue("completed");
-  await openFilters(page);
+  await openSettings(page, "Filter");
   await page.getByLabel("Status", { exact: true }).selectOption("Pausiert");
   await expect(page.getByRole("article")).toHaveCount(0);
   await expect(statusTab(page, "Gespielt")).toHaveAttribute("aria-current", "page");
@@ -425,16 +425,19 @@ test("favorites from search and the library stay separate from library state", a
   );
 
   await page.goto("/library");
-  await openFilters(page);
+  await openSettings(page, "Filter");
   const onlyFavorites = page.getByRole("button", { name: "Nur Favoriten" });
   await onlyFavorites.click();
+  await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/favorite=true/);
   await expect(page.getByRole("heading", { name: "Celeste", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Hollow Knight", exact: true })).toBeHidden();
   await page.getByRole("button", { name: "Celeste als Favorit markieren" }).click();
   await expect(toast(page, "„Celeste“ aus Favoriten entfernt.")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Celeste", exact: true })).toBeHidden();
+  await openSettings(page, "Filter");
   await onlyFavorites.click();
+  await page.keyboard.press("Escape");
   await expect(page.getByLabel("Spielstatus für Celeste")).toHaveValue("wishlist");
 });
 
@@ -1276,13 +1279,9 @@ test("a list of new games loads on while scrolling and keeps the place", async (
   await expect(last).toBeInViewport();
 });
 
-/** Unfolds the library's filters, which phones hide behind a button. */
-async function openFilters(page: Page) {
-  const button = page.getByRole("button", { name: /^Filter/ });
-  if (await button.isVisible()) {
-    await button.click();
-  }
-}
+/** Opens one of the library's windows with settings. */
+const openSettings = (page: Page, name: "Filter" | "Anzeige") =>
+  page.getByRole("button", { name: new RegExp(`^${name}( \\d)?$`) }).click();
 
 test("the wishlist shows when its games come out", async ({ page, request }) => {
   for (const [game, title] of [
@@ -1312,19 +1311,25 @@ test("the wishlist shows when its games come out", async ({ page, request }) => 
   await expect(games.first()).toContainText("1.\u00a0Quartal 2099");
   // The wishlist is one list; what to see is up to the filter.
   await expect(page.getByRole("heading", { level: 2 })).toHaveCount(0);
-  await openFilters(page);
+  await openSettings(page, "Filter");
   await page.getByLabel("Termin").selectOption("Schon erschienen");
   await expect(games).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Filter 1", exact: true })).toBeFocused();
   await games
     .getByRole("link", { name: /Hades II/ })
     .first()
     .click();
   await expect(page.getByText("Erschienen am 25. September 2025").last()).toBeVisible();
   await page.getByRole("link", { name: "Zurück zur Bibliothek" }).click();
+  await openSettings(page, "Filter");
   await expect(page.getByLabel("Termin")).toHaveValue("released");
+  await page.keyboard.press("Escape");
   await page.getByRole("link", { name: "Filter zurücksetzen" }).click();
   await expect(games).toHaveCount(2);
+  await openSettings(page, "Anzeige");
   await page.getByLabel("Sortierung").selectOption("Zuletzt hinzugefügt");
+  await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/status=wishlist&sort=newest$/);
   // Another tab has its own order and no filter by release.
   await tabs.getByRole("link", { name: "Alle" }).click();

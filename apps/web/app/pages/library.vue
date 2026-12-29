@@ -121,8 +121,6 @@ const tabs = computed(() => {
 });
 const tab = computed(() => filters.value.status && tabOf(filters.value.status));
 const wishlist = computed(() => filters.value.status === "wishlist");
-/** On phones the filters unfold on demand; the button says how many are set. */
-const filtersOpen = ref(false);
 const filterCount = computed(
   () =>
     [
@@ -300,40 +298,12 @@ function filter(key: "status" | "platformId" | "favorite" | "release" | "sort", 
           @input="searchSoon()"
         />
       </form>
-      <button
-        type="button"
-        class="button-secondary inline-flex items-center gap-2 px-3 phone:hidden"
-        aria-controls="library-filters"
-        :aria-expanded="filtersOpen"
-        @click="filtersOpen = !filtersOpen"
-      >
-        <AppIcon name="filter" />Filter<span
-          v-if="filterCount"
-          class="grid size-5 place-items-center rounded-full bg-foreground text-xs text-background"
-          >{{ filterCount }}</span
-        >
-      </button>
-      <div
-        id="library-filters"
-        class="contents max-phone:order-last max-phone:grid max-phone:basis-full max-phone:grid-cols-2 max-phone:gap-2"
-        :class="{ 'max-phone:hidden': !filtersOpen }"
-      >
-        <label class="sr-only" for="library-sort">Sortierung</label>
-        <select
-          id="library-sort"
-          class="w-auto max-w-full py-2 text-sm max-phone:w-full max-phone:px-2"
-          :value="filters.sort ?? ''"
-          @change="filter('sort', ($event.target as HTMLSelectElement).value)"
-        >
-          <option v-for="order in orders" :key="order.value" :value="order.value">
-            {{ order.label }}
-          </option>
-        </select>
-        <template v-if="tab === 'played'">
-          <label class="sr-only" for="library-status">Status</label>
+      <ToolbarPopover label="Filter" icon="filter" :count="filterCount">
+        <div v-if="tab === 'played'">
+          <label for="library-status">Status</label>
           <select
             id="library-status"
-            class="w-auto max-w-full py-2 text-sm max-phone:w-full max-phone:px-2"
+            class="mt-1.5 w-full py-2"
             :value="filters.status"
             @change="filter('status', ($event.target as HTMLSelectElement).value)"
           >
@@ -342,12 +312,12 @@ function filter(key: "status" | "platformId" | "favorite" | "release" | "sort", 
               {{ statusLabels[status] }}
             </option>
           </select>
-        </template>
-        <template v-if="wishlist">
-          <label class="sr-only" for="library-release">Termin</label>
+        </div>
+        <div v-if="wishlist">
+          <label for="library-release">Termin</label>
           <select
             id="library-release"
-            class="w-auto max-w-full py-2 text-sm max-phone:w-full max-phone:px-2"
+            class="mt-1.5 w-full py-2"
             :value="filters.release ?? ''"
             @change="filter('release', ($event.target as HTMLSelectElement).value)"
           >
@@ -356,35 +326,53 @@ function filter(key: "status" | "platformId" | "favorite" | "release" | "sort", 
               {{ label }}
             </option>
           </select>
-        </template>
-        <label class="sr-only" for="library-platform">Plattform</label>
-        <select
-          id="library-platform"
-          class="w-auto max-w-full py-2 text-sm max-phone:w-full max-phone:px-2"
-          :value="filters.platformId ?? ''"
-          @change="filter('platformId', ($event.target as HTMLSelectElement).value)"
-        >
-          <option value="">Alle Plattformen</option>
-          <option
-            v-if="filters.platformId && !platforms?.items.some((p) => p.id === filters.platformId)"
-            :value="filters.platformId"
+        </div>
+        <div>
+          <label for="library-platform">Plattform</label>
+          <select
+            id="library-platform"
+            class="mt-1.5 w-full py-2"
+            :value="filters.platformId ?? ''"
+            @change="filter('platformId', ($event.target as HTMLSelectElement).value)"
           >
-            Ausgewählte Plattform
-          </option>
-          <option v-for="platform in platforms?.items" :key="platform.id" :value="platform.id">
-            {{ platform.name }}
-          </option>
-        </select>
+            <option value="">Alle Plattformen</option>
+            <option
+              v-if="
+                filters.platformId && !platforms?.items.some((p) => p.id === filters.platformId)
+              "
+              :value="filters.platformId"
+            >
+              Ausgewählte Plattform
+            </option>
+            <option v-for="platform in platforms?.items" :key="platform.id" :value="platform.id">
+              {{ platform.name }}
+            </option>
+          </select>
+        </div>
         <button
           type="button"
-          class="button-secondary inline-flex items-center gap-2 aria-pressed:bg-foreground aria-pressed:text-background max-phone:justify-center"
-          :class="{ 'max-phone:col-span-2': tab !== 'wishlist' && tab !== 'played' }"
+          class="button-secondary inline-flex items-center justify-center gap-2 aria-pressed:bg-foreground aria-pressed:text-background"
           :aria-pressed="!!filters.favorite"
           @click="filter('favorite', filters.favorite ? undefined : 'true')"
         >
           <AppIcon name="heart" />Nur Favoriten
         </button>
-      </div>
+      </ToolbarPopover>
+      <ToolbarPopover label="Anzeige" icon="display">
+        <div>
+          <label for="library-sort">Sortierung</label>
+          <select
+            id="library-sort"
+            class="mt-1.5 w-full py-2"
+            :value="filters.sort ?? ''"
+            @change="filter('sort', ($event.target as HTMLSelectElement).value)"
+          >
+            <option v-for="order in orders" :key="order.value" :value="order.value">
+              {{ order.label }}
+            </option>
+          </select>
+        </div>
+      </ToolbarPopover>
       <NuxtLink
         v-if="filters.status === 'backlog'"
         :to="{ path: '/next-game', query: { platformId: filters.platformId } }"

@@ -59,7 +59,7 @@ const send = () => navigator.share({ title: props.name, url: link.value }).catch
         @focus="field?.select()"
       />
       <div class="mt-3 flex flex-wrap gap-3">
-        <button type="button" class="inline-flex items-center gap-2" autofocus @click="copy()">
+        <button type="button" class="inline-flex items-center gap-2" @click="copy()">
           <AppIcon :name="copied ? 'check' : 'link'" />{{ copied ? "Kopiert" : "Link kopieren" }}
         </button>
         <button v-if="canShare" type="button" class="button-secondary" @click="send()">
@@ -85,7 +85,6 @@ const send = () => navigator.share({ title: props.name, url: link.value }).catch
       <button
         type="button"
         class="inline-flex items-center justify-center gap-2"
-        autofocus
         :disabled="saving"
         @click="change(true)"
       >

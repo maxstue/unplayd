@@ -35,6 +35,7 @@ test("a list is created, filled, described and deleted", async ({ page }) => {
   await tabs.getByRole("link", { name: "Listen" }).click();
   await expect(page.getByRole("heading", { name: "Noch keine Listen" })).toBeVisible();
   await page.getByRole("button", { name: "Neue Liste" }).click();
+  await expect(page.getByLabel("Name")).toBeFocused();
   await page.getByLabel("Name").fill("Kurze Spiele");
   await page.getByRole("button", { name: "Liste anlegen" }).click();
   await expect(page.getByRole("heading", { name: "Kurze Spiele", level: 1 })).toBeVisible();

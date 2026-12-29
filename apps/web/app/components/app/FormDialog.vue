@@ -31,6 +31,12 @@ defineExpose({ open, close });
     @click="pressedBackdrop && $event.target === dialog && close()"
   >
     <div v-if="opened" class="dialog-content">
+      <h2 :id="`${id}-title`" class="mr-6">{{ title }}</h2>
+      <p v-if="subtitle" class="mt-1 text-compact wrap-anywhere text-muted-foreground">
+        {{ subtitle }}
+      </p>
+      <slot :close="close" />
+      <!-- Comes last, so that a dialog opens with the focus on its first field. -->
       <button
         type="button"
         class="absolute top-[0.35rem] right-[0.35rem] min-h-9 w-9 bg-transparent p-2 text-muted-foreground"
@@ -39,11 +45,6 @@ defineExpose({ open, close });
       >
         <AppIcon name="close" class="size-5" />
       </button>
-      <h2 :id="`${id}-title`" class="mr-6">{{ title }}</h2>
-      <p v-if="subtitle" class="mt-1 text-compact wrap-anywhere text-muted-foreground">
-        {{ subtitle }}
-      </p>
-      <slot :close="close" />
     </div>
   </dialog>
 </template>

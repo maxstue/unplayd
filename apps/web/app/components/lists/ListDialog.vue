@@ -48,7 +48,6 @@ async function submit() {
         <input
           :id="`${id}-name`"
           v-model="name"
-          autofocus
           required
           :maxlength="listNameMaxLength"
           placeholder="Meine Top 10"

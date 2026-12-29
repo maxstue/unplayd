@@ -35,7 +35,8 @@ function draw() {
         <div class="h-full rounded-full bg-brand" :style="{ width: `${percent}%` }" />
       </div>
     </div>
-    <div class="flex flex-wrap gap-2" role="group" aria-label="Liste filtern">
+    <fieldset class="flex min-w-0 flex-wrap gap-2">
+      <legend class="sr-only">Liste filtern</legend>
       <button
         v-for="item in stats.groups"
         :key="item.group"
@@ -46,7 +47,7 @@ function draw() {
       >
         {{ listGroupLabels[item.group] }}<span class="font-normal">{{ item.count }}</span>
       </button>
-    </div>
+    </fieldset>
     <p v-if="averageRating" class="text-sm text-stage-foreground">
       Deine Wertung: im Schnitt <strong class="text-foreground">{{ averageRating }}</strong> bei
       {{ stats.rated === 1 ? "einem bewerteten Spiel" : `${stats.rated} bewerteten Spielen` }}

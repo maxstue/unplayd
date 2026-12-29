@@ -58,7 +58,6 @@ async function submit() {
         <textarea
           :id="`${id}-note`"
           v-model="note"
-          autofocus
           class="block field-sizing-content max-h-60 resize-none leading-snug"
           rows="2"
           :maxlength="listNoteMaxLength"

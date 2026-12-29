@@ -84,7 +84,6 @@ async function choose(game: GameCardModel) {
         :id="`${id}-query`"
         v-model="query"
         type="search"
-        autofocus
         class="min-w-0"
         placeholder="Titel suchen …"
         minlength="2"

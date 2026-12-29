@@ -40,7 +40,7 @@ const {
   status,
   error,
   refresh,
-} = useLazyFetch<GameDetailView>(`/api/games/${id}`, { server: false });
+} = useLazyFetch<GameDetailView>(`/api/games/${id}`, browserLoad);
 // Opened from its cover, the page starts with what the cover already showed.
 const openedGame = useOpenedGame();
 const preview = openedGame.value?.id === id ? openedGame.value : null;

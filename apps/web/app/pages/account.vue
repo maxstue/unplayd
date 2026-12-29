@@ -8,9 +8,7 @@ const { session } = useSession();
 const { user } = useUser();
 const notify = useNotify();
 const { track } = useAnalytics();
-const { data: overview } = useLazyFetch<LibraryOverview>("/api/library/overview", {
-  server: false,
-});
+const { data: overview } = useLazyFetch<LibraryOverview>("/api/library/overview", browserLoad);
 const { pending, failure, ready, changePassword, deleteAccount } = useAccount(
   { clerk, session, user },
   () => $fetch<null>("/api/account", { method: "DELETE" }),

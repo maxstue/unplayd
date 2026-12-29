@@ -16,12 +16,12 @@ const {
   data: overview,
   error: overviewError,
   refresh: refreshOverview,
-} = useLazyFetch<LibraryOverview>("/api/library/overview", { server: false });
+} = useLazyFetch<LibraryOverview>("/api/library/overview", browserLoad);
 const {
   data: stats,
   error: statsError,
   refresh: refreshStats,
-} = useLazyFetch<LibraryStats>("/api/library/stats", { server: false });
+} = useLazyFetch<LibraryStats>("/api/library/stats", browserLoad);
 const { events, failed, refresh, now, year, thisYear } = useYearTimeline();
 function retry() {
   void refreshOverview();

@@ -31,6 +31,7 @@ const { page, outdated, loading, refreshing, failed, pending, refresh, mutate } 
       requestFetch<LibraryPageView>("/api/library", {
         query: { ...query, sort: sort ?? timeSort(query.status), limit: 24 },
         signal,
+        retry: 0,
       }),
     status: saveStatus,
     favorite: (id, favorite) =>
@@ -44,10 +45,10 @@ const {
   data: platforms,
   error: platformsError,
   refresh: refreshPlatforms,
-} = useLazyFetch<LibraryPlatforms>("/api/library/platforms", { server: false });
+} = useLazyFetch<LibraryPlatforms>("/api/library/platforms", browserLoad);
 const { data: overview, refresh: refreshOverview } = useLazyFetch<LibraryOverview>(
   "/api/library/overview",
-  { server: false },
+  browserLoad,
 );
 const knownEntries = useKnownEntries();
 const removeTarget = ref<LibraryEntryView | null>(null);

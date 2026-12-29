@@ -177,6 +177,42 @@ func TestBackdropPrefersWideOpaqueArtworksOverScreenshots(t *testing.T) {
 	}
 }
 
+func TestReleaseIsAsExactAsKnown(t *testing.T) {
+	const at = `"first_release_date": 1806451200, "release_dates": `
+	for _, tc := range []struct {
+		name, fields string
+		want         catalog.Precision
+	}{
+		{"day", at + `[{"date": 1806451200, "date_format": 0}]`, catalog.PrecisionDay},
+		{"month", at + `[{"date": 1806451200, "date_format": 1}]`, catalog.PrecisionMonth},
+		{"quarter", at + `[{"date": 1806451200, "date_format": 3}]`, catalog.PrecisionQuarter},
+		{"year", at + `[{"date": 1806451200, "date_format": 2}]`, catalog.PrecisionYear},
+		{"the most exact of several platforms", at + `[{"date": 1806451200, "date_format": 2}, {"date": 1806451200, "date_format": 0}]`, catalog.PrecisionDay},
+		{"other dates do not count", at + `[{"date": 1900000000, "date_format": 0}, {"date": 1806451200, "date_format": 1}]`, catalog.PrecisionMonth},
+		{"unknown format", at + `[{"date": 1806451200}]`, catalog.PrecisionYear},
+		{"to be determined", at + `[{"date": 1806451200, "date_format": 7}]`, ""},
+		{"no date", `"release_dates": [{"date_format": 7}]`, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, client := newFakeIGDB(t, respond(http.StatusOK, `[{"id": 1, "name": "Game", `+tc.fields+`}]`))
+			games, err := client.Games(t.Context(), []string{"1"})
+			if err != nil || len(games) != 1 {
+				t.Fatalf("games = %+v, %v", games, err)
+			}
+			var want *catalog.Release
+			if tc.want != "" {
+				want = &catalog.Release{Date: time.Date(2027, 3, 31, 0, 0, 0, 0, time.UTC), Precision: tc.want}
+				if tc.name == "unknown format" {
+					want.Date = time.Date(2027, 12, 31, 0, 0, 0, 0, time.UTC)
+				}
+			}
+			if !reflect.DeepEqual(games[0].Release, want) {
+				t.Fatalf("release = %+v, want %+v", games[0].Release, want)
+			}
+		})
+	}
+}
+
 func TestGamesRequestsDetailsByExternalID(t *testing.T) {
 	_, client := newFakeIGDB(t, func(w http.ResponseWriter, r *http.Request) {
 		want := `fields ` + gameFields + `; where id = (1942,7346); limit 2;`
@@ -193,11 +229,11 @@ func TestGamesRequestsDetailsByExternalID(t *testing.T) {
 
 func TestUpdatedAtChecksGamesInOneLightRequest(t *testing.T) {
 	_, client := newFakeIGDB(t, func(w http.ResponseWriter, r *http.Request) {
-		want := `fields updated_at; where id = (1942,7346,9); limit 3;`
+		want := `fields updated_at,release_dates.updated_at; where id = (1942,7346,9); limit 3;`
 		if body := readBody(t, r); body != want {
 			t.Errorf("query = %q, want %q", body, want)
 		}
-		_, _ = io.WriteString(w, `[{"id": 1942, "updated_at": 1764374400}, {"id": 7346, "updated_at": 1700000000}]`)
+		_, _ = io.WriteString(w, `[{"id": 1942, "updated_at": 1764374400}, {"id": 7346, "updated_at": 1600000000, "release_dates": [{"id": 1, "updated_at": 1700000000}, {"id": 2}]}]`)
 	})
 	updated, err := client.UpdatedAt(t.Context(), []string{"1942", "7346", "9"})
 	if err != nil {

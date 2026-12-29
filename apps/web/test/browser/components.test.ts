@@ -22,7 +22,7 @@ const game = {
 const entry: LibraryEntryView = {
   id: "10000000-0000-4000-8000-0000000000aa",
   gameId: game.id,
-  game: { ...game, kind: "game", isActive: true },
+  game: { ...game, kind: "game", isActive: true, release: null },
   platform: null,
   ownership: "owned",
   status: "backlog",

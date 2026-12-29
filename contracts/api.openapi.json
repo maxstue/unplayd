@@ -479,8 +479,10 @@
             "in": "query",
             "required": false,
             "schema": {
-              "$ref": "#/components/schemas/PlayStatus"
-            }
+              "type": "string",
+              "enum": ["backlog", "playing", "paused", "completed", "dropped", "played"]
+            },
+            "description": "Only games with this play status; played covers paused, completed and dropped."
           },
           {
             "name": "ownership",
@@ -498,6 +500,16 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "release",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["upcoming", "released", "undated"]
+            },
+            "description": "Only games that are still to come, already out, or without a date. A coming year alone counts as undated."
           },
           {
             "name": "favorite",
@@ -525,10 +537,10 @@
             "required": false,
             "schema": {
               "type": "string",
-              "enum": ["newest", "oldest", "title", "status_changed"],
+              "enum": ["newest", "oldest", "title", "status_changed", "release"],
               "default": "newest"
             },
-            "description": "newest and oldest order by when the game was added, status_changed by the latest status change."
+            "description": "newest and oldest order by when the game was added, status_changed by the latest status change, release by when the game comes out: the next release first, then released games, latest first, then games without a date or with only a year."
           },
           {
             "name": "limit",
@@ -1138,6 +1150,22 @@
         "enum": ["game", "dlc", "expansion", "edition", "remake", "port", "mod", "episode"],
         "description": "Search category. game: parents. dlc: dlc, pack, update. expansion: expansion, standalone_expansion. edition: edition, bundle, expanded_game. remake: remake, remaster. port: port. mod: mod, fork. episode: episode, season."
       },
+      "Release": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "description": "The day, or the last day of the month, quarter or year when no more is known."
+          },
+          "precision": {
+            "type": "string",
+            "enum": ["day", "month", "quarter", "year"]
+          }
+        },
+        "required": ["date", "precision"]
+      },
       "Game": {
         "type": "object",
         "additionalProperties": false,
@@ -1188,6 +1216,16 @@
             "type": "string",
             "format": "date-time",
             "description": "UTC ISO-8601 timestamp with Z suffix."
+          },
+          "release": {
+            "type": "object",
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Release"
+              }
+            ],
+            "description": "First release; null while no date is known."
           }
         },
         "required": [
@@ -1198,7 +1236,8 @@
           "coverUrl",
           "platforms",
           "isActive",
-          "updatedAt"
+          "updatedAt",
+          "release"
         ]
       },
       "KindCount": {
@@ -1473,7 +1512,7 @@
       "Ownership": {
         "type": "string",
         "enum": ["owned", "wishlist", "subscription"],
-        "description": "Independent of play status. An implicit library entry starts as wishlist."
+        "description": "A game on the wishlist has no play status: its status is backlog, but it is neither listed nor counted there. An implicit library entry starts as wishlist."
       },
       "PlayStatus": {
         "type": "string",
@@ -1560,9 +1599,19 @@
           "isActive": {
             "type": "boolean",
             "description": "False when the provider no longer lists the game; the entry stays readable."
+          },
+          "release": {
+            "type": "object",
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Release"
+              }
+            ],
+            "description": "First release; null while no date is known."
           }
         },
-        "required": ["id", "title", "kind", "coverUrl", "isActive"]
+        "required": ["id", "title", "kind", "coverUrl", "isActive", "release"]
       },
       "EmbeddedLibraryEntry": {
         "type": "object",
@@ -1756,7 +1805,7 @@
         "type": "object",
         "additionalProperties": false,
         "minProperties": 1,
-        "description": "Absent fields stay unchanged; null removes platform, rating or note. Setting a value on an untracked active game first adds it to the wishlist; a patch that only removes values answers 404 there.",
+        "description": "Absent fields stay unchanged; null removes platform, rating or note. Setting a value on an untracked active game first adds it to the wishlist; a patch that only removes values answers 404 there. A status takes a game off the wishlist as owned; putting it on the wishlist resets the status, so the two cannot be combined.",
         "properties": {
           "ownership": {
             "$ref": "#/components/schemas/Ownership"
@@ -1795,6 +1844,10 @@
             "type": "integer",
             "minimum": 0
           },
+          "wishlist": {
+            "type": "integer",
+            "minimum": 0
+          },
           "statuses": {
             "type": "object",
             "additionalProperties": false,
@@ -1823,7 +1876,7 @@
             "required": ["backlog", "playing", "paused", "completed", "dropped"]
           }
         },
-        "required": ["total", "statuses"]
+        "required": ["total", "wishlist", "statuses"]
       },
       "LibraryStats": {
         "type": "object",

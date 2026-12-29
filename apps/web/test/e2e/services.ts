@@ -20,6 +20,7 @@ function game(id: string, title: string, parent: Game["parent"] = null): Game {
     platforms: parent ? [] : [platform],
     isActive: true,
     updatedAt: "2026-01-01T00:00:00Z",
+    release: null,
   };
 }
 const games = [game(knight, "Hollow Knight"), game(celeste, "Celeste")];
@@ -32,8 +33,14 @@ const edition = { ...extra("Voidheart Edition", 0), kind: "edition" as const };
 const dlcs = ["Hidden Dreams", "The Grimm Troupe", "Lifeblood", "Godmaster"].map((title, index) =>
   extra(title, index + 1),
 );
-const silksong = game("10000000-0000-4000-8000-000000000003", "Hollow Knight: Silksong");
-const hades = game("10000000-0000-4000-8000-000000000004", "Hades II");
+const silksong = {
+  ...game("10000000-0000-4000-8000-000000000003", "Hollow Knight: Silksong"),
+  release: { date: "2099-03-31", precision: "quarter" as const },
+};
+const hades = {
+  ...game("10000000-0000-4000-8000-000000000004", "Hades II"),
+  release: { date: "2025-09-25", precision: "day" as const },
+};
 /** Enough new games for a second page. */
 const newGames = [
   silksong,
@@ -60,10 +67,10 @@ function stored(gameId: string, ownership: Stored["ownership"] = "owned"): Store
   };
 }
 function view({ platformId, ...entry }: Stored): Schemas["LibraryEntry"] {
-  const { id, title, kind, coverUrl } = catalog.find((item) => item.id === entry.gameId)!;
+  const { id, title, kind, coverUrl, release } = catalog.find((item) => item.id === entry.gameId)!;
   return {
     ...entry,
-    game: { id, title, kind, coverUrl, isActive: !inactive },
+    game: { id, title, kind, coverUrl, isActive: !inactive, release },
     platform: platformId ? platform : null,
   };
 }
@@ -280,9 +287,13 @@ async function library(
   if (path === "/library/overview") {
     const statuses = { backlog: 0, playing: 0, paused: 0, completed: 0, dropped: 0 };
     for (const item of entries) {
-      statuses[item.status]++;
+      statuses[item.status] += Number(item.ownership !== "wishlist");
     }
-    return json(response, { total: entries.length, statuses });
+    return json(response, {
+      total: entries.length,
+      wishlist: entries.filter((item) => item.ownership === "wishlist").length,
+      statuses,
+    });
   }
   if (path === "/library/stats") {
     const ownership = { owned: 0, wishlist: 0, subscription: 0 };
@@ -319,16 +330,25 @@ async function library(
     if (failLibrary) {
       return fail(response, 503);
     }
+    const coming = (item: Stored) => (view(item).game.release?.date ?? "") > "2026-12-04";
     const items = entries.filter(
       (item) =>
-        (!has("status") || item.status === param("status")) &&
+        (!has("release") || coming(item) === (param("release") === "upcoming")) &&
+        (!has("status") ||
+          (item.ownership !== "wishlist" &&
+            (item.status === param("status") ||
+              (param("status") === "played" && !["backlog", "playing"].includes(item.status))))) &&
         (!has("platformId") || item.platformId === param("platformId")) &&
         (!has("favorite") || item.favorite) &&
+        (!has("ownership") || item.ownership === param("ownership")) &&
         (!has("playable") || item.ownership !== "wishlist") &&
         view(item)
           .game.title.toLowerCase()
           .includes(param("query")?.toLowerCase() ?? ""),
     );
+    if (param("sort") === "release") {
+      items.sort((a, b) => Number(coming(b)) - Number(coming(a)));
+    }
     return json(response, { items: items.map(view), nextCursor: null });
   }
   if (path === "/library" && request.method === "POST") {
@@ -362,7 +382,13 @@ async function library(
       }
     }
     const statusChanged = "status" in input && input.status !== selected.status;
+    if ("status" in input && selected.ownership === "wishlist") {
+      selected.ownership = "owned";
+    }
     Object.assign(selected, input);
+    if (selected.ownership === "wishlist") {
+      selected.status = "backlog";
+    }
     if (statusChanged) {
       selected.statusChangedAt = new Date().toISOString();
       record(user, selected, selected.status);

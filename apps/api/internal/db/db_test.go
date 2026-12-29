@@ -43,8 +43,8 @@ func TestMigrateIsRepeatable(t *testing.T) {
 		t.Fatalf("second migration run: %v", err)
 	}
 	var version int
-	if err := pool.QueryRow(t.Context(), `SELECT max(version_id) FROM goose_db_version`).Scan(&version); err != nil || version != 5 {
-		t.Fatalf("version = %d, %v; want 5", version, err)
+	if err := pool.QueryRow(t.Context(), `SELECT max(version_id) FROM goose_db_version`).Scan(&version); err != nil || version != 6 {
+		t.Fatalf("version = %d, %v; want 6", version, err)
 	}
 }
 

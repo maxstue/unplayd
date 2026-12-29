@@ -40,6 +40,7 @@ type gameDTO struct {
 	Platforms []platformDTO `json:"platforms"`
 	IsActive  bool          `json:"isActive"`
 	UpdatedAt time.Time     `json:"updatedAt"`
+	Release   *releaseDTO   `json:"release"`
 }
 
 type kindCountDTO struct {
@@ -188,6 +189,9 @@ func newGameDTO(game catalog.Game) gameDTO {
 	dto := gameDTO{
 		ID: game.ID, Title: game.Title, Kind: game.Kind, CoverURL: game.CoverURL,
 		Platforms: make([]platformDTO, len(game.Platforms)), IsActive: game.IsActive, UpdatedAt: game.UpdatedAt,
+	}
+	if game.Release != nil {
+		dto.Release = &releaseDTO{Date: game.Release.Date.Format(time.DateOnly), Precision: string(game.Release.Precision)}
 	}
 	if game.Parent != nil {
 		dto.Parent = &parentDTO{ID: game.Parent.ID, Title: game.Parent.Title}

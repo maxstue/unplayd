@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { capitalize, inWords } from "#shared/dates";
 import {
+  countOf,
   ownershipLabels,
   ratingWords,
   statusLabels,
   type LibraryOverview,
   type LibraryStats,
-  type PlayStatus,
+  type GameStatus,
 } from "#shared/library";
 import { countPlayedDays, playedDays, playedDaysBy, mostPlayed } from "#shared/timeline";
 definePageMeta({ middleware: "auth" });
@@ -28,8 +29,13 @@ function retry() {
   void refreshStats();
 }
 useReturn(retry);
+// Wished games cannot be finished yet.
+const playable = computed(() =>
+  overview.value ? overview.value.total - overview.value.wishlist : 0,
+);
 const headline = computed(() => {
-  const { total = 0, statuses } = overview.value ?? {};
+  const { statuses } = overview.value ?? {};
+  const total = playable.value;
   const completed = statuses?.completed ?? 0;
   if (!total) {
     return "Noch nichts zu zählen.";
@@ -44,16 +50,14 @@ const headline = computed(() => {
     : `${capitalize(inWords(completed))} von ${total} Spielen geschafft.`;
 });
 const statuses = computed(() =>
-  (["playing", "backlog", "paused", "completed", "dropped"] satisfies PlayStatus[]).map(
-    (status) => ({
-      label: statusLabels[status],
-      count: overview.value?.statuses[status] ?? 0,
-      to: { path: "/library", query: { status } },
-    }),
-  ),
+  (Object.keys(statusLabels) as GameStatus[]).map((status) => ({
+    label: statusLabels[status],
+    count: countOf(overview.value, status) ?? 0,
+    to: { path: "/library", query: { status } },
+  })),
 );
 const ownership = computed(() =>
-  (["owned", "subscription", "wishlist"] as const).map((key) => ({
+  (["owned", "subscription"] as const).map((key) => ({
     label: ownershipLabels[key],
     count: stats.value?.ownership[key] ?? 0,
   })),
@@ -149,7 +153,7 @@ const favorites = computed(() => mostPlayed(events.value ?? [], 5));
           <BarList :items="platforms" />
         </section>
         <section aria-labelledby="stats-ownership">
-          <h2 id="stats-ownership" class="mb-4">Besitz und Wunschliste</h2>
+          <h2 id="stats-ownership" class="mb-4">Besitz</h2>
           <BarList :items="ownership" />
         </section>
       </div>

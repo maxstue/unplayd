@@ -11,7 +11,7 @@ function entry(title = "Hades"): LibraryEntryView {
   return {
     id: randomUUID(),
     gameId,
-    game: { id: gameId, title: title, kind: "game", coverUrl: null, isActive: true },
+    game: { id: gameId, title: title, kind: "game", coverUrl: null, isActive: true, release: null },
     platform: null,
     status: "backlog",
     favorite: false,

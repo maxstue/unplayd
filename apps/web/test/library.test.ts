@@ -6,7 +6,9 @@ import type { Notifier } from "../app/utils/notifier";
 import {
   libraryFilters,
   libraryReturnPath,
+  statusOf,
   timeSort,
+  withStatus,
   type LibraryFilters,
   type LibraryPageView,
 } from "../shared/library";
@@ -20,7 +22,14 @@ function fixture(): LibraryPageView {
       {
         id: randomUUID(),
         gameId,
-        game: { id: gameId, title: "Hades", kind: "game", coverUrl: null, isActive: true },
+        game: {
+          id: gameId,
+          title: "Hades",
+          kind: "game",
+          coverUrl: null,
+          isActive: true,
+          release: null,
+        },
         platform: null,
         status: "backlog",
         favorite: false,
@@ -112,7 +121,7 @@ it("keeps a confirmed mutation when the subsequent page refresh fails", async ()
   expect(await flow.mutate(id, { status: "playing" })).toBe(true);
   expect(flow.page.value?.items[0]?.status).toBe("playing");
   expect(notify.success).toHaveBeenCalledExactlyOnceWith(
-    "„Hades“: Spiele ich gerade gespeichert.",
+    "„Hades“: Läuft gespeichert.",
     `library:${id}`,
   );
   expect(notify.error).not.toHaveBeenCalled();
@@ -291,6 +300,19 @@ it("distinguishes load errors and empty results, and aborts on unmount", async (
   expect(transport.list.mock.calls.at(-1)![1].aborted).toBe(true);
 });
 
+it("moves a game between the wishlist and the statuses", async () => {
+  const { flow, transport, id } = await setup();
+  transport.status.mockReturnValue(new Promise(() => {}));
+  void flow.mutate(id, { status: "wishlist" });
+  const wished = flow.page.value!.items[0]!;
+  expect(wished).toMatchObject({ ownership: "wishlist", status: "backlog" });
+  expect(statusOf(wished)).toBe("wishlist");
+  expect(withStatus(wished, "backlog")).toMatchObject({ ownership: "owned", status: "backlog" });
+  expect(withStatus({ ...wished, ownership: "subscription" }, "playing").ownership).toBe(
+    "subscription",
+  );
+});
+
 it("validates URL filters and permits only local library return destinations", () => {
   const platformId = randomUUID();
   expect(
@@ -312,7 +334,12 @@ it("validates URL filters and permits only local library return destinations", (
   const path = `/library?status=playing&platformId=${platformId}&cursor=opaque%2B%2F%3D`;
   expect(libraryReturnPath(path)).toBe(path);
   expect(libraryFilters({ sort: "title" })).toEqual({ sort: "title" });
-  expect(libraryFilters({ sort: "rating" })).toEqual({});
+  expect(libraryFilters({ sort: "newest", release: "upcoming" })).toEqual({});
+  const wishlist = { status: "wishlist", sort: "newest", release: "upcoming" };
+  expect(libraryFilters(wishlist)).toEqual(wishlist);
+  expect(libraryFilters({ ...wishlist, sort: "rating", release: "soon" })).toEqual({
+    status: "wishlist",
+  });
   expect(libraryFilters({ query: " wild hunt " })).toEqual({ query: "wild hunt" });
   expect(libraryFilters({ query: "🎮".repeat(200) })).toEqual({ query: "🎮".repeat(200) });
   for (const query of ["", "  ", "a".repeat(201), ["a"]]) {

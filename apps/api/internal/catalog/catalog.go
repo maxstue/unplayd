@@ -133,9 +133,28 @@ type SourceGame struct {
 	CoverURL string
 	// BackdropURL is a wide image for the background of the game's page, or empty.
 	BackdropURL string
-	Platforms   []SourcePlatform
+	// Release is nil when the provider names no date.
+	Release   *Release
+	Platforms []SourcePlatform
 	// SourceUpdatedAt is when the provider last changed the game, or zero.
 	SourceUpdatedAt time.Time
+}
+
+// Precision tells how exactly a release date is known.
+type Precision string
+
+const (
+	PrecisionDay     Precision = "day"
+	PrecisionMonth   Precision = "month"
+	PrecisionQuarter Precision = "quarter"
+	PrecisionYear    Precision = "year"
+)
+
+// Release is the first release of a game. Date is midnight UTC of its day, or
+// of the last day of the month, quarter or year when no more is known.
+type Release struct {
+	Date      time.Time
+	Precision Precision
 }
 
 type Platform struct {
@@ -158,6 +177,8 @@ type Game struct {
 	CoverURL *string
 	// BackdropURL is a wide image for the background of the game's page.
 	BackdropURL *string
+	// Release is nil while no date is known.
+	Release *Release
 	// Platforms are sorted by name.
 	Platforms []Platform
 	IsActive  bool

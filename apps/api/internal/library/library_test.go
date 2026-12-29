@@ -313,6 +313,46 @@ func TestUpdateAddsUntrackedGamesToTheWishlist(t *testing.T) {
 	}
 }
 
+func TestWishlistTakesThePlaceOfAStatus(t *testing.T) {
+	f := newFixture(t)
+	game := f.game(t, "Tunic", true)
+	wish := library.Patch{Ownership: library.To("wishlist")}
+	for _, step := range []struct {
+		name              string
+		patch             library.Patch
+		ownership, status string
+	}{
+		{"a status adds the game as owned", library.Patch{Status: library.To("playing")}, "owned", "playing"},
+		{"the wishlist drops the status", wish, "wishlist", "backlog"},
+		{"the backlog takes it off the wishlist", library.Patch{Status: library.To("backlog")}, "owned", "backlog"},
+		{"back on the wishlist", wish, "wishlist", "backlog"},
+		{"other values leave it there", library.Patch{Favorite: library.To(true)}, "wishlist", "backlog"},
+	} {
+		entry := must[library.Entry](t)(f.store.Update(t.Context(), f.user, game, step.patch))
+		if entry.Ownership != step.ownership || entry.Status != step.status {
+			t.Fatalf("%s: %s, %s", step.name, entry.Ownership, entry.Status)
+		}
+	}
+	if n := f.count(t, `SELECT count(*) FROM library_events`); n != 1 {
+		t.Fatalf("events = %d, want only the start", n)
+	}
+	overview := must[library.Overview](t)(f.store.Overview(t.Context(), f.user))
+	if overview.Total != 1 || overview.Wishlist != 1 || overview.Statuses["backlog"] != 0 {
+		t.Fatalf("overview = %+v", overview)
+	}
+	if page := must[library.Page](t)(f.store.List(t.Context(), f.user, library.Filter{Status: "backlog", Limit: 10})); len(page.Entries) != 0 {
+		t.Fatalf("backlog = %+v", page.Entries)
+	}
+	for status, played := range map[string]int{"playing": 0, "paused": 1, "completed": 1, "dropped": 1, "backlog": 0} {
+		must[library.Entry](t)(f.store.Update(t.Context(), f.user, game, library.Patch{Status: library.To(status)}))
+		if page := must[library.Page](t)(f.store.List(t.Context(), f.user, library.Filter{Status: "played", Limit: 10})); len(page.Entries) != played {
+			t.Fatalf("%s: %d played, want %d", status, len(page.Entries), played)
+		}
+	}
+	_, err := f.store.Update(t.Context(), f.user, game, library.Patch{Ownership: library.To("wishlist"), Status: library.To("playing")})
+	assertIs(t, err, library.ErrInvalid)
+}
+
 func TestConcurrentUpdatesKeepEveryValue(t *testing.T) {
 	f := newFixture(t)
 	game := f.game(t, "Disco Elysium", true)
@@ -605,5 +645,51 @@ func TestNextGameDrawsFromTheOwnBacklog(t *testing.T) {
 	assertIs(t, err, library.ErrInvalid)
 	if f.scalar(t, `SELECT string_agg(row(e.*)::text, ',' ORDER BY id) FROM library_entries e`) != before {
 		t.Fatal("drawing changed library entries")
+	}
+}
+
+func TestReleaseOrderStartsWithWhatComesNext(t *testing.T) {
+	f := newFixture(t)
+	add := func(user, title, ownership string, date, precision any) {
+		id := f.game(t, title, true)
+		f.exec(t, `UPDATE games SET release_date = current_date + $2::int, release_precision = $3 WHERE id = $1`, id, date, precision)
+		if _, _, err := f.store.Add(t.Context(), user, library.AddRequest{GameID: id, Ownership: ownership}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add(f.user, "unknown", "wishlist", nil, nil)
+	add(f.user, "some year", "wishlist", 20, "year")
+	add(f.user, "out long ago", "wishlist", -900, "year")
+	add(f.user, "out today", "wishlist", 0, "day")
+	add(f.user, "until today", "wishlist", 0, "month")
+	add(f.user, "later", "wishlist", 90, "quarter")
+	add(f.user, "tomorrow", "wishlist", 1, "day")
+	add(f.user, "owned", "owned", 1, "day")
+	add(f.other, "of someone else", "wishlist", 1, "day")
+
+	var titles []string
+	filter := library.Filter{Ownership: "wishlist", Sort: "release", Limit: 1}
+	for {
+		page := must[library.Page](t)(f.store.List(t.Context(), f.user, filter))
+		titles = append(titles, page.Entries[0].Game.Title)
+		if page.NextCursor == "" {
+			break
+		}
+		filter.Cursor = page.NextCursor
+	}
+	want := []string{"until today", "tomorrow", "later", "out today", "out long ago", "some year", "unknown"}
+	if !slices.Equal(titles, want) {
+		t.Fatalf("order = %v, want %v", titles, want)
+	}
+	for state, count := range map[string]int{"upcoming": 3, "released": 2, "undated": 2} {
+		page := must[library.Page](t)(f.store.List(t.Context(), f.user, library.Filter{Ownership: "wishlist", ReleaseState: state, Limit: 10}))
+		if len(page.Entries) != count {
+			t.Fatalf("%s = %d entries, want %d", state, len(page.Entries), count)
+		}
+	}
+	_, err := f.store.List(t.Context(), f.user, library.Filter{ReleaseState: "soon", Limit: 10})
+	assertIs(t, err, library.ErrInvalid)
+	if overview := must[library.Overview](t)(f.store.Overview(t.Context(), f.user)); overview.Total != 8 || overview.Wishlist != 7 {
+		t.Fatalf("overview = %+v", overview)
 	}
 }

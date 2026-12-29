@@ -9,6 +9,7 @@ import {
   ListboxRoot,
 } from "reka-ui";
 import type { GameCardModel } from "#shared/catalog";
+import { wishlistPath } from "#shared/library";
 import type { Command } from "~/utils/commands";
 /** The command menu (Ctrl or Cmd+K) with every command and the catalog, and the list of hotkeys. */
 const dialog = useTemplateRef<HTMLDialogElement>("dialog");
@@ -29,6 +30,7 @@ const goTo = (
 useCommands(() => [
   goTo("dashboard", "Übersicht", "/dashboard", ["G", "U"], "Startseite"),
   goTo("library", "Bibliothek", "/library", ["G", "B"], "Sammlung Regal"),
+  goTo("wishlist", "Wunschliste", wishlistPath, ["G", "W"], "Termine Erscheinung Release"),
   goTo("next-game", "Nächstes Spiel", "/next-game", ["G", "N"], "Würfel"),
   goTo("diary", "Tagebuch", "/diary", ["G", "T"], "Verlauf"),
   goTo("stats", "Statistik", "/diary/stats", ["G", "S"], "Zahlen Jahr"),

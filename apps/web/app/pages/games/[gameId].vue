@@ -6,11 +6,14 @@ import {
   platformLabel,
   ratingWords,
   statusLabels,
+  statusOf,
+  withStatus,
+  type GameStatus,
   type LibraryEntryView,
   type LibraryPatch,
   type Ownership,
-  type PlayStatus,
 } from "#shared/library";
+import { releaseText } from "#shared/releases";
 import type { Command } from "~/utils/commands";
 definePageMeta({
   middleware: "auth",
@@ -106,10 +109,6 @@ const timeline = useTimeline(
 );
 const knownEntries = useKnownEntries();
 const knownFavorites = useKnownFavorites();
-const ownership = ref<Ownership>("owned");
-const platformId = ref("");
-const saving = ref(false);
-const saveError = ref("");
 const personalSaving = ref(false);
 const reviewError = ref("");
 const notify = useNotify();
@@ -135,8 +134,8 @@ const { asking, settle } = useLeaveGuard(() => !!userId.value && !!review.value?
 useHead({ title: () => `${shown.value?.title ?? "Spieldetails"} · Unplayd` });
 
 /**
- * Writes everything but the status. Without an entry, the first write adds the game to the wishlist
- * in the backlog; the API answers with the saved entry either way.
+ * Writes everything but the status. Without an entry, the first write adds the game to the wishlist;
+ * the API answers with the saved entry either way.
  */
 async function writePersonal(change: Omit<LibraryPatch, "status">) {
   if (personalSaving.value || !canWritePersonal.value) {
@@ -153,7 +152,7 @@ async function writePersonal(change: Omit<LibraryPatch, "status">) {
       track("game_added", { source: change.favorite === undefined ? "review" : "favorite" });
     }
     // Keep a status shown optimistically by a status write that is still running.
-    entry.value = entry.value ? { ...saved, status: entry.value.status } : saved;
+    entry.value = entry.value ? withStatus(saved, statusOf(entry.value)) : saved;
     return true;
   } catch {
     return false;
@@ -245,22 +244,32 @@ const removeButton = useTemplateRef<HTMLButtonElement>("removeButton");
 const titleHeading = useTemplateRef<HTMLHeadingElement>("titleHeading");
 const entryBusy = computed(() => statusSaving.value || removing.value || personalSaving.value);
 
-/** Shows the new status immediately and restores the previous one if the write fails. */
-async function changeStatus(status: PlayStatus) {
+/**
+ * Shows the new status immediately and restores the previous one if the write fails. A game outside
+ * the library is added with it.
+ */
+async function changeStatus(status: GameStatus) {
   const before = entry.value;
-  if (!before || before.status === status || statusSaving.value || removing.value) {
+  if ((before && statusOf(before) === status) || statusSaving.value || removing.value) {
     return;
   }
   statusSaving.value = true;
-  entry.value = { ...before, status };
+  if (before) {
+    entry.value = withStatus(before, status);
+  }
   try {
-    await saveStatus(id, status);
+    const saved = await saveStatus(id, status);
+    if (!before) {
+      track("game_added", { source: "status" });
+      // A rating saved meanwhile stays.
+      entry.value = entry.value ? withStatus(entry.value, status) : saved;
+    }
     void timeline.refresh();
     notify.success(`${quotedTitle()}: ${statusLabels[status]} gespeichert.`, toastKey);
   } catch {
     // Restore only the status; personal data saved meanwhile stays.
-    if (entry.value) {
-      entry.value = { ...entry.value, status: before.status };
+    if (entry.value && before) {
+      entry.value = { ...entry.value, ownership: before.ownership, status: before.status };
     }
     notify.error(
       `${quotedTitle()}: Die Änderung konnte nicht gespeichert werden. Bitte versuche es erneut.`,
@@ -304,33 +313,12 @@ async function remove() {
   }
 }
 
-async function addToLibrary() {
-  if (saving.value || entry.value || !detail.value?.game.isActive) {
-    return;
-  }
-  saving.value = true;
-  saveError.value = "";
-  try {
-    entry.value = await $fetch<LibraryEntryView>("/api/library", {
-      method: "POST",
-      body: { gameId: id, ownership: ownership.value, platformId: platformId.value || null },
-    });
-    knownEntries.value[id] = true;
-    track("game_added", { source: "form" });
-    notify.success(`${quotedTitle()} wurde zur Bibliothek hinzugefügt.`, toastKey);
-  } catch {
-    saveError.value = "Das Spiel konnte nicht hinzugefügt werden. Bitte versuche es erneut.";
-  } finally {
-    saving.value = false;
-  }
-}
-
 useCommands(() => {
-  if (!canWritePersonal.value || entryBusy.value || saving.value) {
+  if (!canWritePersonal.value || entryBusy.value) {
     return [];
   }
   const current = entry.value;
-  const statuses = Object.entries(statusLabels) as [PlayStatus, string][];
+  const statuses = Object.entries(statusLabels) as [GameStatus, string][];
   return [
     {
       id: "favorite",
@@ -340,16 +328,16 @@ useCommands(() => {
       hotkey: current ? "F" : undefined,
       run: toggleFavorite,
     },
-    // The digit is the position of the status in the picker.
+    // The digit is the position of the status in the picker, with the wishlist as 0.
     ...statuses
       .map(([status, label], index): Command => ({
         id: `status-${status}`,
         label: `Status: ${label}`,
         group: "Auf dieser Seite",
-        hotkey: ["S", `${index + 1}`] as Command["hotkey"],
+        hotkey: current ? (["S", `${index}`] as Command["hotkey"]) : undefined,
         run: () => changeStatus(status),
       }))
-      .filter(({ id }) => current && id !== `status-${current.status}`),
+      .filter(({ id }) => !current || id !== `status-${statusOf(current)}`),
   ];
 });
 </script>
@@ -398,6 +386,9 @@ useCommands(() => {
                 "Keine Plattformangabe"
           }}
         </p>
+        <p v-if="detail?.game.release" class="leading-snug text-stage-foreground">
+          {{ releaseText(detail.game.release, now ?? new Date()) }}
+        </p>
         <p v-if="entry?.rating" class="text-note/snug font-medium">
           {{ entry.rating }}, {{ ratingWords[entry.rating] }}
         </p>
@@ -425,10 +416,10 @@ useCommands(() => {
       <p v-if="!detail.game.isActive" class="notice mt-6">
         Dieses Spiel ist im Katalog nicht mehr aktiv und kann nicht hinzugefügt werden.
       </p>
+      <h2 v-if="!entry && canWritePersonal" class="mt-8 -mb-4">Zu deiner Bibliothek hinzufügen</h2>
       <div v-if="canWritePersonal" class="mt-8 flex flex-wrap items-center gap-3">
         <StatusPicker
-          v-if="entry"
-          :status="entry.status"
+          :status="entry ? statusOf(entry) : undefined"
           :disabled="statusSaving || removing"
           @change="changeStatus($event)"
         />
@@ -437,7 +428,7 @@ useCommands(() => {
           :active="!!entry?.favorite"
           :title="detail.game.title"
           label="Favorit"
-          :disabled="entryBusy || saving"
+          :disabled="entryBusy"
           @toggle="toggleFavorite()"
         />
         <LogPlayed
@@ -447,8 +438,8 @@ useCommands(() => {
           :log="timeline.log"
         />
         <p v-if="!entry" class="basis-full text-compact text-muted-foreground">
-          Favorit, Bewertung und Notiz fügen das Spiel als Wunschliste im Backlog zu deiner
-          Bibliothek hinzu.
+          Wähl, wo das Spiel stehen soll. Favorit, Bewertung und Notiz setzen es auf die
+          Wunschliste.
         </p>
       </div>
       <OwnershipFields
@@ -479,32 +470,13 @@ useCommands(() => {
           />
           <output v-else class="text-muted-foreground">Verlauf wird geladen …</output>
         </template>
-        <form
-          v-else-if="detail.game.isActive"
-          class="*:not-first:mt-5"
-          @submit.prevent="addToLibrary()"
-        >
-          <h2>Zu deiner Bibliothek hinzufügen</h2>
-          <OwnershipFields
-            :ownership="ownership"
-            :platform-id="platformId"
-            :platforms="detail.game.platforms"
-            :disabled="saving"
-            @ownership="ownership = $event"
-            @platform="platformId = $event"
-          />
-          <button type="submit" class="max-phone:w-full" :disabled="saving">
-            {{ saving ? "Wird hinzugefügt …" : "Zur Bibliothek hinzufügen" }}
-          </button>
-          <p v-if="saveError" role="alert" class="text-destructive">{{ saveError }}</p>
-        </form>
         <PersonalReview
           v-if="canWritePersonal"
           ref="review"
           :key="reviewKey"
           :rating="entry?.rating ?? null"
           :note="entry?.note ?? null"
-          :disabled="entryBusy || saving"
+          :disabled="entryBusy"
           :error="reviewError"
           @rate="rate($event)"
           @note="saveNote($event)"

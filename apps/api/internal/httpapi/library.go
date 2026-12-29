@@ -23,11 +23,18 @@ const (
 )
 
 type libraryGameDTO struct {
-	ID       string  `json:"id"`
-	Title    string  `json:"title"`
-	Kind     string  `json:"kind"`
-	CoverURL *string `json:"coverUrl"`
-	IsActive bool    `json:"isActive"`
+	ID       string      `json:"id"`
+	Title    string      `json:"title"`
+	Kind     string      `json:"kind"`
+	CoverURL *string     `json:"coverUrl"`
+	IsActive bool        `json:"isActive"`
+	Release  *releaseDTO `json:"release"`
+}
+
+type releaseDTO struct {
+	// Date is a day such as 2027-03-31, the same in every time zone.
+	Date      string `json:"date"`
+	Precision string `json:"precision"`
 }
 
 type libraryEntryDTO struct {
@@ -122,15 +129,15 @@ func (a api) listLibrary(w http.ResponseWriter, r *http.Request) {
 }
 
 func parseLibraryFilter(rawQuery string) (library.Filter, string) {
-	values, message := singleValues(rawQuery, "query", "status", "ownership", "platformId", "favorite", "playable", "sort", "limit", "cursor")
+	values, message := singleValues(rawQuery, "query", "status", "ownership", "platformId", "release", "favorite", "playable", "sort", "limit", "cursor")
 	if message != "" {
 		return library.Filter{}, message
 	}
 	filter := library.Filter{
-		Query: strings.Join(strings.Fields(values.Get("query")), " "), Status: values.Get("status"), Ownership: values.Get("ownership"), PlatformID: values.Get("platformId"),
+		Query: strings.Join(strings.Fields(values.Get("query")), " "), Status: values.Get("status"), Ownership: values.Get("ownership"), PlatformID: values.Get("platformId"), ReleaseState: values.Get("release"),
 		Sort: values.Get("sort"), Cursor: values.Get("cursor"), Limit: defaultLibraryLimit,
 	}
-	for _, name := range []string{"query", "status", "ownership", "platformId", "sort", "cursor"} {
+	for _, name := range []string{"query", "status", "ownership", "platformId", "release", "sort", "cursor"} {
 		if values.Has(name) && strings.TrimSpace(values.Get(name)) == "" {
 			return library.Filter{}, name + " must not be empty."
 		}
@@ -214,7 +221,7 @@ func (a api) libraryOverview(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"total": overview.Total, "statuses": overview.Statuses})
+	writeJSON(w, http.StatusOK, map[string]any{"total": overview.Total, "wishlist": overview.Wishlist, "statuses": overview.Statuses})
 }
 
 type platformCountDTO struct {
@@ -326,12 +333,20 @@ func newLibraryEntryDTO(entry library.Entry, withGame bool) libraryEntryDTO {
 		StatusChangedAt: entry.StatusChangedAt,
 	}
 	if withGame {
-		game := libraryGameDTO(entry.Game)
+		game := newLibraryGameDTO(entry.Game)
 		dto.Game = &game
 	}
 	if entry.Platform != nil {
 		platform := platformDTO(*entry.Platform)
 		dto.Platform = &platform
+	}
+	return dto
+}
+
+func newLibraryGameDTO(game library.Game) libraryGameDTO {
+	dto := libraryGameDTO{ID: game.ID, Title: game.Title, Kind: game.Kind, CoverURL: game.CoverURL, IsActive: game.IsActive}
+	if game.Release != nil {
+		dto.Release = &releaseDTO{Date: game.Release.Date.Format(time.DateOnly), Precision: game.Release.Precision}
 	}
 	return dto
 }

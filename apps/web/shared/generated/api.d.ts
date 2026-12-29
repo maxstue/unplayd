@@ -333,6 +333,15 @@ export interface components {
          * @enum {string}
          */
         KindFilter: "game" | "dlc" | "expansion" | "edition" | "remake" | "port" | "mod" | "episode";
+        Release: {
+            /**
+             * Format: date
+             * @description The day, or the last day of the month, quarter or year when no more is known.
+             */
+            date: string;
+            /** @enum {string} */
+            precision: "day" | "month" | "quarter" | "year";
+        };
         Game: {
             /** Format: uuid */
             id: string;
@@ -353,6 +362,8 @@ export interface components {
              * @description UTC ISO-8601 timestamp with Z suffix.
              */
             updatedAt: string;
+            /** @description First release; null while no date is known. */
+            release: components["schemas"]["Release"] | null;
         };
         KindCount: {
             kind: components["schemas"]["GameKind"];
@@ -451,7 +462,7 @@ export interface components {
             };
         };
         /**
-         * @description Independent of play status. An implicit library entry starts as wishlist.
+         * @description A game on the wishlist has no play status: its status is backlog, but it is neither listed nor counted there. An implicit library entry starts as wishlist.
          * @enum {string}
          */
         Ownership: "owned" | "wishlist" | "subscription";
@@ -489,6 +500,8 @@ export interface components {
             coverUrl: string | null;
             /** @description False when the provider no longer lists the game; the entry stays readable. */
             isActive: boolean;
+            /** @description First release; null while no date is known. */
+            release: components["schemas"]["Release"] | null;
         };
         /** @description The caller's library entry for a game in a catalog response. */
         EmbeddedLibraryEntry: {
@@ -556,7 +569,7 @@ export interface components {
              */
             platformId?: string | null;
         };
-        /** @description Absent fields stay unchanged; null removes platform, rating or note. Setting a value on an untracked active game first adds it to the wishlist; a patch that only removes values answers 404 there. */
+        /** @description Absent fields stay unchanged; null removes platform, rating or note. Setting a value on an untracked active game first adds it to the wishlist; a patch that only removes values answers 404 there. A status takes a game off the wishlist as owned; putting it on the wishlist resets the status, so the two cannot be combined. */
         LibraryEntryPatch: {
             ownership?: components["schemas"]["Ownership"];
             /**
@@ -571,6 +584,7 @@ export interface components {
         };
         LibraryOverview: {
             total: number;
+            wishlist: number;
             statuses: {
                 backlog: number;
                 playing: number;
@@ -1007,15 +1021,18 @@ export interface operations {
             query?: {
                 /** @description Only titles that contain every word, ignoring case. */
                 query?: string;
-                status?: components["schemas"]["PlayStatus"];
+                /** @description Only games with this play status; played covers paused, completed and dropped. */
+                status?: "backlog" | "playing" | "paused" | "completed" | "dropped" | "played";
                 ownership?: components["schemas"]["Ownership"];
                 platformId?: string;
+                /** @description Only games that are still to come, already out, or without a date. A coming year alone counts as undated. */
+                release?: "upcoming" | "released" | "undated";
                 /** @description Only favorites. */
                 favorite?: "true";
                 /** @description Leaves out the wishlist. */
                 playable?: "true";
-                /** @description newest and oldest order by when the game was added, status_changed by the latest status change. */
-                sort?: "newest" | "oldest" | "title" | "status_changed";
+                /** @description newest and oldest order by when the game was added, status_changed by the latest status change, release by when the game comes out: the next release first, then released games, latest first, then games without a date or with only a year. */
+                sort?: "newest" | "oldest" | "title" | "status_changed" | "release";
                 limit?: number;
                 /** @description Opaque nextCursor, only valid with the same filters and sort. */
                 cursor?: string;

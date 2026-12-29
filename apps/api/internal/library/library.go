@@ -35,11 +35,17 @@ var (
 // Statuses are the play states, in display order.
 var Statuses = []string{"backlog", "playing", "paused", "completed", "dropped"}
 
-// Sorts are the list orders: by when an entry was added, by title, or by
-// the latest status change. The first is the default.
-var Sorts = []string{"newest", "oldest", "title", "status_changed"}
+// Sorts are the list orders: by when an entry was added, by title, by the
+// latest status change, or by release. The first is the default.
+var Sorts = []string{"newest", "oldest", "title", "status_changed", "release"}
 
-var ownerships = []string{"owned", "wishlist", "subscription"}
+// releaseStates tell whether a game is out, has a date to look forward to, or neither.
+var releaseStates = []string{"upcoming", "released", "undated"}
+
+var ownerships = []string{"owned", wishlist, "subscription"}
+
+// wishlist is the ownership of a game the user does not have yet.
+const wishlist = "wishlist"
 
 const (
 	// MaxLimit bounds a list page.
@@ -85,6 +91,15 @@ type Game struct {
 	Kind     string
 	CoverURL *string
 	IsActive bool
+	// Release is nil while no date is known.
+	Release *Release
+}
+
+// Release is the first release of a game. Date is the last day of the month,
+// quarter or year that Precision names, unless the exact day is known.
+type Release struct {
+	Date      time.Time
+	Precision string
 }
 
 // Platform is a platform the user plays a game on.
@@ -123,10 +138,13 @@ type AddRequest struct {
 // Filter selects and pages library entries. Empty strings mean no filter.
 type Filter struct {
 	// Query lists only titles that contain each of its words.
-	Query         string
-	Status        string
-	Ownership     string
-	PlatformID    string
+	Query string
+	// Status is one of Statuses, or played for paused, completed and dropped.
+	Status     string
+	Ownership  string
+	PlatformID string
+	// ReleaseState is upcoming, released or undated.
+	ReleaseState  string
 	FavoritesOnly bool
 	// PlayableOnly leaves out the wishlist.
 	PlayableOnly bool
@@ -142,9 +160,10 @@ type Page struct {
 	NextCursor string
 }
 
-// Overview counts the user's entries per status.
+// Overview counts the user's entries. Each is on the wishlist or has a status.
 type Overview struct {
 	Total    int
+	Wishlist int
 	Statuses map[string]int
 }
 
@@ -263,6 +282,9 @@ func matches(entry Entry, request AddRequest) error {
 // untracked game first adds the game to the wishlist; a patch that only
 // removes values fails with ErrNotFound there. updatedAt changes only when a
 // value does. A new status also becomes an event of the game.
+//
+// The wishlist takes the place of a status: a status takes the game off it, and
+// a wished game waits as backlog without counting as such.
 func (s *Store) Update(ctx context.Context, userID, gameID string, patch Patch) (Entry, error) {
 	gameID, err := canonicalID("gameId", gameID)
 	if err != nil {
@@ -319,7 +341,7 @@ func lockOrAdd(ctx context.Context, q *librarydb.Queries, userID, gameID string,
 	if !add {
 		return current, false, ErrNotFound
 	}
-	inserted, err := q.InsertEntry(ctx, librarydb.InsertEntryParams{UserID: userID, GameID: gameID, Ownership: "wishlist"})
+	inserted, err := q.InsertEntry(ctx, librarydb.InsertEntryParams{UserID: userID, GameID: gameID, Ownership: wishlist})
 	if err != nil {
 		return current, false, err
 	}
@@ -349,7 +371,8 @@ func save(ctx context.Context, q *librarydb.Queries, userID, gameID string, curr
 	}); err != nil {
 		return err
 	}
-	if next.Status == current.Status {
+	// Putting a game on the wishlist is not a return to the backlog.
+	if next.Status == current.Status || next.Ownership == wishlist {
 		return nil
 	}
 	return q.InsertStatusEvent(ctx, librarydb.InsertStatusEventParams{UserID: userID, GameID: gameID, Status: next.Status})
@@ -363,6 +386,8 @@ func (p Patch) validate() error {
 		return invalid(msgUnknownOwnership, strings.Join(ownerships, ", "))
 	case p.Status.Set && (p.Status.Value == nil || !slices.Contains(Statuses, *p.Status.Value)):
 		return invalid("status must be one of %s", strings.Join(Statuses, ", "))
+	case p.Status.Set && p.Ownership.Set && *p.Ownership.Value == wishlist:
+		return invalid("a game on the wishlist has no status")
 	case p.Favorite.Set && p.Favorite.Value == nil:
 		return invalid("favorite must be true or false")
 	case p.Rating.Value != nil && (*p.Rating.Value < 1 || *p.Rating.Value > 10):
@@ -396,6 +421,11 @@ func (p Patch) apply(current librarydb.LockEntryRow) librarydb.LockEntryRow {
 	}
 	if p.Status.Set {
 		next.Status = *p.Status.Value
+		if next.Ownership == wishlist {
+			next.Ownership = "owned"
+		}
+	} else if next.Ownership == wishlist {
+		next.Status = "backlog"
 	}
 	if p.Favorite.Set {
 		next.Favorite = *p.Favorite.Value
@@ -449,16 +479,18 @@ func (s *Store) List(ctx context.Context, userID string, filter Filter) (Page, e
 }
 
 // cursor is the position after the last entry of a page, bound to the
-// filter that produced it. Title orders continue after Title, all others
-// after Time.
+// filter that produced it. Title orders continue after Title, release orders
+// after Release, which is nil for a game without a date, all others after Time.
 type cursor struct {
 	Time          *time.Time `json:"time,omitempty"`
 	Title         *string    `json:"title,omitempty"`
+	Release       *Release   `json:"release,omitempty"`
 	ID            string     `json:"id"`
 	Query         string     `json:"query,omitempty"`
 	Status        string     `json:"status,omitempty"`
 	Ownership     string     `json:"ownership,omitempty"`
 	PlatformID    string     `json:"platformId,omitempty"`
+	ReleaseState  string     `json:"releaseState,omitempty"`
 	FavoritesOnly bool       `json:"favorite,omitempty"`
 	PlayableOnly  bool       `json:"playable,omitempty"`
 	Sort          string     `json:"sort"`
@@ -466,7 +498,7 @@ type cursor struct {
 
 func (f Filter) position(last Entry) cursor {
 	c := cursor{
-		ID: last.ID, Query: f.queryKey(), Status: f.Status, Ownership: f.Ownership, PlatformID: f.PlatformID,
+		ID: last.ID, Query: f.queryKey(), Status: f.Status, Ownership: f.Ownership, PlatformID: f.PlatformID, ReleaseState: f.ReleaseState,
 		FavoritesOnly: f.FavoritesOnly, PlayableOnly: f.PlayableOnly, Sort: f.Sort,
 	}
 	switch f.Sort {
@@ -474,6 +506,8 @@ func (f Filter) position(last Entry) cursor {
 		title := []rune(last.Game.Title)
 		start := string(title[:min(len(title), cursorTitleLength)])
 		c.Title = &start
+	case "release":
+		c.Release = last.Game.Release
 	case "status_changed":
 		// The query sorts entries without a recorded change at the epoch.
 		changed := time.Unix(0, 0).UTC()
@@ -520,10 +554,12 @@ func (f *Filter) params(userID string) (librarydb.ListEntriesParams, error) {
 		return librarydb.ListEntriesParams{}, invalid("query must contain at most %d characters", MaxQueryLength)
 	case !slices.Contains(Sorts, f.Sort):
 		return librarydb.ListEntriesParams{}, invalid("sort must be one of %s", strings.Join(Sorts, ", "))
-	case f.Status != "" && !slices.Contains(Statuses, f.Status):
-		return librarydb.ListEntriesParams{}, invalid("status must be one of %s", strings.Join(Statuses, ", "))
+	case f.Status != "" && f.Status != "played" && !slices.Contains(Statuses, f.Status):
+		return librarydb.ListEntriesParams{}, invalid("status must be played or one of %s", strings.Join(Statuses, ", "))
 	case f.Ownership != "" && !slices.Contains(ownerships, f.Ownership):
 		return librarydb.ListEntriesParams{}, invalid(msgUnknownOwnership, strings.Join(ownerships, ", "))
+	case f.ReleaseState != "" && !slices.Contains(releaseStates, f.ReleaseState):
+		return librarydb.ListEntriesParams{}, invalid("release must be one of %s", strings.Join(releaseStates, ", "))
 	case f.Limit < 1 || f.Limit > MaxLimit:
 		return librarydb.ListEntriesParams{}, invalid("limit must be from 1 to %d", MaxLimit)
 	}
@@ -535,7 +571,7 @@ func (f *Filter) params(userID string) (librarydb.ListEntriesParams, error) {
 		f.PlatformID = id
 	}
 	params := librarydb.ListEntriesParams{
-		UserID: userID, Status: optional(f.Status), Ownership: optional(f.Ownership), PlatformID: optional(f.PlatformID),
+		UserID: userID, Status: optional(f.Status), Ownership: optional(f.Ownership), PlatformID: optional(f.PlatformID), ReleaseState: optional(f.ReleaseState),
 		FavoritesOnly: f.FavoritesOnly, PlayableOnly: f.PlayableOnly, TitlePatterns: f.titlePatterns(),
 		Sort: f.Sort, RowLimit: int32(f.Limit + 1),
 	}
@@ -545,6 +581,9 @@ func (f *Filter) params(userID string) (librarydb.ListEntriesParams, error) {
 			return librarydb.ListEntriesParams{}, invalid("cursor is invalid or belongs to other filters")
 		}
 		params.AfterTime, params.AfterTitle, params.AfterID = after.Time, after.Title, &after.ID
+		if after.Release != nil {
+			params.AfterRelease, params.AfterPrecision = &after.Release.Date, &after.Release.Precision
+		}
 	}
 	return params, nil
 }
@@ -569,12 +608,15 @@ func (f Filter) decode() (cursor, error) {
 		return cursor{}, err
 	}
 	complete := c.Time != nil
-	if f.Sort == "title" {
-		// PostgreSQL rejects NUL, which only a forged cursor contains.
+	// PostgreSQL rejects NUL, which only a forged cursor contains.
+	switch f.Sort {
+	case "release":
+		complete = c.Release == nil || !strings.ContainsRune(c.Release.Precision, 0)
+	case "title":
 		complete = c.Title != nil && !strings.ContainsRune(*c.Title, 0)
 	}
 	if !complete || !uuidPattern.MatchString(c.ID) || c.Query != f.queryKey() || c.Status != f.Status || c.Ownership != f.Ownership ||
-		c.PlatformID != f.PlatformID || c.FavoritesOnly != f.FavoritesOnly || c.PlayableOnly != f.PlayableOnly || c.Sort != f.Sort {
+		c.PlatformID != f.PlatformID || c.ReleaseState != f.ReleaseState || c.FavoritesOnly != f.FavoritesOnly || c.PlayableOnly != f.PlayableOnly || c.Sort != f.Sort {
 		return cursor{}, errors.New("cursor does not match the filter")
 	}
 	return c, nil
@@ -609,7 +651,8 @@ func (s *Store) Overview(ctx context.Context, userID string) (Overview, error) {
 	}
 	for _, row := range rows {
 		overview.Statuses[row.Status] = int(row.Games)
-		overview.Total += int(row.Games)
+		overview.Total += int(row.Games + row.Wished)
+		overview.Wishlist += int(row.Wished)
 	}
 	return overview, nil
 }
@@ -691,8 +734,9 @@ func (s *Store) NextGame(ctx context.Context, userID, platformID, excludeGameID 
 
 func newEntry(row librarydb.GetEntryRow) Entry {
 	entry := Entry{
-		ID:        row.ID,
-		Game:      Game{ID: row.GameID, Title: row.GameTitle, Kind: row.GameKind, CoverURL: row.GameCoverUrl, IsActive: row.GameIsActive},
+		ID: row.ID,
+		Game: Game{ID: row.GameID, Title: row.GameTitle, Kind: row.GameKind, CoverURL: row.GameCoverUrl, IsActive: row.GameIsActive,
+			Release: newRelease(row.GameReleaseDate, row.GameReleasePrecision)},
 		Ownership: row.Ownership, Status: row.Status, Favorite: row.Favorite, Note: row.Note,
 		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, StatusChangedAt: row.StatusChangedAt,
 	}
@@ -704,6 +748,13 @@ func newEntry(row librarydb.GetEntryRow) Entry {
 		entry.Rating = &rating
 	}
 	return entry
+}
+
+func newRelease(date *time.Time, precision *string) *Release {
+	if date == nil || precision == nil {
+		return nil
+	}
+	return &Release{Date: *date, Precision: *precision}
 }
 
 // canonicalID validates a UUID and returns it in PostgreSQL's lowercase form.

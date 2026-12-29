@@ -14,15 +14,17 @@ type DeletedUser struct {
 }
 
 type Game struct {
-	ID          string
-	Title       string
-	Kind        string
-	ParentID    *string
-	CoverUrl    *string
-	IsActive    bool
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
-	BackdropUrl *string
+	ID               string
+	Title            string
+	Kind             string
+	ParentID         *string
+	CoverUrl         *string
+	IsActive         bool
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	BackdropUrl      *string
+	ReleaseDate      *time.Time
+	ReleasePrecision *string
 }
 
 type GameChart struct {

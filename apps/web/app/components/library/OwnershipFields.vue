@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ownershipLabels, type LibraryPlatforms, type Ownership } from "#shared/library";
-/** How the user owns a game and on which of its platforms; an empty `platformId` means none. */
+/** How the user has a game, unless it is still wished for, and its platform; an empty `platformId` means none. */
 const props = defineProps<{
   ownership: Ownership;
   platformId: string;
@@ -30,7 +30,7 @@ watch(
 
 <template>
   <div ref="root" class="grid grid-cols-2 gap-4">
-    <div>
+    <div v-if="ownership !== 'wishlist'">
       <label for="ownership">Besitz</label
       ><select
         id="ownership"
@@ -38,8 +38,8 @@ watch(
         :disabled="disabled"
         @change="emit('ownership', ($event.target as HTMLSelectElement).value as Ownership)"
       >
-        <option v-for="(label, value) in ownershipLabels" :key="value" :value="value">
-          {{ label }}
+        <option v-for="value in ['owned', 'subscription'] as const" :key="value" :value="value">
+          {{ ownershipLabels[value] }}
         </option>
       </select>
     </div>

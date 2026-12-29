@@ -1,17 +1,25 @@
 <script setup lang="ts">
 import {
+  countOf,
   libraryFilters,
+  libraryTabs,
+  playedStatuses,
   queryMaxLength,
+  releaseStateLabels,
   statusLabels,
+  statusPatch,
+  tabOf,
   timeSort,
+  type GameStatus,
   type LibraryEntryView,
   type LibraryFilters,
   type LibraryOverview,
   type LibraryPageView,
   type LibraryPlatforms,
-  type PlayStatus,
+  type LibraryTab,
 } from "#shared/library";
 import { capitalize, duration, inWords } from "#shared/dates";
+import { isReleased, releaseDate, releaseText } from "#shared/releases";
 import { groupRuns } from "#shared/timeline";
 definePageMeta({ middleware: "auth" });
 useHead({ title: "Bibliothek · Unplayd" });
@@ -32,9 +40,14 @@ onMounted(() => {
 const { page, outdated, loading, refreshing, failed, pending, refresh, mutate } = useLibrary(
   filters,
   {
-    list: ({ sort, ...query }, signal) =>
+    list: ({ sort, status, ...query }, signal) =>
       requestFetch<LibraryPageView>("/api/library", {
-        query: { ...query, sort: sort ?? timeSort(query.status), limit: 24 },
+        query: {
+          ...query,
+          ...(status === "played" ? { status } : status && statusPatch(status)),
+          sort: sort ?? timeSort(status),
+          limit: 24,
+        },
         signal,
         retry: 0,
       }),
@@ -90,40 +103,42 @@ function clearLeavingCard(element: Element) {
     card.style.removeProperty(property);
   }
 }
-async function changeStatus(id: string, status: PlayStatus) {
+async function changeStatus(id: string, status: GameStatus) {
   if (await mutate(id, { status })) {
     void refreshOverview();
   }
 }
-const tabOrder: (PlayStatus | undefined)[] = [
-  undefined,
-  "playing",
-  "backlog",
-  "paused",
-  "completed",
-  "dropped",
-];
-/** Tabs keep the chosen order and filters but start at the first page. */
-const tabs = computed(() =>
-  tabOrder.map((status) => ({
-    status,
-    label: status ? statusLabels[status] : "Alle",
-    count: status ? overview.value?.statuses[status] : overview.value?.total,
-    to: { path: "/library", query: { ...filters.value, status, cursor: undefined } },
-  })),
+/** Tabs keep the order by title and the filters they share but start at the first page. */
+const tabs = computed(() => {
+  const { query, platformId, favorite, sort, status: current } = filters.value;
+  const shared = { query, platformId, favorite, sort: sort === "title" ? sort : undefined };
+  return [undefined, ...(Object.keys(libraryTabs) as LibraryTab[])].map((status) => ({
+    label: status ? libraryTabs[status] : "Alle",
+    count: status ? countOf(overview.value, status) : overview.value?.total,
+    current: (current && tabOf(current)) === status,
+    to: { path: "/library", query: { ...shared, status } },
+  }));
+});
+const tab = computed(() => filters.value.status && tabOf(filters.value.status));
+const wishlist = computed(() => filters.value.status === "wishlist");
+const filterCount = computed(
+  () =>
+    [
+      filters.value.status !== tab.value,
+      filters.value.release,
+      filters.value.platformId,
+      filters.value.favorite,
+    ].filter(Boolean).length,
 );
-const statusNav = useTemplateRef<HTMLElement>("statusNav");
-// The tabs scroll sideways on phones, so the current one may start out of sight.
-function showCurrentTab() {
-  statusNav.value
-    ?.querySelector("[aria-current=page]")
-    ?.scrollIntoView({ block: "nearest", inline: "center" });
-}
-onMounted(showCurrentTab);
-watch(() => filters.value.status, showCurrentTab, { flush: "post" });
-const timeLabels = { oldest: "Wartezeit", newest: "Hinzugefügt", status_changed: "Datum" };
+const timeLabels = {
+  oldest: "Längste Wartezeit",
+  newest: "Zuletzt hinzugefügt",
+  status_changed: "Zuletzt geändert",
+  release: "Nach Erscheinung",
+};
 const orders = computed(() => [
-  { value: undefined, label: timeLabels[timeSort(filters.value.status)] },
+  { value: "", label: timeLabels[timeSort(filters.value.status)] },
+  ...(wishlist.value ? [{ value: "newest", label: timeLabels.newest }] : []),
   { value: "title", label: "A bis Z" },
 ]);
 /** The time the current order is about; `null` where it was not recorded. */
@@ -132,10 +147,10 @@ function timeOf(entry: LibraryEntryView) {
     timeSort(filters.value.status) === "status_changed" ? entry.statusChangedAt : entry.createdAt;
   return time ? new Date(time) : null;
 }
-/** One shelf per year, or a single one when ordered by title. */
+/** One shelf per year, or a single one for the wishlist and when ordered by title. */
 const shelves = computed(() =>
   groupRuns(page.value?.items ?? [], (entry) =>
-    filters.value.sort ? "" : String(timeOf(entry)?.getFullYear() ?? "Früher"),
+    filters.value.sort || wishlist.value ? "" : String(timeOf(entry)?.getFullYear() ?? "Früher"),
   ),
 );
 function shelfHint(count: number) {
@@ -143,6 +158,8 @@ function shelfHint(count: number) {
   switch (filters.value.status) {
     case "backlog":
       return `${games} ${count === 1 ? "wartet" : "warten"} seitdem`;
+    case "played":
+      return `${games} gespielt`;
     case "completed":
       return `${games} geschafft`;
     case "dropped":
@@ -154,17 +171,25 @@ function shelfHint(count: number) {
   }
 }
 function metaOf(entry: LibraryEntryView) {
+  const { release } = entry.game;
+  const now = new Date();
+  const coming = !!release && !isReleased(release, now);
+  if (wishlist.value) {
+    return release
+      ? (coming ? releaseDate : releaseText)(release, now)
+      : releaseStateLabels.undated;
+  }
+  if (coming) {
+    return releaseText(release, now);
+  }
   const time = timeOf(entry);
   if (!time || !filters.value.status || filters.value.status === "playing") {
     return "";
   }
   return ["backlog", "paused"].includes(filters.value.status)
-    ? `Seit ${duration(time, new Date(), true)}`
+    ? `Seit ${duration(time, now, true)}`
     : `Im ${capitalize(time.toLocaleDateString("de", { month: "long" }))}`;
 }
-const filtered = computed(
-  () => !!(filters.value.status || filters.value.platformId || filters.value.favorite),
-);
 /** The title search as typed; the address follows once typing pauses. */
 const search = ref(filters.value.query ?? "");
 let searched = filters.value.query;
@@ -205,7 +230,14 @@ const emptyState = computed(() => {
       link: "Im Katalog suchen",
     };
   }
-  return filtered.value || filters.value.cursor
+  if (wishlist.value && !filterCount.value && !filters.value.cursor) {
+    return {
+      title: "Noch keine Wünsche",
+      hint: "Füge ein Spiel mit „Wunschliste“ hinzu, dann siehst du hier, wann es erscheint.",
+      link: "Spiele entdecken",
+    };
+  }
+  return filters.value.status || filterCount.value || filters.value.cursor
     ? {
         title: "Keine Spiele auf dieser Seite",
         hint: "Ändere die Filter oder kehre zur ersten Seite zurück.",
@@ -217,7 +249,7 @@ const emptyState = computed(() => {
         link: "Spiele entdecken",
       };
 });
-function filter(key: "platformId" | "favorite" | "sort", value?: string) {
+function filter(key: "status" | "platformId" | "favorite" | "release" | "sort", value?: string) {
   return router.push({
     path: "/library",
     query: { ...filters.value, [key]: value || undefined, cursor: undefined },
@@ -230,84 +262,127 @@ function filter(key: "platformId" | "favorite" | "sort", value?: string) {
     <PageBackground :loading="loading" :src="page?.items[0]?.game.coverUrl" />
     <h1 ref="heading" class="sr-only" tabindex="-1">Bibliothek</h1>
     <nav
-      ref="statusNav"
-      aria-label="Nach Status filtern"
-      class="-mx-4 flex scrollbar-none gap-6 overflow-x-auto px-4"
+      aria-label="Bereiche der Bibliothek"
+      class="flex flex-wrap gap-x-6 max-phone:justify-between max-phone:gap-x-2"
     >
       <NuxtLink
-        v-for="tab in tabs"
-        :key="tab.label"
-        :to="tab.to"
-        class="page-tab"
-        :aria-current="filters.status === tab.status ? 'page' : undefined"
-        >{{ tab.label }}
-        <span v-if="tab.count !== undefined" class="text-sm font-normal tracking-normal">{{
-          tab.count
-        }}</span></NuxtLink
+        v-for="item in tabs"
+        :key="item.label"
+        :to="item.to"
+        class="page-tab max-phone:text-base"
+        :aria-current="item.current ? 'page' : undefined"
+        >{{ item.label }}
+        <span
+          v-if="item.count !== undefined"
+          class="text-sm font-normal tracking-normal max-phone:sr-only"
+          >{{ item.count }}</span
+        ></NuxtLink
       >
     </nav>
     <div class="mt-5 mb-7 flex flex-wrap items-center gap-2">
-      <form role="search" class="basis-68 max-phone:basis-full" @submit.prevent="searchNow()">
+      <form
+        role="search"
+        class="min-w-0 basis-68 max-phone:flex-1 max-phone:basis-0"
+        @submit.prevent="searchNow()"
+      >
         <label class="sr-only" for="library-search">Bibliothek durchsuchen</label>
         <input
           id="library-search"
           v-model="search"
           type="search"
           class="py-2"
-          placeholder="In deiner Bibliothek suchen …"
+          placeholder="Titel suchen …"
           :maxlength="queryMaxLength"
           autocomplete="off"
           enterkeyhint="search"
           @input="searchSoon()"
         />
       </form>
-      <fieldset class="segments" aria-label="Ordnen">
+      <ToolbarPopover label="Filter" icon="filter" :count="filterCount">
+        <div v-if="tab === 'played'">
+          <label for="library-status">Status</label>
+          <select
+            id="library-status"
+            class="mt-1.5 w-full py-2"
+            :value="filters.status"
+            @change="filter('status', ($event.target as HTMLSelectElement).value)"
+          >
+            <option value="played">Alle gespielten</option>
+            <option v-for="status in playedStatuses" :key="status" :value="status">
+              {{ statusLabels[status] }}
+            </option>
+          </select>
+        </div>
+        <div v-if="wishlist">
+          <label for="library-release">Termin</label>
+          <select
+            id="library-release"
+            class="mt-1.5 w-full py-2"
+            :value="filters.release ?? ''"
+            @change="filter('release', ($event.target as HTMLSelectElement).value)"
+          >
+            <option value="">Alle Termine</option>
+            <option v-for="(label, state) in releaseStateLabels" :key="state" :value="state">
+              {{ label }}
+            </option>
+          </select>
+        </div>
+        <div>
+          <label for="library-platform">Plattform</label>
+          <select
+            id="library-platform"
+            class="mt-1.5 w-full py-2"
+            :value="filters.platformId ?? ''"
+            @change="filter('platformId', ($event.target as HTMLSelectElement).value)"
+          >
+            <option value="">Alle Plattformen</option>
+            <option
+              v-if="
+                filters.platformId && !platforms?.items.some((p) => p.id === filters.platformId)
+              "
+              :value="filters.platformId"
+            >
+              Ausgewählte Plattform
+            </option>
+            <option v-for="platform in platforms?.items" :key="platform.id" :value="platform.id">
+              {{ platform.name }}
+            </option>
+          </select>
+        </div>
         <button
-          v-for="order in orders"
-          :key="order.label"
           type="button"
-          :aria-pressed="filters.sort === order.value"
-          @click="filter('sort', order.value)"
+          class="button-secondary inline-flex items-center justify-center gap-2 aria-pressed:bg-foreground aria-pressed:text-background"
+          :aria-pressed="!!filters.favorite"
+          @click="filter('favorite', filters.favorite ? undefined : 'true')"
         >
-          {{ order.label }}
+          <AppIcon name="heart" />Nur Favoriten
         </button>
-      </fieldset>
-      <label class="sr-only" for="library-platform">Plattform</label>
-      <select
-        id="library-platform"
-        class="w-auto max-w-full py-2 text-sm max-phone:min-w-0 max-phone:flex-1 max-phone:basis-0 max-phone:px-2 max-phone:text-compact"
-        :value="filters.platformId ?? ''"
-        @change="filter('platformId', ($event.target as HTMLSelectElement).value)"
-      >
-        <option value="">Alle Plattformen</option>
-        <option
-          v-if="filters.platformId && !platforms?.items.some((p) => p.id === filters.platformId)"
-          :value="filters.platformId"
-        >
-          Ausgewählte Plattform
-        </option>
-        <option v-for="platform in platforms?.items" :key="platform.id" :value="platform.id">
-          {{ platform.name }}
-        </option>
-      </select>
-      <button
-        type="button"
-        class="button-secondary inline-flex items-center gap-2 aria-pressed:bg-foreground aria-pressed:text-background max-phone:px-3"
-        :aria-pressed="!!filters.favorite"
-        @click="filter('favorite', filters.favorite ? undefined : 'true')"
-      >
-        <AppIcon name="heart" /><span class="max-phone:sr-only">Nur Favoriten</span>
-      </button>
+      </ToolbarPopover>
+      <ToolbarPopover label="Anzeige" icon="display">
+        <div>
+          <label for="library-sort">Sortierung</label>
+          <select
+            id="library-sort"
+            class="mt-1.5 w-full py-2"
+            :value="filters.sort ?? ''"
+            @change="filter('sort', ($event.target as HTMLSelectElement).value)"
+          >
+            <option v-for="order in orders" :key="order.value" :value="order.value">
+              {{ order.label }}
+            </option>
+          </select>
+        </div>
+      </ToolbarPopover>
       <NuxtLink
         v-if="filters.status === 'backlog'"
         :to="{ path: '/next-game', query: { platformId: filters.platformId } }"
-        class="button button-secondary inline-flex items-center gap-2"
-        ><AppIcon name="die" />Daraus würfeln</NuxtLink
+        class="button button-secondary inline-flex items-center gap-2 max-phone:px-3"
+        ><AppIcon name="die" /><span class="max-phone:sr-only">Daraus würfeln</span></NuxtLink
       >
       <NuxtLink
-        v-if="filters.query || filters.platformId || filters.favorite || filters.cursor"
+        v-if="filterCount || filters.query || filters.cursor"
         class="button button-ghost"
-        to="/library"
+        :to="{ path: '/library', query: { status: tab } }"
         >Filter zurücksetzen</NuxtLink
       >
     </div>

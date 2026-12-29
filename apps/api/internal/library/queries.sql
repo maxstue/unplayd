@@ -3,7 +3,8 @@
 
 -- name: GetEntry :one
 SELECT e.id, e.game_id, g.title AS game_title, g.kind AS game_kind, g.cover_url AS game_cover_url,
-       g.is_active AS game_is_active, e.platform_id, p.name AS platform_name, e.ownership, e.status,
+       g.is_active AS game_is_active, g.release_date AS game_release_date,
+       g.release_precision AS game_release_precision, e.platform_id, p.name AS platform_name, e.ownership, e.status,
        e.favorite, e.rating, e.note, e.created_at, e.updated_at, e.status_changed_at
 FROM library_entries e
 JOIN games g ON g.id = e.game_id
@@ -14,35 +15,42 @@ WHERE e.user_id = @user_id AND e.game_id = @game_id;
 -- Keyset pagination over the sort key and id. Titles compare by their first 32
 -- characters, so a cursor stays short.
 SELECT e.id, e.game_id, g.title AS game_title, g.kind AS game_kind, g.cover_url AS game_cover_url,
-       g.is_active AS game_is_active, e.platform_id, p.name AS platform_name, e.ownership, e.status,
+       g.is_active AS game_is_active, g.release_date AS game_release_date,
+       g.release_precision AS game_release_precision, e.platform_id, p.name AS platform_name, e.ownership, e.status,
        e.favorite, e.rating, e.note, e.created_at, e.updated_at, e.status_changed_at
 FROM library_entries e
 JOIN games g ON g.id = e.game_id
 LEFT JOIN platforms p ON p.id = e.platform_id
 WHERE e.user_id = @user_id
-  AND (sqlc.narg(status)::text IS NULL OR e.status = sqlc.narg(status))
+  AND (sqlc.narg(status)::text IS NULL OR (e.ownership <> 'wishlist'
+       AND (e.status = sqlc.narg(status) OR (sqlc.narg(status) = 'played' AND e.status IN ('paused', 'completed', 'dropped')))))
   AND (sqlc.narg(ownership)::text IS NULL OR e.ownership = sqlc.narg(ownership))
   AND (sqlc.narg(platform_id)::uuid IS NULL OR e.platform_id = sqlc.narg(platform_id))
+  AND (sqlc.narg(release_state)::text IS NULL OR release_state(g.release_date, g.release_precision) = sqlc.narg(release_state))
   AND (NOT @favorites_only::boolean OR e.favorite)
   AND (NOT @playable_only::boolean OR e.ownership <> 'wishlist')
   AND g.title ILIKE ALL(@title_patterns::text[])
   AND (sqlc.narg(after_id)::uuid IS NULL OR CASE @sort::text
        WHEN 'title' THEN (lower(left(g.title, 32)), e.id) > (lower(sqlc.narg(after_title)::text), sqlc.narg(after_id)::uuid)
+       WHEN 'release' THEN (release_order(g.release_date, g.release_precision), e.id)
+            > (release_order(sqlc.narg(after_release)::date, sqlc.narg(after_precision)::text), sqlc.narg(after_id)::uuid)
        WHEN 'oldest' THEN (e.created_at, e.id) > (sqlc.narg(after_time)::timestamptz, sqlc.narg(after_id)::uuid)
        WHEN 'status_changed' THEN (coalesce(e.status_changed_at, 'epoch'), e.id) < (sqlc.narg(after_time)::timestamptz, sqlc.narg(after_id)::uuid)
        ELSE (e.created_at, e.id) < (sqlc.narg(after_time)::timestamptz, sqlc.narg(after_id)::uuid)
        END)
 ORDER BY CASE WHEN @sort = 'title' THEN lower(left(g.title, 32)) END,
+         CASE WHEN @sort = 'release' THEN release_order(g.release_date, g.release_precision) END,
          CASE WHEN @sort = 'oldest' THEN e.created_at END,
          CASE @sort WHEN 'newest' THEN e.created_at
                     WHEN 'status_changed' THEN coalesce(e.status_changed_at, 'epoch') END DESC,
-         CASE WHEN @sort IN ('title', 'oldest') THEN e.id END,
+         CASE WHEN @sort IN ('title', 'release', 'oldest') THEN e.id END,
          e.id DESC
 LIMIT @row_limit;
 
 -- name: EntriesForGames :many
 SELECT e.id, e.game_id, g.title AS game_title, g.kind AS game_kind, g.cover_url AS game_cover_url,
-       g.is_active AS game_is_active, e.platform_id, p.name AS platform_name, e.ownership, e.status,
+       g.is_active AS game_is_active, g.release_date AS game_release_date,
+       g.release_precision AS game_release_precision, e.platform_id, p.name AS platform_name, e.ownership, e.status,
        e.favorite, e.rating, e.note, e.created_at, e.updated_at, e.status_changed_at
 FROM library_entries e
 JOIN games g ON g.id = e.game_id
@@ -53,7 +61,8 @@ WHERE e.user_id = @user_id AND e.game_id = ANY(@game_ids::uuid[]);
 -- A random backlog entry the user can play, so none from the wishlist. The
 -- excluded game sorts last, so it is drawn only when it is the sole candidate.
 SELECT e.id, e.game_id, g.title AS game_title, g.kind AS game_kind, g.cover_url AS game_cover_url,
-       g.is_active AS game_is_active, e.platform_id, p.name AS platform_name, e.ownership, e.status,
+       g.is_active AS game_is_active, g.release_date AS game_release_date,
+       g.release_precision AS game_release_precision, e.platform_id, p.name AS platform_name, e.ownership, e.status,
        e.favorite, e.rating, e.note, e.created_at, e.updated_at, e.status_changed_at
 FROM library_entries e
 JOIN games g ON g.id = e.game_id
@@ -64,7 +73,11 @@ ORDER BY e.game_id IS NOT DISTINCT FROM sqlc.narg(exclude_game_id)::uuid, random
 LIMIT 1;
 
 -- name: StatusCounts :many
-SELECT status, count(*) AS games FROM library_entries WHERE user_id = @user_id GROUP BY status;
+SELECT status, count(*) FILTER (WHERE ownership <> 'wishlist') AS games,
+       count(*) FILTER (WHERE ownership = 'wishlist') AS wished
+FROM library_entries
+WHERE user_id = @user_id
+GROUP BY status;
 
 -- name: OwnershipCounts :many
 SELECT ownership, count(*) AS games FROM library_entries WHERE user_id = @user_id GROUP BY ownership;
@@ -129,7 +142,8 @@ DELETE FROM library_entries WHERE user_id = @user_id AND game_id = @game_id;
 
 -- name: ListEvents :many
 SELECT v.id, v.kind, v.note, v.occurred_at, e.rating, v.game_id, g.title AS game_title, g.kind AS game_kind,
-       g.cover_url AS game_cover_url, g.is_active AS game_is_active
+       g.cover_url AS game_cover_url, g.is_active AS game_is_active, g.release_date AS game_release_date,
+       g.release_precision AS game_release_precision
 FROM library_events v
 JOIN library_entries e ON e.user_id = v.user_id AND e.game_id = v.game_id
 JOIN games g ON g.id = v.game_id
@@ -150,7 +164,8 @@ WITH logged AS (
     RETURNING *
 )
 SELECT v.id, v.kind, v.note, v.occurred_at, e.rating, v.game_id, g.title AS game_title, g.kind AS game_kind,
-       g.cover_url AS game_cover_url, g.is_active AS game_is_active
+       g.cover_url AS game_cover_url, g.is_active AS game_is_active, g.release_date AS game_release_date,
+       g.release_precision AS game_release_precision
 FROM logged v
 JOIN library_entries e ON e.user_id = v.user_id AND e.game_id = v.game_id
 JOIN games g ON g.id = v.game_id;

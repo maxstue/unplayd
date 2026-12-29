@@ -40,7 +40,8 @@ func (q *Queries) DeleteEvent(ctx context.Context, arg DeleteEventParams) error 
 
 const entriesForGames = `-- name: EntriesForGames :many
 SELECT e.id, e.game_id, g.title AS game_title, g.kind AS game_kind, g.cover_url AS game_cover_url,
-       g.is_active AS game_is_active, e.platform_id, p.name AS platform_name, e.ownership, e.status,
+       g.is_active AS game_is_active, g.release_date AS game_release_date,
+       g.release_precision AS game_release_precision, e.platform_id, p.name AS platform_name, e.ownership, e.status,
        e.favorite, e.rating, e.note, e.created_at, e.updated_at, e.status_changed_at
 FROM library_entries e
 JOIN games g ON g.id = e.game_id
@@ -54,22 +55,24 @@ type EntriesForGamesParams struct {
 }
 
 type EntriesForGamesRow struct {
-	ID              string
-	GameID          string
-	GameTitle       string
-	GameKind        string
-	GameCoverUrl    *string
-	GameIsActive    bool
-	PlatformID      *string
-	PlatformName    *string
-	Ownership       string
-	Status          string
-	Favorite        bool
-	Rating          *int16
-	Note            *string
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
-	StatusChangedAt *time.Time
+	ID                   string
+	GameID               string
+	GameTitle            string
+	GameKind             string
+	GameCoverUrl         *string
+	GameIsActive         bool
+	GameReleaseDate      *time.Time
+	GameReleasePrecision *string
+	PlatformID           *string
+	PlatformName         *string
+	Ownership            string
+	Status               string
+	Favorite             bool
+	Rating               *int16
+	Note                 *string
+	CreatedAt            time.Time
+	UpdatedAt            time.Time
+	StatusChangedAt      *time.Time
 }
 
 func (q *Queries) EntriesForGames(ctx context.Context, arg EntriesForGamesParams) ([]EntriesForGamesRow, error) {
@@ -88,6 +91,8 @@ func (q *Queries) EntriesForGames(ctx context.Context, arg EntriesForGamesParams
 			&i.GameKind,
 			&i.GameCoverUrl,
 			&i.GameIsActive,
+			&i.GameReleaseDate,
+			&i.GameReleasePrecision,
 			&i.PlatformID,
 			&i.PlatformName,
 			&i.Ownership,
@@ -139,7 +144,8 @@ func (q *Queries) GameAvailability(ctx context.Context, arg GameAvailabilityPara
 const getEntry = `-- name: GetEntry :one
 
 SELECT e.id, e.game_id, g.title AS game_title, g.kind AS game_kind, g.cover_url AS game_cover_url,
-       g.is_active AS game_is_active, e.platform_id, p.name AS platform_name, e.ownership, e.status,
+       g.is_active AS game_is_active, g.release_date AS game_release_date,
+       g.release_precision AS game_release_precision, e.platform_id, p.name AS platform_name, e.ownership, e.status,
        e.favorite, e.rating, e.note, e.created_at, e.updated_at, e.status_changed_at
 FROM library_entries e
 JOIN games g ON g.id = e.game_id
@@ -153,22 +159,24 @@ type GetEntryParams struct {
 }
 
 type GetEntryRow struct {
-	ID              string
-	GameID          string
-	GameTitle       string
-	GameKind        string
-	GameCoverUrl    *string
-	GameIsActive    bool
-	PlatformID      *string
-	PlatformName    *string
-	Ownership       string
-	Status          string
-	Favorite        bool
-	Rating          *int16
-	Note            *string
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
-	StatusChangedAt *time.Time
+	ID                   string
+	GameID               string
+	GameTitle            string
+	GameKind             string
+	GameCoverUrl         *string
+	GameIsActive         bool
+	GameReleaseDate      *time.Time
+	GameReleasePrecision *string
+	PlatformID           *string
+	PlatformName         *string
+	Ownership            string
+	Status               string
+	Favorite             bool
+	Rating               *int16
+	Note                 *string
+	CreatedAt            time.Time
+	UpdatedAt            time.Time
+	StatusChangedAt      *time.Time
 }
 
 // Every entry query selects the same columns, so the generated row types
@@ -183,6 +191,8 @@ func (q *Queries) GetEntry(ctx context.Context, arg GetEntryParams) (GetEntryRow
 		&i.GameKind,
 		&i.GameCoverUrl,
 		&i.GameIsActive,
+		&i.GameReleaseDate,
+		&i.GameReleasePrecision,
 		&i.PlatformID,
 		&i.PlatformName,
 		&i.Ownership,
@@ -244,65 +254,76 @@ func (q *Queries) InsertStatusEvent(ctx context.Context, arg InsertStatusEventPa
 
 const listEntries = `-- name: ListEntries :many
 SELECT e.id, e.game_id, g.title AS game_title, g.kind AS game_kind, g.cover_url AS game_cover_url,
-       g.is_active AS game_is_active, e.platform_id, p.name AS platform_name, e.ownership, e.status,
+       g.is_active AS game_is_active, g.release_date AS game_release_date,
+       g.release_precision AS game_release_precision, e.platform_id, p.name AS platform_name, e.ownership, e.status,
        e.favorite, e.rating, e.note, e.created_at, e.updated_at, e.status_changed_at
 FROM library_entries e
 JOIN games g ON g.id = e.game_id
 LEFT JOIN platforms p ON p.id = e.platform_id
 WHERE e.user_id = $1
-  AND ($2::text IS NULL OR e.status = $2)
+  AND ($2::text IS NULL OR (e.ownership <> 'wishlist'
+       AND (e.status = $2 OR ($2 = 'played' AND e.status IN ('paused', 'completed', 'dropped')))))
   AND ($3::text IS NULL OR e.ownership = $3)
   AND ($4::uuid IS NULL OR e.platform_id = $4)
-  AND (NOT $5::boolean OR e.favorite)
-  AND (NOT $6::boolean OR e.ownership <> 'wishlist')
-  AND g.title ILIKE ALL($7::text[])
-  AND ($8::uuid IS NULL OR CASE $9::text
-       WHEN 'title' THEN (lower(left(g.title, 32)), e.id) > (lower($10::text), $8::uuid)
-       WHEN 'oldest' THEN (e.created_at, e.id) > ($11::timestamptz, $8::uuid)
-       WHEN 'status_changed' THEN (coalesce(e.status_changed_at, 'epoch'), e.id) < ($11::timestamptz, $8::uuid)
-       ELSE (e.created_at, e.id) < ($11::timestamptz, $8::uuid)
+  AND ($5::text IS NULL OR release_state(g.release_date, g.release_precision) = $5)
+  AND (NOT $6::boolean OR e.favorite)
+  AND (NOT $7::boolean OR e.ownership <> 'wishlist')
+  AND g.title ILIKE ALL($8::text[])
+  AND ($9::uuid IS NULL OR CASE $10::text
+       WHEN 'title' THEN (lower(left(g.title, 32)), e.id) > (lower($11::text), $9::uuid)
+       WHEN 'release' THEN (release_order(g.release_date, g.release_precision), e.id)
+            > (release_order($12::date, $13::text), $9::uuid)
+       WHEN 'oldest' THEN (e.created_at, e.id) > ($14::timestamptz, $9::uuid)
+       WHEN 'status_changed' THEN (coalesce(e.status_changed_at, 'epoch'), e.id) < ($14::timestamptz, $9::uuid)
+       ELSE (e.created_at, e.id) < ($14::timestamptz, $9::uuid)
        END)
-ORDER BY CASE WHEN $9 = 'title' THEN lower(left(g.title, 32)) END,
-         CASE WHEN $9 = 'oldest' THEN e.created_at END,
-         CASE $9 WHEN 'newest' THEN e.created_at
+ORDER BY CASE WHEN $10 = 'title' THEN lower(left(g.title, 32)) END,
+         CASE WHEN $10 = 'release' THEN release_order(g.release_date, g.release_precision) END,
+         CASE WHEN $10 = 'oldest' THEN e.created_at END,
+         CASE $10 WHEN 'newest' THEN e.created_at
                     WHEN 'status_changed' THEN coalesce(e.status_changed_at, 'epoch') END DESC,
-         CASE WHEN $9 IN ('title', 'oldest') THEN e.id END,
+         CASE WHEN $10 IN ('title', 'release', 'oldest') THEN e.id END,
          e.id DESC
-LIMIT $12
+LIMIT $15
 `
 
 type ListEntriesParams struct {
-	UserID        string
-	Status        *string
-	Ownership     *string
-	PlatformID    *string
-	FavoritesOnly bool
-	PlayableOnly  bool
-	TitlePatterns []string
-	AfterID       *string
-	Sort          string
-	AfterTitle    *string
-	AfterTime     *time.Time
-	RowLimit      int32
+	UserID         string
+	Status         *string
+	Ownership      *string
+	PlatformID     *string
+	ReleaseState   *string
+	FavoritesOnly  bool
+	PlayableOnly   bool
+	TitlePatterns  []string
+	AfterID        *string
+	Sort           string
+	AfterTitle     *string
+	AfterRelease   *time.Time
+	AfterPrecision *string
+	AfterTime      *time.Time
+	RowLimit       int32
 }
 
 type ListEntriesRow struct {
-	ID              string
-	GameID          string
-	GameTitle       string
-	GameKind        string
-	GameCoverUrl    *string
-	GameIsActive    bool
-	PlatformID      *string
-	PlatformName    *string
-	Ownership       string
-	Status          string
-	Favorite        bool
-	Rating          *int16
-	Note            *string
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
-	StatusChangedAt *time.Time
+	ID                   string
+	GameID               string
+	GameTitle            string
+	GameKind             string
+	GameCoverUrl         *string
+	GameIsActive         bool
+	GameReleaseDate      *time.Time
+	GameReleasePrecision *string
+	PlatformID           *string
+	PlatformName         *string
+	Ownership            string
+	Status               string
+	Favorite             bool
+	Rating               *int16
+	Note                 *string
+	CreatedAt            time.Time
+	UpdatedAt            time.Time
+	StatusChangedAt      *time.Time
 }
 
 // Keyset pagination over the sort key and id. Titles compare by their first 32
@@ -313,12 +334,15 @@ func (q *Queries) ListEntries(ctx context.Context, arg ListEntriesParams) ([]Lis
 		arg.Status,
 		arg.Ownership,
 		arg.PlatformID,
+		arg.ReleaseState,
 		arg.FavoritesOnly,
 		arg.PlayableOnly,
 		arg.TitlePatterns,
 		arg.AfterID,
 		arg.Sort,
 		arg.AfterTitle,
+		arg.AfterRelease,
+		arg.AfterPrecision,
 		arg.AfterTime,
 		arg.RowLimit,
 	)
@@ -336,6 +360,8 @@ func (q *Queries) ListEntries(ctx context.Context, arg ListEntriesParams) ([]Lis
 			&i.GameKind,
 			&i.GameCoverUrl,
 			&i.GameIsActive,
+			&i.GameReleaseDate,
+			&i.GameReleasePrecision,
 			&i.PlatformID,
 			&i.PlatformName,
 			&i.Ownership,
@@ -360,7 +386,8 @@ func (q *Queries) ListEntries(ctx context.Context, arg ListEntriesParams) ([]Lis
 const listEvents = `-- name: ListEvents :many
 
 SELECT v.id, v.kind, v.note, v.occurred_at, e.rating, v.game_id, g.title AS game_title, g.kind AS game_kind,
-       g.cover_url AS game_cover_url, g.is_active AS game_is_active
+       g.cover_url AS game_cover_url, g.is_active AS game_is_active, g.release_date AS game_release_date,
+       g.release_precision AS game_release_precision
 FROM library_events v
 JOIN library_entries e ON e.user_id = v.user_id AND e.game_id = v.game_id
 JOIN games g ON g.id = v.game_id
@@ -381,16 +408,18 @@ type ListEventsParams struct {
 }
 
 type ListEventsRow struct {
-	ID           string
-	Kind         string
-	Note         *string
-	OccurredAt   time.Time
-	Rating       *int16
-	GameID       string
-	GameTitle    string
-	GameKind     string
-	GameCoverUrl *string
-	GameIsActive bool
+	ID                   string
+	Kind                 string
+	Note                 *string
+	OccurredAt           time.Time
+	Rating               *int16
+	GameID               string
+	GameTitle            string
+	GameKind             string
+	GameCoverUrl         *string
+	GameIsActive         bool
+	GameReleaseDate      *time.Time
+	GameReleasePrecision *string
 }
 
 // Every event query selects the same columns, so the generated row types
@@ -421,6 +450,8 @@ func (q *Queries) ListEvents(ctx context.Context, arg ListEventsParams) ([]ListE
 			&i.GameKind,
 			&i.GameCoverUrl,
 			&i.GameIsActive,
+			&i.GameReleaseDate,
+			&i.GameReleasePrecision,
 		); err != nil {
 			return nil, err
 		}
@@ -476,7 +507,8 @@ WITH logged AS (
     RETURNING id, user_id, game_id, kind, note, occurred_at
 )
 SELECT v.id, v.kind, v.note, v.occurred_at, e.rating, v.game_id, g.title AS game_title, g.kind AS game_kind,
-       g.cover_url AS game_cover_url, g.is_active AS game_is_active
+       g.cover_url AS game_cover_url, g.is_active AS game_is_active, g.release_date AS game_release_date,
+       g.release_precision AS game_release_precision
 FROM logged v
 JOIN library_entries e ON e.user_id = v.user_id AND e.game_id = v.game_id
 JOIN games g ON g.id = v.game_id
@@ -490,16 +522,18 @@ type LogPlayedParams struct {
 }
 
 type LogPlayedRow struct {
-	ID           string
-	Kind         string
-	Note         *string
-	OccurredAt   time.Time
-	Rating       *int16
-	GameID       string
-	GameTitle    string
-	GameKind     string
-	GameCoverUrl *string
-	GameIsActive bool
+	ID                   string
+	Kind                 string
+	Note                 *string
+	OccurredAt           time.Time
+	Rating               *int16
+	GameID               string
+	GameTitle            string
+	GameKind             string
+	GameCoverUrl         *string
+	GameIsActive         bool
+	GameReleaseDate      *time.Time
+	GameReleasePrecision *string
 }
 
 // No row means the user does not track the game.
@@ -522,13 +556,16 @@ func (q *Queries) LogPlayed(ctx context.Context, arg LogPlayedParams) (LogPlayed
 		&i.GameKind,
 		&i.GameCoverUrl,
 		&i.GameIsActive,
+		&i.GameReleaseDate,
+		&i.GameReleasePrecision,
 	)
 	return i, err
 }
 
 const nextGame = `-- name: NextGame :one
 SELECT e.id, e.game_id, g.title AS game_title, g.kind AS game_kind, g.cover_url AS game_cover_url,
-       g.is_active AS game_is_active, e.platform_id, p.name AS platform_name, e.ownership, e.status,
+       g.is_active AS game_is_active, g.release_date AS game_release_date,
+       g.release_precision AS game_release_precision, e.platform_id, p.name AS platform_name, e.ownership, e.status,
        e.favorite, e.rating, e.note, e.created_at, e.updated_at, e.status_changed_at
 FROM library_entries e
 JOIN games g ON g.id = e.game_id
@@ -546,22 +583,24 @@ type NextGameParams struct {
 }
 
 type NextGameRow struct {
-	ID              string
-	GameID          string
-	GameTitle       string
-	GameKind        string
-	GameCoverUrl    *string
-	GameIsActive    bool
-	PlatformID      *string
-	PlatformName    *string
-	Ownership       string
-	Status          string
-	Favorite        bool
-	Rating          *int16
-	Note            *string
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
-	StatusChangedAt *time.Time
+	ID                   string
+	GameID               string
+	GameTitle            string
+	GameKind             string
+	GameCoverUrl         *string
+	GameIsActive         bool
+	GameReleaseDate      *time.Time
+	GameReleasePrecision *string
+	PlatformID           *string
+	PlatformName         *string
+	Ownership            string
+	Status               string
+	Favorite             bool
+	Rating               *int16
+	Note                 *string
+	CreatedAt            time.Time
+	UpdatedAt            time.Time
+	StatusChangedAt      *time.Time
 }
 
 // A random backlog entry the user can play, so none from the wishlist. The
@@ -576,6 +615,8 @@ func (q *Queries) NextGame(ctx context.Context, arg NextGameParams) (NextGameRow
 		&i.GameKind,
 		&i.GameCoverUrl,
 		&i.GameIsActive,
+		&i.GameReleaseDate,
+		&i.GameReleasePrecision,
 		&i.PlatformID,
 		&i.PlatformName,
 		&i.Ownership,
@@ -715,12 +756,17 @@ func (q *Queries) RatingCounts(ctx context.Context, userID string) ([]RatingCoun
 }
 
 const statusCounts = `-- name: StatusCounts :many
-SELECT status, count(*) AS games FROM library_entries WHERE user_id = $1 GROUP BY status
+SELECT status, count(*) FILTER (WHERE ownership <> 'wishlist') AS games,
+       count(*) FILTER (WHERE ownership = 'wishlist') AS wished
+FROM library_entries
+WHERE user_id = $1
+GROUP BY status
 `
 
 type StatusCountsRow struct {
 	Status string
 	Games  int64
+	Wished int64
 }
 
 func (q *Queries) StatusCounts(ctx context.Context, userID string) ([]StatusCountsRow, error) {
@@ -732,7 +778,7 @@ func (q *Queries) StatusCounts(ctx context.Context, userID string) ([]StatusCoun
 	var items []StatusCountsRow
 	for rows.Next() {
 		var i StatusCountsRow
-		if err := rows.Scan(&i.Status, &i.Games); err != nil {
+		if err := rows.Scan(&i.Status, &i.Games, &i.Wished); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

@@ -1,12 +1,12 @@
 import type { CaptureResult, PostHogConfig } from "posthog-js";
 import { removeExceptionMessages } from "#shared/exceptions";
-import type { PlayStatus } from "#shared/library";
+import type { GameStatus } from "#shared/library";
 
 /** Product events and their properties. They never contain titles, search terms, notes or IDs. */
 export interface AnalyticsEvents {
   search_performed: { results: number };
-  game_added: { source: "form" | "favorite" | "review" };
-  status_changed: { status: PlayStatus };
+  game_added: { source: "status" | "favorite" | "review" };
+  status_changed: { status: GameStatus };
   next_game_used: { found: boolean };
   evening_logged: { note: boolean };
   account_deleted: Record<string, never>;

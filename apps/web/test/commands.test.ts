@@ -11,7 +11,7 @@ const command = (label: string, keywords?: string): Command => ({
 const commands = [
   command("Übersicht", "Startseite"),
   command("Bibliothek"),
-  command("Status: Spiele ich gerade"),
+  command("Status: Läuft"),
 ];
 const labels = (query: string) => findCommands(commands, query).map(({ label }) => label);
 
@@ -24,7 +24,7 @@ describe("findCommands", () => {
     expect(labels("STARTSEITE")).toEqual(["Übersicht"]);
   });
   it("needs every word, in any order", () => {
-    expect(labels("spiele status")).toEqual(["Status: Spiele ich gerade"]);
+    expect(labels("läuft status")).toEqual(["Status: Läuft"]);
     expect(labels("status bibliothek")).toEqual([]);
   });
 });

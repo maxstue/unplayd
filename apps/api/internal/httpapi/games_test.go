@@ -17,6 +17,7 @@ var (
 	parent    = catalog.Game{
 		ID: "6f1c1e0a-8a51-4b4e-9d43-0f6f9d2f0a01", Title: "The Witcher 3: Wild Hunt", Kind: catalog.KindGame,
 		CoverURL: &cover, Platforms: []catalog.Platform{{ID: "6f1c1e0a-8a51-4b4e-9d43-0f6f9d2f0a02", Name: "PC"}},
+		Release:  &catalog.Release{Date: time.Date(2015, 5, 19, 0, 0, 0, 0, time.UTC), Precision: catalog.PrecisionDay},
 		IsActive: true, UpdatedAt: updatedAt,
 	}
 	child = catalog.Game{
@@ -48,10 +49,10 @@ func TestSearchPassesParametersAndRendersTheContract(t *testing.T) {
 	var expected map[string]any
 	if err := json.Unmarshal([]byte(`{"items":[{"game":{"id":"6f1c1e0a-8a51-4b4e-9d43-0f6f9d2f0a01","title":"The Witcher 3: Wild Hunt",
 		"kind":"game","parent":null,"coverUrl":"`+cover+`","platforms":[{"id":"6f1c1e0a-8a51-4b4e-9d43-0f6f9d2f0a02","name":"PC"}],
-		"isActive":true,"updatedAt":"2026-10-29T12:00:00Z"},"childCounts":[{"kind":"expansion","count":2}],
+		"release":{"date":"2015-05-19","precision":"day"},"isActive":true,"updatedAt":"2026-10-29T12:00:00Z"},"childCounts":[{"kind":"expansion","count":2}],
 		"matchedChildren":[{"id":"6f1c1e0a-8a51-4b4e-9d43-0f6f9d2f0a03","title":"Blood and Wine","kind":"expansion",
 		"parent":{"id":"6f1c1e0a-8a51-4b4e-9d43-0f6f9d2f0a01","title":"The Witcher 3: Wild Hunt"},"coverUrl":null,
-		"platforms":[],"isActive":true,"updatedAt":"2026-10-29T12:00:00Z"}],"libraryEntry":null}],"nextCursor":"next-page"}`), &expected); err != nil {
+		"platforms":[],"release":null,"isActive":true,"updatedAt":"2026-10-29T12:00:00Z"}],"libraryEntry":null}],"nextCursor":"next-page"}`), &expected); err != nil {
 		t.Fatal(err)
 	}
 	if body := decode[map[string]any](t, response); !reflect.DeepEqual(body, expected) {

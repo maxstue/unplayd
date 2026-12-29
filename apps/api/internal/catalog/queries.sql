@@ -22,7 +22,8 @@ UPDATE platforms SET name = @name WHERE id = @id AND name <> @name;
 SELECT game_id FROM game_external_ids WHERE source = @source AND external_id = @external_id;
 
 -- name: InsertGame :one
-INSERT INTO games (title, cover_url, backdrop_url, kind) VALUES (@title, @cover_url, @backdrop_url, @kind) RETURNING id;
+INSERT INTO games (title, cover_url, backdrop_url, kind, release_date, release_precision)
+VALUES (@title, @cover_url, @backdrop_url, @kind, @release_date, @release_precision) RETURNING id;
 
 -- name: InsertGameExternalID :exec
 INSERT INTO game_external_ids (source, external_id, game_id) VALUES (@source, @external_id, @game_id);
@@ -47,9 +48,12 @@ SELECT (EXISTS (SELECT 1 FROM removed) OR EXISTS (SELECT 1 FROM added))::boolean
 -- name: UpdateGame :exec
 -- updated_at only advances when stored data changes.
 UPDATE games SET title = @title::text, cover_url = sqlc.narg('cover_url')::text,
-    backdrop_url = sqlc.narg('backdrop_url')::text, kind = @kind::text, updated_at = now()
+    backdrop_url = sqlc.narg('backdrop_url')::text, kind = @kind::text,
+    release_date = sqlc.narg('release_date')::date, release_precision = sqlc.narg('release_precision')::text, updated_at = now()
 WHERE id = @id::uuid AND (title IS DISTINCT FROM @title::text OR cover_url IS DISTINCT FROM sqlc.narg('cover_url')::text
-    OR backdrop_url IS DISTINCT FROM sqlc.narg('backdrop_url')::text OR kind IS DISTINCT FROM @kind::text OR @platforms_changed::boolean);
+    OR backdrop_url IS DISTINCT FROM sqlc.narg('backdrop_url')::text OR kind IS DISTINCT FROM @kind::text
+    OR release_date IS DISTINCT FROM sqlc.narg('release_date')::date
+    OR release_precision IS DISTINCT FROM sqlc.narg('release_precision')::text OR @platforms_changed::boolean);
 
 -- name: AdvanceSourceUpdatedAt :exec
 -- Loaded data is as new as the provider reports; a later check can skip it.
@@ -76,7 +80,8 @@ WHERE g.id = m.id AND g.parent_id IS DISTINCT FROM m.parent_id;
 
 -- name: LoadGames :many
 -- One row per game and platform, platforms sorted by name.
-SELECT g.id, g.title, g.kind, g.parent_id, parent.title AS parent_title, g.cover_url, g.backdrop_url, g.is_active, g.updated_at,
+SELECT g.id, g.title, g.kind, g.parent_id, parent.title AS parent_title, g.cover_url, g.backdrop_url, g.release_date, g.release_precision,
+    g.is_active, g.updated_at,
     p.id AS platform_id, p.name AS platform_name
 FROM games g
 LEFT JOIN games parent ON parent.id = g.parent_id

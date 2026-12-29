@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import type {
-  LibraryEntryView,
-  LibraryOverview,
-  LibraryPageView,
-  PlayStatus,
+import {
+  withStatus,
+  type GameStatus,
+  type LibraryEntryView,
+  type LibraryOverview,
+  type LibraryPageView,
 } from "#shared/library";
 import { addDays, ago, dayKey, daysBetween, duration } from "#shared/dates";
 import { isPlayed, latestByGame } from "#shared/timeline";
@@ -83,9 +84,7 @@ function standing(entry: LibraryEntryView) {
       ? `Pausiert seit ${duration(new Date(entry.statusChangedAt), now.value, true)}`
       : "Pausiert";
   }
-  return latest.value[entry.gameId]
-    ? `Zuletzt ${ago(lastTime(entry), now.value)}`
-    : "Spiele ich gerade";
+  return latest.value[entry.gameId] ? `Zuletzt ${ago(lastTime(entry), now.value)}` : "Läuft";
 }
 const lastYear = computed(() => {
   const sameDay = addDays(now.value, -365);
@@ -115,8 +114,8 @@ function retry() {
   void paused.refresh();
 }
 const heading = useTemplateRef<HTMLHeadingElement>("heading");
-async function changeStatus(entry: LibraryEntryView, status: PlayStatus) {
-  moving.value = { ...entry, status, statusChangedAt: new Date().toISOString() };
+async function changeStatus(entry: LibraryEntryView, status: GameStatus) {
+  moving.value = { ...withStatus(entry, status), statusChangedAt: new Date().toISOString() };
   try {
     if (!(await playing.mutate(entry.gameId, { status }))) {
       return;
@@ -256,6 +255,7 @@ async function changeStatus(entry: LibraryEntryView, status: PlayStatus) {
         </ul>
       </section>
     </template>
+    <WishlistRow />
     <GameCharts />
   </div>
 </template>

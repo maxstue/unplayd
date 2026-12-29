@@ -256,6 +256,7 @@ async function changeStatus(entry: LibraryEntryView, status: PlayStatus) {
         </ul>
       </section>
     </template>
+    <WishlistRow />
     <GameCharts />
   </div>
 </template>

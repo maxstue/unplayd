@@ -200,6 +200,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/library/wishlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's wishlist by release
+         * @description Every wishlist entry, the earliest release first and games without a date last.
+         */
+        get: operations["wishlist"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/library/stats": {
         parameters: {
             query?: never;
@@ -333,6 +353,15 @@ export interface components {
          * @enum {string}
          */
         KindFilter: "game" | "dlc" | "expansion" | "edition" | "remake" | "port" | "mod" | "episode";
+        Release: {
+            /**
+             * Format: date
+             * @description The day, or the last day of the month, quarter or year when no more is known.
+             */
+            date: string;
+            /** @enum {string} */
+            precision: "day" | "month" | "quarter" | "year";
+        };
         Game: {
             /** Format: uuid */
             id: string;
@@ -353,6 +382,8 @@ export interface components {
              * @description UTC ISO-8601 timestamp with Z suffix.
              */
             updatedAt: string;
+            /** @description First release; null while no date is known. */
+            release: components["schemas"]["Release"] | null;
         };
         KindCount: {
             kind: components["schemas"]["GameKind"];
@@ -489,6 +520,8 @@ export interface components {
             coverUrl: string | null;
             /** @description False when the provider no longer lists the game; the entry stays readable. */
             isActive: boolean;
+            /** @description First release; null while no date is known. */
+            release: components["schemas"]["Release"] | null;
         };
         /** @description The caller's library entry for a game in a catalog response. */
         EmbeddedLibraryEntry: {
@@ -598,6 +631,9 @@ export interface components {
         LibraryPlatforms: {
             /** @description Platforms of the caller's entries, by name. */
             items: components["schemas"]["Platform"][];
+        };
+        Wishlist: {
+            items: components["schemas"]["LibraryEntry"][];
         };
         NextGame: {
             entry: components["schemas"]["LibraryEntry"] | null;
@@ -1103,6 +1139,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LibraryOverview"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    wishlist: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Request-ID"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Wishlist"];
                 };
             };
             401: components["responses"]["Unauthorized"];

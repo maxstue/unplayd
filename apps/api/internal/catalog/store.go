@@ -39,7 +39,7 @@ func (k sourceKey) lockKey(kind string) string { return kind + ":" + k.source + 
 
 // Upsert maps each external identity to exactly one catalog game and returns
 // the stored games in input order. Existing UUIDs are kept; updated_at only
-// advances when title, cover, kind, parent or platforms change. Repeated
+// advances when title, images, release, kind, parent or platforms change. Repeated
 // entries for the same identity keep their first occurrence.
 //
 // Each game is linked to the top of its parent chain, resolved within the
@@ -182,11 +182,17 @@ func upsertPlatform(ctx context.Context, q *catalogdb.Queries, key sourceKey, na
 // every game of the batch has an ID.
 func upsertGame(ctx context.Context, q *catalogdb.Queries, game SourceGame, platformIDs []string) (string, error) {
 	cover, backdrop := optional(game.CoverURL), optional(game.BackdropURL)
+	var releaseDate *time.Time
+	var precision *string
+	if game.Release != nil {
+		releaseDate, precision = &game.Release.Date, optional(string(game.Release.Precision))
+	}
 	id, err := q.GameIDByExternalID(ctx, catalogdb.GameIDByExternalIDParams{Source: game.Source, ExternalID: game.ExternalID})
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		if id, err = q.InsertGame(ctx, catalogdb.InsertGameParams{
 			Title: game.Title, CoverUrl: cover, BackdropUrl: backdrop, Kind: string(game.Kind),
+			ReleaseDate: releaseDate, ReleasePrecision: precision,
 		}); err != nil {
 			return "", err
 		}
@@ -216,7 +222,8 @@ func upsertGame(ctx context.Context, q *catalogdb.Queries, game SourceGame, plat
 		}
 	}
 	return id, q.UpdateGame(ctx, catalogdb.UpdateGameParams{
-		ID: id, Title: game.Title, CoverUrl: cover, BackdropUrl: backdrop, Kind: string(game.Kind), PlatformsChanged: platformsChanged,
+		ID: id, Title: game.Title, CoverUrl: cover, BackdropUrl: backdrop, Kind: string(game.Kind),
+		ReleaseDate: releaseDate, ReleasePrecision: precision, PlatformsChanged: platformsChanged,
 	})
 }
 
@@ -393,6 +400,9 @@ func loadGames(ctx context.Context, q *catalogdb.Queries, ids []string) ([]Game,
 			game = &Game{
 				ID: row.ID, Title: row.Title, Kind: Kind(row.Kind), CoverURL: row.CoverUrl, BackdropURL: row.BackdropUrl,
 				IsActive: row.IsActive, UpdatedAt: row.UpdatedAt.UTC(), Platforms: []Platform{},
+			}
+			if row.ReleaseDate != nil && row.ReleasePrecision != nil {
+				game.Release = &Release{Date: *row.ReleaseDate, Precision: Precision(*row.ReleasePrecision)}
 			}
 			if row.ParentID != nil {
 				game.Parent = &ParentRef{ID: *row.ParentID, Title: *row.ParentTitle}

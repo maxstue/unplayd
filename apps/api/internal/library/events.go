@@ -96,7 +96,8 @@ func (s *Store) DeleteEvent(ctx context.Context, userID, eventID string) error {
 func newEvent(row librarydb.ListEventsRow) Event {
 	event := Event{
 		ID: row.ID, Kind: row.Kind, Note: row.Note, OccurredAt: row.OccurredAt,
-		Game: Game{ID: row.GameID, Title: row.GameTitle, Kind: row.GameKind, CoverURL: row.GameCoverUrl, IsActive: row.GameIsActive},
+		Game: Game{ID: row.GameID, Title: row.GameTitle, Kind: row.GameKind, CoverURL: row.GameCoverUrl, IsActive: row.GameIsActive,
+			Release: newRelease(row.GameReleaseDate, row.GameReleasePrecision)},
 	}
 	if row.Rating != nil {
 		rating := int(*row.Rating)

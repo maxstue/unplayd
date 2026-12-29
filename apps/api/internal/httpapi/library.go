@@ -23,11 +23,18 @@ const (
 )
 
 type libraryGameDTO struct {
-	ID       string  `json:"id"`
-	Title    string  `json:"title"`
-	Kind     string  `json:"kind"`
-	CoverURL *string `json:"coverUrl"`
-	IsActive bool    `json:"isActive"`
+	ID       string      `json:"id"`
+	Title    string      `json:"title"`
+	Kind     string      `json:"kind"`
+	CoverURL *string     `json:"coverUrl"`
+	IsActive bool        `json:"isActive"`
+	Release  *releaseDTO `json:"release"`
+}
+
+type releaseDTO struct {
+	// Date is a day such as 2027-03-31, the same in every time zone.
+	Date      string `json:"date"`
+	Precision string `json:"precision"`
 }
 
 type libraryEntryDTO struct {
@@ -222,6 +229,23 @@ type platformCountDTO struct {
 	Games int `json:"games"`
 }
 
+// wishlist answers with the wishlist by release and keeps its dates current.
+func (a api) wishlist(w http.ResponseWriter, r *http.Request) {
+	entries, err := a.library.Wishlist(r.Context(), currentUser(r).ID)
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	items := make([]libraryEntryDTO, len(entries))
+	gameIDs := make([]string, len(entries))
+	for index, entry := range entries {
+		items[index] = newLibraryEntryDTO(entry, true)
+		gameIDs[index] = entry.Game.ID
+	}
+	a.games.QueueChecks(r.Context(), gameIDs...)
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
 func (a api) libraryStats(w http.ResponseWriter, r *http.Request) {
 	stats, err := a.library.Stats(r.Context(), currentUser(r).ID)
 	if err != nil {
@@ -326,12 +350,20 @@ func newLibraryEntryDTO(entry library.Entry, withGame bool) libraryEntryDTO {
 		StatusChangedAt: entry.StatusChangedAt,
 	}
 	if withGame {
-		game := libraryGameDTO(entry.Game)
+		game := newLibraryGameDTO(entry.Game)
 		dto.Game = &game
 	}
 	if entry.Platform != nil {
 		platform := platformDTO(*entry.Platform)
 		dto.Platform = &platform
+	}
+	return dto
+}
+
+func newLibraryGameDTO(game library.Game) libraryGameDTO {
+	dto := libraryGameDTO{ID: game.ID, Title: game.Title, Kind: game.Kind, CoverURL: game.CoverURL, IsActive: game.IsActive}
+	if game.Release != nil {
+		dto.Release = &releaseDTO{Date: game.Release.Date.Format(time.DateOnly), Precision: game.Release.Precision}
 	}
 	return dto
 }

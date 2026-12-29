@@ -34,7 +34,8 @@ const (
 	backdropURLPrefix = "https://images.igdb.com/igdb/image/upload/t_1080p/"
 	gameFields        = "name,cover.image_id,platforms.name,game_type,parent_game,version_parent,updated_at," +
 		"artworks.image_id,artworks.width,artworks.height,artworks.alpha_channel," +
-		"screenshots.image_id,screenshots.width,screenshots.height"
+		"screenshots.image_id,screenshots.width,screenshots.height," +
+		"first_release_date,release_dates.date,release_dates.date_format,release_dates.updated_at"
 	// minBackdropWidth keeps small images from being blown up across the page.
 	minBackdropWidth = 1000
 	maxResultLimit   = 500
@@ -182,28 +183,25 @@ func (c *Client) Children(ctx context.Context, parentIDs []string) ([]catalog.So
 		gameFields, ids, ids, maxResultLimit))
 }
 
-// UpdatedAt returns when IGDB last changed each of the given games, in one
-// request that loads no other fields. Unknown IDs are omitted.
+// UpdatedAt returns when IGDB last changed each of the given games or one of
+// their release dates, in one light request. Unknown IDs are omitted.
 func (c *Client) UpdatedAt(ctx context.Context, externalIDs []string) (map[string]time.Time, error) {
 	if err := validateIDs(externalIDs); err != nil {
 		return nil, err
 	}
-	body, err := c.post(ctx, c.apiURL+gamesPath, "updated_at", fmt.Sprintf(`fields updated_at; where id = (%s); limit %d;`,
+	body, err := c.post(ctx, c.apiURL+gamesPath, "updated_at", fmt.Sprintf(`fields updated_at,release_dates.updated_at; where id = (%s); limit %d;`,
 		strings.Join(externalIDs, ","), len(externalIDs)))
 	if err != nil {
 		return nil, err
 	}
-	var found []struct {
-		ID        int64 `json:"id"`
-		UpdatedAt int64 `json:"updated_at"`
-	}
+	var found []igdbGame
 	if err := json.Unmarshal(body, &found); err != nil || found == nil {
 		return nil, fmt.Errorf("%w: malformed games response", ErrUnavailable)
 	}
 	updated := make(map[string]time.Time, len(found))
 	for _, game := range found {
 		if game.ID > 0 {
-			updated[strconv.FormatInt(game.ID, 10)] = time.Unix(game.UpdatedAt, 0).UTC()
+			updated[strconv.FormatInt(game.ID, 10)] = game.changedAt()
 		}
 	}
 	return updated, nil
@@ -230,11 +228,8 @@ const (
 	playingType = 3
 	// eroticTheme marks games the charts leave out.
 	eroticTheme = 42
-	// exactDay is the date format of releases with a fixed day. IGDB stores
-	// vaguer dates as the last day of their month, quarter or year.
-	exactDay = 0
 	// chartFields adds what charts need to judge a game.
-	chartFields = gameFields + ",themes,first_release_date,release_dates.date,release_dates.date_format"
+	chartFields = gameFields + ",themes"
 	// chartConditions select complete, separately playable games: main games,
 	// standalone expansions, remakes, remasters and expanded games.
 	chartConditions = "version_parent = null & game_type = (0,4,8,9,10) & cover != null"
@@ -245,20 +240,13 @@ const (
 // chartGame is a game with the fields only charts read.
 type chartGame struct {
 	igdbGame
-	Themes           []int64 `json:"themes"`
-	FirstReleaseDate int64   `json:"first_release_date"`
-	ReleaseDates     []struct {
-		Date       int64  `json:"date"`
-		DateFormat *int64 `json:"date_format"`
-	} `json:"release_dates"`
+	Themes []int64 `json:"themes"`
 }
 
 // releaseDay returns the first release, or zero unless IGDB knows its exact day.
 func (g chartGame) releaseDay() time.Time {
-	for _, release := range g.ReleaseDates {
-		if release.Date == g.FirstReleaseDate && release.DateFormat != nil && *release.DateFormat == exactDay {
-			return unixTime(g.FirstReleaseDate)
-		}
+	if release := g.release(); release != nil && release.Precision == catalog.PrecisionDay {
+		return unixTime(g.FirstReleaseDate)
 	}
 	return time.Time{}
 }
@@ -367,6 +355,65 @@ type igdbGame struct {
 	} `json:"platforms"`
 	Artworks    []igdbImage `json:"artworks"`
 	Screenshots []igdbImage `json:"screenshots"`
+
+	FirstReleaseDate int64         `json:"first_release_date"`
+	ReleaseDates     []igdbRelease `json:"release_dates"`
+}
+
+type igdbRelease struct {
+	Date       int64  `json:"date"`
+	DateFormat *int64 `json:"date_format"`
+	UpdatedAt  int64  `json:"updated_at"`
+}
+
+// precisions are the IGDB date formats from the most to the least exact: a day,
+// a month, one of the four quarters and a year. IGDB stores vaguer dates as the
+// last day of their period.
+var precisions = []struct {
+	formats   []int64
+	precision catalog.Precision
+}{
+	{[]int64{0}, catalog.PrecisionDay},
+	{[]int64{1}, catalog.PrecisionMonth},
+	{[]int64{3, 4, 5, 6}, catalog.PrecisionQuarter},
+	{[]int64{2}, catalog.PrecisionYear},
+}
+
+// toBeDetermined is the date format of releases without any date.
+const toBeDetermined = 7
+
+// release returns the first release as exactly as IGDB knows it, or nil. Only
+// the year counts for a date whose format is missing.
+func (g igdbGame) release() *catalog.Release {
+	if g.FirstReleaseDate <= 0 {
+		return nil
+	}
+	var formats []int64
+	for _, release := range g.ReleaseDates {
+		if release.Date == g.FirstReleaseDate && release.DateFormat != nil {
+			formats = append(formats, *release.DateFormat)
+		}
+	}
+	date := unixTime(g.FirstReleaseDate).Truncate(24 * time.Hour)
+	for _, known := range precisions {
+		if slices.ContainsFunc(formats, func(format int64) bool { return slices.Contains(known.formats, format) }) {
+			return &catalog.Release{Date: date, Precision: known.precision}
+		}
+	}
+	if slices.Contains(formats, toBeDetermined) {
+		return nil
+	}
+	return &catalog.Release{Date: date, Precision: catalog.PrecisionYear}
+}
+
+// changedAt returns when the game or one of its release dates last changed, or
+// the zero time. A moved release may leave the game's own update time alone.
+func (g igdbGame) changedAt() time.Time {
+	latest := g.UpdatedAt
+	for _, release := range g.ReleaseDates {
+		latest = max(latest, release.UpdatedAt)
+	}
+	return unixTime(latest)
 }
 
 type igdbImage struct {
@@ -434,11 +481,12 @@ func mapGame(game igdbGame) (catalog.SourceGame, bool) {
 	if parent > 0 && parent != game.ID {
 		mapped.ParentExternalID = strconv.FormatInt(parent, 10)
 	}
-	mapped.SourceUpdatedAt = unixTime(game.UpdatedAt)
+	mapped.SourceUpdatedAt = game.changedAt()
 	if game.Cover != nil && imageIDPattern.MatchString(game.Cover.ImageID) {
 		mapped.CoverURL = coverURLPrefix + game.Cover.ImageID + ".jpg"
 	}
 	mapped.BackdropURL = game.backdropURL()
+	mapped.Release = game.release()
 	for _, platform := range game.Platforms {
 		if name := strings.TrimSpace(platform.Name); platform.ID > 0 && name != "" {
 			mapped.Platforms = append(mapped.Platforms, catalog.SourcePlatform{ExternalID: strconv.FormatInt(platform.ID, 10), Name: name})

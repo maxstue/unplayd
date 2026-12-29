@@ -607,3 +607,34 @@ func TestNextGameDrawsFromTheOwnBacklog(t *testing.T) {
 		t.Fatal("drawing changed library entries")
 	}
 }
+
+func TestWishlistIsOrderedByReleaseAndPrivate(t *testing.T) {
+	f := newFixture(t)
+	add := func(user, title, ownership string, date, precision any) {
+		id := f.game(t, title, true)
+		f.exec(t, `UPDATE games SET release_date = $2, release_precision = $3 WHERE id = $1`, id, date, precision)
+		if _, _, err := f.store.Add(t.Context(), user, library.AddRequest{GameID: id, Ownership: ownership}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add(f.user, "Without a date", "wishlist", nil, nil)
+	add(f.user, "Second", "wishlist", "2027-12-31", "year")
+	add(f.user, "First", "wishlist", "2027-03-04", "day")
+	add(f.user, "Owned", "owned", "2027-01-01", "day")
+	add(f.other, "Of someone else", "wishlist", "2027-01-01", "day")
+
+	var titles []string
+	entries := must[[]library.Entry](t)(f.store.Wishlist(t.Context(), f.user))
+	for _, entry := range entries {
+		titles = append(titles, entry.Game.Title)
+	}
+	if want := []string{"First", "Second", "Without a date"}; !slices.Equal(titles, want) {
+		t.Fatalf("wishlist = %v, want %v", titles, want)
+	}
+	if release := entries[1].Game.Release; release == nil || release.Precision != "year" || release.Date.Format("2006-01-02") != "2027-12-31" {
+		t.Fatalf("release = %+v", release)
+	}
+	if entries[2].Game.Release != nil {
+		t.Fatalf("release = %+v, want none", entries[2].Game.Release)
+	}
+}

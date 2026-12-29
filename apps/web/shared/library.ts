@@ -35,6 +35,7 @@ export const ownershipLabels = {
 /** A library entry with the current catalog state of its game. */
 export type LibraryEntryView = Schemas["LibraryEntry"];
 export type LibraryPageView = Schemas["LibraryPage"];
+export type WishlistView = Schemas["Wishlist"];
 /** A random backlog draw; `entry` is `null` when no backlog entry matches the filter. */
 export type NextGameView = Schemas["NextGame"];
 export type LibraryOverview = Schemas["LibraryOverview"];
@@ -91,10 +92,10 @@ export function libraryFilters(query: Record<string, unknown>): LibraryFilters {
   };
 }
 const returnPath = new RegExp(
-  `^/(library|dashboard|charts/(?:${chartIds.join("|")})|diary|diary/stats|next-game)([?#]|$)`,
+  `^/(library|wishlist|dashboard|charts/(?:${chartIds.join("|")})|diary|diary/stats|next-game)([?#]|$)`,
 );
 /**
- * Accepts only internal library, dashboard, chart, diary, statistics or next-game paths as a return
+ * Accepts only internal library, wishlist, dashboard, chart, diary, statistics or next-game paths as a return
  * target, preventing open redirects.
  *
  * @param value - Untrusted return path, e.g. from a query parameter.

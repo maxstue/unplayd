@@ -12,6 +12,7 @@ import {
   type PlayStatus,
 } from "#shared/library";
 import { capitalize, duration, inWords } from "#shared/dates";
+import { isReleased, releaseText } from "#shared/releases";
 import { groupRuns } from "#shared/timeline";
 definePageMeta({ middleware: "auth" });
 useHead({ title: "Bibliothek · Unplayd" });
@@ -154,12 +155,17 @@ function shelfHint(count: number) {
   }
 }
 function metaOf(entry: LibraryEntryView) {
+  const { release } = entry.game;
+  const now = new Date();
+  if (release && !isReleased(release, now)) {
+    return releaseText(release, now);
+  }
   const time = timeOf(entry);
   if (!time || !filters.value.status || filters.value.status === "playing") {
     return "";
   }
   return ["backlog", "paused"].includes(filters.value.status)
-    ? `Seit ${duration(time, new Date(), true)}`
+    ? `Seit ${duration(time, now, true)}`
     : `Im ${capitalize(time.toLocaleDateString("de", { month: "long" }))}`;
 }
 const filtered = computed(
@@ -298,6 +304,9 @@ function filter(key: "platformId" | "favorite" | "sort", value?: string) {
       >
         <AppIcon name="heart" /><span class="max-phone:sr-only">Nur Favoriten</span>
       </button>
+      <NuxtLink to="/wishlist" class="button button-secondary inline-flex items-center"
+        >Wunschliste</NuxtLink
+      >
       <NuxtLink
         v-if="filters.status === 'backlog'"
         :to="{ path: '/next-game', query: { platformId: filters.platformId } }"

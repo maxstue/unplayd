@@ -44,6 +44,8 @@ var ownerships = []string{"owned", "wishlist", "subscription"}
 const (
 	// MaxLimit bounds a list page.
 	MaxLimit = 50
+	// MaxWishlist bounds the wishlist by release; later entries are left out.
+	MaxWishlist = 500
 	// MaxNoteLength is the note limit in characters, as PostgreSQL counts them.
 	MaxNoteLength = 10000
 	// MaxQueryLength is the title search limit in characters.
@@ -85,6 +87,15 @@ type Game struct {
 	Kind     string
 	CoverURL *string
 	IsActive bool
+	// Release is nil while no date is known.
+	Release *Release
+}
+
+// Release is the first release of a game. Date is the last day of the month,
+// quarter or year that Precision names, unless the exact day is known.
+type Release struct {
+	Date      time.Time
+	Precision string
 }
 
 // Platform is a platform the user plays a game on.
@@ -597,6 +608,20 @@ func (s *Store) ForGames(ctx context.Context, userID string, gameIDs []string) (
 	return entries, nil
 }
 
+// Wishlist returns the user's wishlist by release, the earliest first and
+// games without a date last.
+func (s *Store) Wishlist(ctx context.Context, userID string) ([]Entry, error) {
+	rows, err := s.q.Wishlist(ctx, librarydb.WishlistParams{UserID: userID, RowLimit: MaxWishlist})
+	if err != nil {
+		return nil, err
+	}
+	entries := make([]Entry, len(rows))
+	for index, row := range rows {
+		entries[index] = newEntry(librarydb.GetEntryRow(row))
+	}
+	return entries, nil
+}
+
 // Overview counts the user's entries, with every status present.
 func (s *Store) Overview(ctx context.Context, userID string) (Overview, error) {
 	rows, err := s.q.StatusCounts(ctx, userID)
@@ -691,8 +716,9 @@ func (s *Store) NextGame(ctx context.Context, userID, platformID, excludeGameID 
 
 func newEntry(row librarydb.GetEntryRow) Entry {
 	entry := Entry{
-		ID:        row.ID,
-		Game:      Game{ID: row.GameID, Title: row.GameTitle, Kind: row.GameKind, CoverURL: row.GameCoverUrl, IsActive: row.GameIsActive},
+		ID: row.ID,
+		Game: Game{ID: row.GameID, Title: row.GameTitle, Kind: row.GameKind, CoverURL: row.GameCoverUrl, IsActive: row.GameIsActive,
+			Release: newRelease(row.GameReleaseDate, row.GameReleasePrecision)},
 		Ownership: row.Ownership, Status: row.Status, Favorite: row.Favorite, Note: row.Note,
 		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, StatusChangedAt: row.StatusChangedAt,
 	}
@@ -704,6 +730,13 @@ func newEntry(row librarydb.GetEntryRow) Entry {
 		entry.Rating = &rating
 	}
 	return entry
+}
+
+func newRelease(date *time.Time, precision *string) *Release {
+	if date == nil || precision == nil {
+		return nil
+	}
+	return &Release{Date: *date, Precision: *precision}
 }
 
 // canonicalID validates a UUID and returns it in PostgreSQL's lowercase form.

@@ -33,6 +33,7 @@ const knownRoutes = new Set([
   "/games/{gameId}",
   "/library",
   "/next-game",
+  "/wishlist",
   "/sign-in",
   "/sign-up",
   ...chartIds.map((chart) => `/charts/${chart}`),

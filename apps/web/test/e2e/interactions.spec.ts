@@ -1231,6 +1231,38 @@ test("a list of new games loads on while scrolling and keeps the place", async (
   await expect(last).toBeInViewport();
 });
 
+test("the wishlist shows when its games come out", async ({ page, request }) => {
+  for (const [game, title] of [
+    ["10000000-0000-4000-8000-000000000003", "Silksong"],
+    ["10000000-0000-4000-8000-000000000004", "Hades II"],
+  ]) {
+    const added = await request.post("http://127.0.0.1:9347/library", {
+      headers: { authorization: "Bearer alice" },
+      data: { gameId: game, ownership: "wishlist" },
+    });
+    expect(added.status(), title).toBe(201);
+  }
+  await page.goto("/dashboard");
+  const row = page.getByRole("region", { name: "Deine Wunschliste" });
+  // Hades II has been out for long.
+  await expect(row.getByRole("listitem")).toHaveCount(1);
+  await expect(row.getByRole("listitem")).toContainText("1. Quartal 2099");
+  await row.getByRole("link", { name: "Mehr anzeigen: Deine Wunschliste" }).click();
+  await expect(page.getByRole("heading", { name: "Wunschliste", level: 1 })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Kommt noch" })).toContainText("Silksong");
+  const released = page.getByRole("region", { name: "Schon erschienen" });
+  await expect(released).toContainText("25. September 2025");
+  await released.getByRole("link", { name: /Hades II/ }).click();
+  await expect(page.getByText("Erschienen am 25. September 2025")).toBeVisible();
+  await page.getByRole("link", { name: "Zurück zur Wunschliste" }).click();
+  await expect(released).toBeVisible();
+
+  await page.goto("/library");
+  await expect(page.getByRole("article").filter({ hasText: "Silksong" })).toContainText(
+    "Erscheint im 1. Quartal 2099",
+  );
+});
+
 /** Records for each page change whether the cover of a game flew from one page to the other. */
 async function recordFlights(page: Page) {
   await page.addInitScript(() => {
@@ -1280,6 +1312,18 @@ const flightsFrom: {
     from: "the library",
     url: "/library",
     open: (page) => page.getByRole("link", { name: /Hollow Knight/ }).first(),
+  },
+  {
+    from: "the wishlist",
+    url: "/wishlist",
+    prepare: async (page) => {
+      await page.request.patch(`http://127.0.0.1:9347/library/${knight}`, {
+        headers: { authorization: "Bearer alice" },
+        data: { ownership: "wishlist" },
+      });
+      await page.reload();
+    },
+    open: (page) => page.getByRole("link", { name: /^Hollow Knight/ }),
   },
   {
     from: "a list of games",

@@ -150,7 +150,7 @@ test("Enter runs the highlighted command, pages first", async ({ page }) => {
   await expect(highlighted).toContainText("Bibliothek");
   await page.mouse.move(1, 1);
   await page.keyboard.press("ArrowDown");
-  await expect(highlighted).toContainText("Nächstes Spiel");
+  await expect(highlighted).toContainText("Wunschliste");
   await input(page).fill("x");
   await expect(menu(page)).toContainText("Kein passender Befehl.");
 });

@@ -20,7 +20,14 @@ function fixture(): LibraryPageView {
       {
         id: randomUUID(),
         gameId,
-        game: { id: gameId, title: "Hades", kind: "game", coverUrl: null, isActive: true },
+        game: {
+          id: gameId,
+          title: "Hades",
+          kind: "game",
+          coverUrl: null,
+          isActive: true,
+          release: null,
+        },
         platform: null,
         status: "backlog",
         favorite: false,

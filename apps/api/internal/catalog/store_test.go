@@ -4,8 +4,10 @@ import (
 	"context"
 
 	"errors"
+	"reflect"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -55,6 +57,7 @@ var zelda = SourceGame{
 	Source: "igdb", ExternalID: "7346", Title: "The Legend of Zelda: Breath of the Wild", Kind: KindGame,
 	CoverURL:    "https://images.igdb.com/igdb/image/upload/t_cover_big/co3p2d.jpg",
 	BackdropURL: "https://images.igdb.com/igdb/image/upload/t_1080p/ar1.jpg",
+	Release:     &Release{Date: time.Date(2017, 3, 3, 0, 0, 0, 0, time.UTC), Precision: PrecisionDay},
 	Platforms:   []SourcePlatform{{ExternalID: "130", Name: "Nintendo Switch"}, {ExternalID: "41", Name: "Wii U"}},
 }
 
@@ -81,6 +84,11 @@ func TestUpsertIsRepeatableAndKeepsCatalogIdentity(t *testing.T) {
 		{"title change", func(g *SourceGame) { g.Title = "Zelda: BotW" }},
 		{"cover removal", func(g *SourceGame) { g.CoverURL = "" }},
 		{"backdrop removal", func(g *SourceGame) { g.BackdropURL = "" }},
+		{"release removal", func(g *SourceGame) { g.Release = nil }},
+		{"release getting vaguer", func(g *SourceGame) { g.Release = &Release{Date: g.Release.Date, Precision: PrecisionYear} }},
+		{"moved release", func(g *SourceGame) {
+			g.Release = &Release{Date: g.Release.Date.AddDate(0, 0, 1), Precision: PrecisionDay}
+		}},
 		{"platform removal", func(g *SourceGame) { g.Platforms = g.Platforms[:1] }},
 		{"platform addition", func(g *SourceGame) {
 			g.Platforms = append(g.Platforms, SourcePlatform{ExternalID: "6", Name: "PC (Microsoft Windows)"})
@@ -118,7 +126,7 @@ func assertStoredZelda(t *testing.T, game Game) {
 func assertMatchesSource(t *testing.T, game Game, source SourceGame) {
 	t.Helper()
 	if game.Title != source.Title || (game.CoverURL == nil) != (source.CoverURL == "") ||
-		(game.BackdropURL == nil) != (source.BackdropURL == "") || len(game.Platforms) != len(source.Platforms) {
+		(game.BackdropURL == nil) != (source.BackdropURL == "") || !reflect.DeepEqual(game.Release, source.Release) || len(game.Platforms) != len(source.Platforms) {
 		t.Fatalf("stored metadata does not match the source: %+v", game)
 	}
 }

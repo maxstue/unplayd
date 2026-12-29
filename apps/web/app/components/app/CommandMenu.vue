@@ -29,6 +29,7 @@ const goTo = (
 useCommands(() => [
   goTo("dashboard", "Übersicht", "/dashboard", ["G", "U"], "Startseite"),
   goTo("library", "Bibliothek", "/library", ["G", "B"], "Sammlung Regal"),
+  goTo("wishlist", "Wunschliste", "/wishlist", ["G", "W"], "Termine Erscheinung Release"),
   goTo("next-game", "Nächstes Spiel", "/next-game", ["G", "N"], "Würfel"),
   goTo("diary", "Tagebuch", "/diary", ["G", "T"], "Verlauf"),
   goTo("stats", "Statistik", "/diary/stats", ["G", "S"], "Zahlen Jahr"),

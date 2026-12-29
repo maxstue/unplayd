@@ -20,6 +20,7 @@ function game(id: string, title: string, parent: Game["parent"] = null): Game {
     platforms: parent ? [] : [platform],
     isActive: true,
     updatedAt: "2026-01-01T00:00:00Z",
+    release: null,
   };
 }
 const games = [game(knight, "Hollow Knight"), game(celeste, "Celeste")];
@@ -32,8 +33,14 @@ const edition = { ...extra("Voidheart Edition", 0), kind: "edition" as const };
 const dlcs = ["Hidden Dreams", "The Grimm Troupe", "Lifeblood", "Godmaster"].map((title, index) =>
   extra(title, index + 1),
 );
-const silksong = game("10000000-0000-4000-8000-000000000003", "Hollow Knight: Silksong");
-const hades = game("10000000-0000-4000-8000-000000000004", "Hades II");
+const silksong = {
+  ...game("10000000-0000-4000-8000-000000000003", "Hollow Knight: Silksong"),
+  release: { date: "2099-03-31", precision: "quarter" as const },
+};
+const hades = {
+  ...game("10000000-0000-4000-8000-000000000004", "Hades II"),
+  release: { date: "2025-09-25", precision: "day" as const },
+};
 /** Enough new games for a second page. */
 const newGames = [
   silksong,
@@ -60,10 +67,10 @@ function stored(gameId: string, ownership: Stored["ownership"] = "owned"): Store
   };
 }
 function view({ platformId, ...entry }: Stored): Schemas["LibraryEntry"] {
-  const { id, title, kind, coverUrl } = catalog.find((item) => item.id === entry.gameId)!;
+  const { id, title, kind, coverUrl, release } = catalog.find((item) => item.id === entry.gameId)!;
   return {
     ...entry,
-    game: { id, title, kind, coverUrl, isActive: !inactive },
+    game: { id, title, kind, coverUrl, isActive: !inactive, release },
     platform: platformId ? platform : null,
   };
 }
@@ -283,6 +290,15 @@ async function library(
       statuses[item.status]++;
     }
     return json(response, { total: entries.length, statuses });
+  }
+  if (path === "/library/wishlist") {
+    const date = (item: Stored) => view(item).game.release?.date ?? "9999";
+    return json(response, {
+      items: entries
+        .filter((item) => item.ownership === "wishlist")
+        .sort((a, b) => date(a).localeCompare(date(b)))
+        .map(view),
+    } satisfies Schemas["Wishlist"]);
   }
   if (path === "/library/stats") {
     const ownership = { owned: 0, wishlist: 0, subscription: 0 };

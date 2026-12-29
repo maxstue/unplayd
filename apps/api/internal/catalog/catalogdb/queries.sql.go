@@ -374,14 +374,17 @@ func (q *Queries) GameIDByExternalID(ctx context.Context, arg GameIDByExternalID
 }
 
 const insertGame = `-- name: InsertGame :one
-INSERT INTO games (title, cover_url, backdrop_url, kind) VALUES ($1, $2, $3, $4) RETURNING id
+INSERT INTO games (title, cover_url, backdrop_url, kind, release_date, release_precision)
+VALUES ($1, $2, $3, $4, $5, $6) RETURNING id
 `
 
 type InsertGameParams struct {
-	Title       string
-	CoverUrl    *string
-	BackdropUrl *string
-	Kind        string
+	Title            string
+	CoverUrl         *string
+	BackdropUrl      *string
+	Kind             string
+	ReleaseDate      *time.Time
+	ReleasePrecision *string
 }
 
 func (q *Queries) InsertGame(ctx context.Context, arg InsertGameParams) (string, error) {
@@ -390,6 +393,8 @@ func (q *Queries) InsertGame(ctx context.Context, arg InsertGameParams) (string,
 		arg.CoverUrl,
 		arg.BackdropUrl,
 		arg.Kind,
+		arg.ReleaseDate,
+		arg.ReleasePrecision,
 	)
 	var id string
 	err := row.Scan(&id)
@@ -454,7 +459,8 @@ func (q *Queries) InsertRefreshJob(ctx context.Context, arg InsertRefreshJobPara
 
 const loadGames = `-- name: LoadGames :many
 
-SELECT g.id, g.title, g.kind, g.parent_id, parent.title AS parent_title, g.cover_url, g.backdrop_url, g.is_active, g.updated_at,
+SELECT g.id, g.title, g.kind, g.parent_id, parent.title AS parent_title, g.cover_url, g.backdrop_url, g.release_date, g.release_precision,
+    g.is_active, g.updated_at,
     p.id AS platform_id, p.name AS platform_name
 FROM games g
 LEFT JOIN games parent ON parent.id = g.parent_id
@@ -465,17 +471,19 @@ ORDER BY g.id, lower(p.name), p.id
 `
 
 type LoadGamesRow struct {
-	ID           string
-	Title        string
-	Kind         string
-	ParentID     *string
-	ParentTitle  *string
-	CoverUrl     *string
-	BackdropUrl  *string
-	IsActive     bool
-	UpdatedAt    time.Time
-	PlatformID   *string
-	PlatformName *string
+	ID               string
+	Title            string
+	Kind             string
+	ParentID         *string
+	ParentTitle      *string
+	CoverUrl         *string
+	BackdropUrl      *string
+	ReleaseDate      *time.Time
+	ReleasePrecision *string
+	IsActive         bool
+	UpdatedAt        time.Time
+	PlatformID       *string
+	PlatformName     *string
 }
 
 // Reads
@@ -497,6 +505,8 @@ func (q *Queries) LoadGames(ctx context.Context, ids []string) ([]LoadGamesRow, 
 			&i.ParentTitle,
 			&i.CoverUrl,
 			&i.BackdropUrl,
+			&i.ReleaseDate,
+			&i.ReleasePrecision,
 			&i.IsActive,
 			&i.UpdatedAt,
 			&i.PlatformID,
@@ -792,9 +802,12 @@ func (q *Queries) TouchSearchQuery(ctx context.Context, queryKey string) error {
 
 const updateGame = `-- name: UpdateGame :exec
 UPDATE games SET title = $1::text, cover_url = $2::text,
-    backdrop_url = $3::text, kind = $4::text, updated_at = now()
-WHERE id = $5::uuid AND (title IS DISTINCT FROM $1::text OR cover_url IS DISTINCT FROM $2::text
-    OR backdrop_url IS DISTINCT FROM $3::text OR kind IS DISTINCT FROM $4::text OR $6::boolean)
+    backdrop_url = $3::text, kind = $4::text,
+    release_date = $5::date, release_precision = $6::text, updated_at = now()
+WHERE id = $7::uuid AND (title IS DISTINCT FROM $1::text OR cover_url IS DISTINCT FROM $2::text
+    OR backdrop_url IS DISTINCT FROM $3::text OR kind IS DISTINCT FROM $4::text
+    OR release_date IS DISTINCT FROM $5::date
+    OR release_precision IS DISTINCT FROM $6::text OR $8::boolean)
 `
 
 type UpdateGameParams struct {
@@ -802,6 +815,8 @@ type UpdateGameParams struct {
 	CoverUrl         *string
 	BackdropUrl      *string
 	Kind             string
+	ReleaseDate      *time.Time
+	ReleasePrecision *string
 	ID               string
 	PlatformsChanged bool
 }
@@ -813,6 +828,8 @@ func (q *Queries) UpdateGame(ctx context.Context, arg UpdateGameParams) error {
 		arg.CoverUrl,
 		arg.BackdropUrl,
 		arg.Kind,
+		arg.ReleaseDate,
+		arg.ReleasePrecision,
 		arg.ID,
 		arg.PlatformsChanged,
 	)

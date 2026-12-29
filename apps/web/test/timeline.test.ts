@@ -23,7 +23,14 @@ function event(
 ): LibraryEventView {
   return {
     id,
-    game: { id: gameId, title: "Hades", kind: "game", coverUrl: null, isActive: true },
+    game: {
+      id: gameId,
+      title: "Hades",
+      kind: "game",
+      coverUrl: null,
+      isActive: true,
+      release: null,
+    },
     kind,
     note: null,
     rating: null,

@@ -4,6 +4,7 @@ withDefaults(
   defineProps<{
     game: GameCardModel;
     returnTo?: string;
+    /** Replaces the platforms; an empty text shows neither. */
     subtitle?: string;
     inLibrary?: boolean;
     /** Shows the favorite toggle; omit it while the library state is unknown. */
@@ -49,7 +50,7 @@ const route = useRoute();
         {{ game.title }}
       </h3>
       <p v-if="subtitle" class="game-meta">{{ subtitle }}</p>
-      <p v-else class="game-meta">
+      <p v-else-if="subtitle === undefined" class="game-meta">
         {{
           game.platforms
             .slice(0, 2)

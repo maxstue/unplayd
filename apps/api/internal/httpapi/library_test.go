@@ -208,6 +208,13 @@ func (f *routeFixture) testLibraryWrites(t *testing.T, game, add string) {
 	if wished.Ownership != "wishlist" || wished.Platform != nil || wished.Status != "playing" {
 		t.Fatalf("wished = %+v", wished)
 	}
+	if wishlist := decode[map[string][]libraryEntryDTO](t, f.get("/library/wishlist"))["items"]; len(wishlist) != 1 || wishlist[0].GameID != game {
+		t.Fatalf("wishlist = %+v", wishlist)
+	}
+	second := f.clerk.SessionToken(t, "user_second")
+	if wishlist := decode[map[string][]libraryEntryDTO](t, f.send(second, http.MethodGet, "/library/wishlist", ""))["items"]; wishlist == nil || len(wishlist) != 0 {
+		t.Fatalf("another user's wishlist = %+v", wishlist)
+	}
 	owned := decode[libraryEntryDTO](t, f.send(f.token, http.MethodPatch, "/library/"+game, `{"ownership":"owned","platformId":"`+entry.Platform.ID+`"}`))
 	if owned.Ownership != "owned" || owned.Platform == nil || owned.Platform.ID != entry.Platform.ID {
 		t.Fatalf("owned = %+v", owned)

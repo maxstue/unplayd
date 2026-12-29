@@ -19,6 +19,7 @@ function page(ids: string[], nextCursor: string | null, refreshPending = false):
       coverUrl: null,
       platforms: [],
       isActive: true,
+      release: null,
       updatedAt: "2026-01-01T00:00:00Z",
     },
     releasedAt: null,

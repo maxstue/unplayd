@@ -3,7 +3,8 @@
 
 -- name: GetEntry :one
 SELECT e.id, e.game_id, g.title AS game_title, g.kind AS game_kind, g.cover_url AS game_cover_url,
-       g.is_active AS game_is_active, e.platform_id, p.name AS platform_name, e.ownership, e.status,
+       g.is_active AS game_is_active, g.release_date AS game_release_date,
+       g.release_precision AS game_release_precision, e.platform_id, p.name AS platform_name, e.ownership, e.status,
        e.favorite, e.rating, e.note, e.created_at, e.updated_at, e.status_changed_at
 FROM library_entries e
 JOIN games g ON g.id = e.game_id
@@ -14,7 +15,8 @@ WHERE e.user_id = @user_id AND e.game_id = @game_id;
 -- Keyset pagination over the sort key and id. Titles compare by their first 32
 -- characters, so a cursor stays short.
 SELECT e.id, e.game_id, g.title AS game_title, g.kind AS game_kind, g.cover_url AS game_cover_url,
-       g.is_active AS game_is_active, e.platform_id, p.name AS platform_name, e.ownership, e.status,
+       g.is_active AS game_is_active, g.release_date AS game_release_date,
+       g.release_precision AS game_release_precision, e.platform_id, p.name AS platform_name, e.ownership, e.status,
        e.favorite, e.rating, e.note, e.created_at, e.updated_at, e.status_changed_at
 FROM library_entries e
 JOIN games g ON g.id = e.game_id
@@ -42,18 +44,33 @@ LIMIT @row_limit;
 
 -- name: EntriesForGames :many
 SELECT e.id, e.game_id, g.title AS game_title, g.kind AS game_kind, g.cover_url AS game_cover_url,
-       g.is_active AS game_is_active, e.platform_id, p.name AS platform_name, e.ownership, e.status,
+       g.is_active AS game_is_active, g.release_date AS game_release_date,
+       g.release_precision AS game_release_precision, e.platform_id, p.name AS platform_name, e.ownership, e.status,
        e.favorite, e.rating, e.note, e.created_at, e.updated_at, e.status_changed_at
 FROM library_entries e
 JOIN games g ON g.id = e.game_id
 LEFT JOIN platforms p ON p.id = e.platform_id
 WHERE e.user_id = @user_id AND e.game_id = ANY(@game_ids::uuid[]);
 
+-- name: Wishlist :many
+-- The next release first, games without a date last.
+SELECT e.id, e.game_id, g.title AS game_title, g.kind AS game_kind, g.cover_url AS game_cover_url,
+       g.is_active AS game_is_active, g.release_date AS game_release_date,
+       g.release_precision AS game_release_precision, e.platform_id, p.name AS platform_name, e.ownership, e.status,
+       e.favorite, e.rating, e.note, e.created_at, e.updated_at, e.status_changed_at
+FROM library_entries e
+JOIN games g ON g.id = e.game_id
+LEFT JOIN platforms p ON p.id = e.platform_id
+WHERE e.user_id = @user_id AND e.ownership = 'wishlist'
+ORDER BY g.release_date, lower(g.title), e.id
+LIMIT @row_limit;
+
 -- name: NextGame :one
 -- A random backlog entry the user can play, so none from the wishlist. The
 -- excluded game sorts last, so it is drawn only when it is the sole candidate.
 SELECT e.id, e.game_id, g.title AS game_title, g.kind AS game_kind, g.cover_url AS game_cover_url,
-       g.is_active AS game_is_active, e.platform_id, p.name AS platform_name, e.ownership, e.status,
+       g.is_active AS game_is_active, g.release_date AS game_release_date,
+       g.release_precision AS game_release_precision, e.platform_id, p.name AS platform_name, e.ownership, e.status,
        e.favorite, e.rating, e.note, e.created_at, e.updated_at, e.status_changed_at
 FROM library_entries e
 JOIN games g ON g.id = e.game_id
@@ -129,7 +146,8 @@ DELETE FROM library_entries WHERE user_id = @user_id AND game_id = @game_id;
 
 -- name: ListEvents :many
 SELECT v.id, v.kind, v.note, v.occurred_at, e.rating, v.game_id, g.title AS game_title, g.kind AS game_kind,
-       g.cover_url AS game_cover_url, g.is_active AS game_is_active
+       g.cover_url AS game_cover_url, g.is_active AS game_is_active, g.release_date AS game_release_date,
+       g.release_precision AS game_release_precision
 FROM library_events v
 JOIN library_entries e ON e.user_id = v.user_id AND e.game_id = v.game_id
 JOIN games g ON g.id = v.game_id
@@ -150,7 +168,8 @@ WITH logged AS (
     RETURNING *
 )
 SELECT v.id, v.kind, v.note, v.occurred_at, e.rating, v.game_id, g.title AS game_title, g.kind AS game_kind,
-       g.cover_url AS game_cover_url, g.is_active AS game_is_active
+       g.cover_url AS game_cover_url, g.is_active AS game_is_active, g.release_date AS game_release_date,
+       g.release_precision AS game_release_precision
 FROM logged v
 JOIN library_entries e ON e.user_id = v.user_id AND e.game_id = v.game_id
 JOIN games g ON g.id = v.game_id;

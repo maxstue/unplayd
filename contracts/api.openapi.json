@@ -679,6 +679,41 @@
         }
       }
     },
+    "/library/wishlist": {
+      "get": {
+        "operationId": "wishlist",
+        "summary": "The caller's wishlist by release",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Wishlist"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "description": "Every wishlist entry, the earliest release first and games without a date last."
+      }
+    },
     "/library/stats": {
       "get": {
         "operationId": "libraryStats",
@@ -1138,6 +1173,22 @@
         "enum": ["game", "dlc", "expansion", "edition", "remake", "port", "mod", "episode"],
         "description": "Search category. game: parents. dlc: dlc, pack, update. expansion: expansion, standalone_expansion. edition: edition, bundle, expanded_game. remake: remake, remaster. port: port. mod: mod, fork. episode: episode, season."
       },
+      "Release": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "description": "The day, or the last day of the month, quarter or year when no more is known."
+          },
+          "precision": {
+            "type": "string",
+            "enum": ["day", "month", "quarter", "year"]
+          }
+        },
+        "required": ["date", "precision"]
+      },
       "Game": {
         "type": "object",
         "additionalProperties": false,
@@ -1188,6 +1239,16 @@
             "type": "string",
             "format": "date-time",
             "description": "UTC ISO-8601 timestamp with Z suffix."
+          },
+          "release": {
+            "type": "object",
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Release"
+              }
+            ],
+            "description": "First release; null while no date is known."
           }
         },
         "required": [
@@ -1198,7 +1259,8 @@
           "coverUrl",
           "platforms",
           "isActive",
-          "updatedAt"
+          "updatedAt",
+          "release"
         ]
       },
       "KindCount": {
@@ -1560,9 +1622,19 @@
           "isActive": {
             "type": "boolean",
             "description": "False when the provider no longer lists the game; the entry stays readable."
+          },
+          "release": {
+            "type": "object",
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Release"
+              }
+            ],
+            "description": "First release; null while no date is known."
           }
         },
-        "required": ["id", "title", "kind", "coverUrl", "isActive"]
+        "required": ["id", "title", "kind", "coverUrl", "isActive", "release"]
       },
       "EmbeddedLibraryEntry": {
         "type": "object",
@@ -1894,6 +1966,20 @@
               "$ref": "#/components/schemas/Platform"
             },
             "description": "Platforms of the caller's entries, by name."
+          }
+        },
+        "required": ["items"]
+      },
+      "Wishlist": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 500,
+            "items": {
+              "$ref": "#/components/schemas/LibraryEntry"
+            }
           }
         },
         "required": ["items"]

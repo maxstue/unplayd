@@ -86,6 +86,6 @@ func (a api) deleteLibraryEvent(w http.ResponseWriter, r *http.Request) {
 
 func newLibraryEventDTO(event library.Event) libraryEventDTO {
 	return libraryEventDTO{
-		ID: event.ID, Game: libraryGameDTO(event.Game), Kind: event.Kind, Note: event.Note, Rating: event.Rating, OccurredAt: event.OccurredAt,
+		ID: event.ID, Game: newLibraryGameDTO(event.Game), Kind: event.Kind, Note: event.Note, Rating: event.Rating, OccurredAt: event.OccurredAt,
 	}
 }

@@ -11,6 +11,7 @@ import {
   type Ownership,
   type PlayStatus,
 } from "#shared/library";
+import { releaseText } from "#shared/releases";
 import type { Command } from "~/utils/commands";
 definePageMeta({
   middleware: "auth",
@@ -36,6 +37,9 @@ const backLabel = computed(() => {
   }
   if (returnTo.value.startsWith("/diary")) {
     return "Zurück zum Tagebuch";
+  }
+  if (returnTo.value.startsWith("/wishlist")) {
+    return "Zurück zur Wunschliste";
   }
   return returnTo.value.startsWith("/library") ? "Zurück zur Bibliothek" : "Zurück zur Übersicht";
 });
@@ -397,6 +401,9 @@ useCommands(() => {
               : detail.game.platforms.map((platform) => platform.name).join(" · ") ||
                 "Keine Plattformangabe"
           }}
+        </p>
+        <p v-if="detail?.game.release" class="leading-snug text-stage-foreground">
+          {{ releaseText(detail.game.release, now ?? new Date()) }}
         </p>
         <p v-if="entry?.rating" class="text-note/snug font-medium">
           {{ entry.rating }}, {{ ratingWords[entry.rating] }}

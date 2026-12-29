@@ -106,6 +106,13 @@ function record(
   events[user]!.sort((a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt));
   return event;
 }
+/** A list of the fixture; the API adds games and the reader's entries. */
+interface StoredList {
+  owner: string;
+  info: Omit<Schemas["GameList"], "items">;
+  items: { gameId: string; note: string | null }[];
+}
+let lists: StoredList[] = [];
 let failLibrary = false;
 let failDelete = false;
 let inactive = false;
@@ -120,6 +127,7 @@ function reset() {
   releaseStatus = undefined;
   libraries = { alice: [stored(knight)], bob: [stored(celeste)] };
   events = { alice: [], bob: [] };
+  lists = [];
   failLibrary = false;
   failDelete = false;
   inactive = false;
@@ -405,6 +413,99 @@ async function library(
   }
   return selected ? json(response, view(selected)) : fail(response, 404);
 }
+function listItems(list: StoredList, user: string): Schemas["GameListItem"][] {
+  return list.items.map(({ gameId, note }) => ({
+    game: view(stored(gameId)).game,
+    note,
+    libraryEntry: embedded(libraries[user]?.find((entry) => entry.gameId === gameId)),
+  }));
+}
+async function listRoute(
+  path: string,
+  url: URL,
+  request: IncomingMessage,
+  response: ServerResponse,
+  user: string,
+) {
+  const [, , listId, , gameId] = path.split("/");
+  const own = lists.filter((list) => list.owner === user);
+  if (!listId && request.method === "GET") {
+    return json(response, {
+      items: own.map((list) => ({
+        ...list.info,
+        games: list.items.length,
+        completed: listItems(list, user).filter(
+          ({ libraryEntry }) => libraryEntry?.status === "completed",
+        ).length,
+        coverUrls: listItems(list, user)
+          .flatMap(({ game: listed }) => listed.coverUrl ?? [])
+          .slice(0, 5),
+        hasGame: list.items.some((item) => item.gameId === url.searchParams.get("gameId")),
+      })),
+    } satisfies Schemas["GameLists"]);
+  }
+  if (!listId) {
+    const input = (await body(request)) as Schemas["CreateGameList"];
+    const list: StoredList = {
+      owner: user,
+      info: {
+        id: randomUUID(),
+        name: input.name,
+        description: input.description ?? null,
+        ranked: input.ranked ?? false,
+        shareId: null,
+        updatedAt: new Date().toISOString(),
+      },
+      items: input.gameId ? [{ gameId: input.gameId, note: null }] : [],
+    };
+    lists.unshift(list);
+    return json(response, { ...list.info, items: listItems(list, user) }, 201);
+  }
+  const list = own.find(({ info }) => info.id === listId);
+  if (!list) {
+    return fail(response, 404);
+  }
+  if (gameId) {
+    const index = list.items.findIndex((item) => item.gameId === gameId);
+    if (request.method === "PUT" && index < 0) {
+      list.items.push({ gameId, note: null });
+    } else if (request.method === "DELETE") {
+      list.items.splice(index, 1);
+    } else if (request.method === "PATCH") {
+      const input = (await body(request)) as Schemas["GameListItemPatch"];
+      const [item] = list.items.splice(index, 1);
+      item!.note = input.note === undefined ? item!.note : input.note;
+      list.items.splice((input.position ?? index + 1) - 1, 0, item!);
+    }
+    return json(response, null, 204);
+  }
+  if (request.method === "DELETE") {
+    lists = lists.filter((item) => item !== list);
+    return json(response, null, 204);
+  }
+  if (request.method === "PATCH") {
+    const { shared, ...texts } = (await body(request)) as Schemas["GameListPatch"];
+    Object.assign(list.info, texts);
+    if (shared !== undefined) {
+      list.info.shareId = shared ? (list.info.shareId ?? randomUUID()) : null;
+    }
+  }
+  return json(response, { ...list.info, items: listItems(list, user) });
+}
+function sharedList(path: string, response: ServerResponse, user: string) {
+  const list = lists.find(({ info }) => info.shareId && path === `/shared-lists/${info.shareId}`);
+  if (!list) {
+    return fail(response, 404);
+  }
+  const { id, name, description, ranked } = list.info;
+  return json(response, {
+    name,
+    description,
+    ranked,
+    ownListId: list.owner === user ? id : null,
+    items: listItems(list, user),
+  } satisfies Schemas["SharedGameList"]);
+}
 async function handle(request: IncomingMessage, response: ServerResponse) {
   const url = new URL(request.url!, "http://127.0.0.1:9347");
   const path = url.pathname;
@@ -416,6 +517,9 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
     return control(path, request, response);
   }
   const user = request.headers.authorization?.replace("Bearer ", "") ?? "";
+  if (path.startsWith("/shared-lists/")) {
+    return sharedList(path, response, user);
+  }
   if (!libraries[user]) {
     return fail(response, 401);
   }
@@ -431,6 +535,9 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
   }
   if (path.startsWith("/library/events")) {
     return timeline(path, url, request, response, user);
+  }
+  if (path.startsWith("/lists")) {
+    return listRoute(path, url, request, response, user);
   }
   return library(path, url, request, response, user);
 }

@@ -180,6 +180,49 @@ describe("forwarding", () => {
   });
 });
 
+describe("shared lists", () => {
+  const path = `/shared-lists/${randomUUID()}`;
+  it("can be read without a session", async () => {
+    fetcher.mockResolvedValue(Response.json({ name: "Top 10" }));
+    const response = await send(`/api${path}`, { headers: { "x-test-session": "none" } });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect(upstream().url).toBe(config.apiUrl + path);
+    expect(upstream().headers.has("authorization")).toBe(false);
+  });
+
+  it("carry the reader's token for their own progress", async () => {
+    fetcher.mockResolvedValue(Response.json({ name: "Top 10" }));
+    await send(`/api${path}`);
+    expect(upstream().headers.get("authorization")).toBe(`Bearer ${tokens.alice}`);
+  });
+
+  it("open nothing else without a session", async () => {
+    for (const [other, method] of [
+      [path, "DELETE"],
+      [`${path}/games`, "GET"],
+      ["/shared-lists", "GET"],
+      ["/lists", "GET"],
+      [`/lists/${randomUUID()}`, "GET"],
+    ] as const) {
+      const response = await send(`/api${other}`, {
+        method,
+        headers: { "x-test-session": "none" },
+      });
+      expect(response.status).toBe(401);
+    }
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("stay out of the logs with their secret", async () => {
+    fetcher.mockResolvedValue(new Response("", { status: 503 }));
+    await send(`/api${path}`, {}, 50);
+    const logs = JSON.stringify([...logged("log"), ...logged("warn")]);
+    expect(logs).toContain("/api/shared-lists/{shareId}");
+    expect(logs).not.toContain(path);
+  });
+});
+
 describe("guards", () => {
   it("requires a session", async () => {
     const response = await send("/api/me", { headers: { "x-test-session": "none" } });

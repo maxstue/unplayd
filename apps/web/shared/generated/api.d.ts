@@ -314,6 +314,85 @@ export interface paths {
         patch: operations["updateLibraryEntry"];
         trace?: never;
     };
+    "/lists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's lists, latest change first */
+        get: operations["listGameLists"];
+        put?: never;
+        /** Create a private list */
+        post: operations["createGameList"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lists/{listId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One of the caller's lists with its games */
+        get: operations["getGameList"];
+        put?: never;
+        post?: never;
+        /** Delete a list */
+        delete: operations["deleteGameList"];
+        options?: never;
+        head?: never;
+        /** Rename, describe, rank, share or unshare a list */
+        patch: operations["updateGameList"];
+        trace?: never;
+    };
+    "/lists/{listId}/games/{gameId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put a game at the end of a list
+         * @description A game that is already on the list keeps its place.
+         */
+        put: operations["addToGameList"];
+        post?: never;
+        /** Take a game off a list */
+        delete: operations["removeFromGameList"];
+        options?: never;
+        head?: never;
+        /** Change the note or place of a game on a list */
+        patch: operations["updateGameListItem"];
+        trace?: never;
+    };
+    "/shared-lists/{shareId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a shared list
+         * @description Works without a session token. With one, the games carry the reader's library entries.
+         */
+        get: operations["getSharedGameList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -644,6 +723,96 @@ export interface components {
              */
             occurredAt?: string;
         };
+        /** @description A game on a list, in the order of the list. */
+        GameListItem: {
+            game: components["schemas"]["LibraryGame"];
+            note: string | null;
+            /** @description The reader's own entry; null without one or without an account. */
+            libraryEntry: components["schemas"]["EmbeddedLibraryEntry"] | null;
+        };
+        GameList: {
+            /** Format: uuid */
+            id: string;
+            /** @description Not blank. */
+            name: string;
+            description: string | null;
+            /** @description Whether the positions of the games are places. */
+            ranked: boolean;
+            /**
+             * Format: uuid
+             * @description Opens the list to everyone who knows it; null while it is private.
+             */
+            shareId: string | null;
+            /** Format: date-time */
+            updatedAt: string;
+            items: components["schemas"]["GameListItem"][];
+        };
+        GameListSummary: {
+            /** Format: uuid */
+            id: string;
+            /** @description Not blank. */
+            name: string;
+            description: string | null;
+            /** @description Whether the positions of the games are places. */
+            ranked: boolean;
+            /**
+             * Format: uuid
+             * @description Opens the list to everyone who knows it; null while it is private.
+             */
+            shareId: string | null;
+            /** Format: date-time */
+            updatedAt: string;
+            games: number;
+            /** @description Games the caller has completed. */
+            completed: number;
+            /** @description Covers of the first games. */
+            coverUrls: string[];
+            /** @description Whether the list holds the game asked for with gameId. */
+            hasGame: boolean;
+        };
+        GameLists: {
+            items: components["schemas"]["GameListSummary"][];
+        };
+        /** @description A shared list. It tells nothing about its owner. */
+        SharedGameList: {
+            /** @description Not blank. */
+            name: string;
+            description: string | null;
+            /** @description Whether the positions of the games are places. */
+            ranked: boolean;
+            /**
+             * Format: uuid
+             * @description The list's ID, only for its owner.
+             */
+            ownListId: string | null;
+            items: components["schemas"]["GameListItem"][];
+        };
+        CreateGameList: {
+            /** @description Not blank. */
+            name: string;
+            description?: string | null;
+            /** @default false */
+            ranked: boolean;
+            /**
+             * Format: uuid
+             * @description The first game of the list.
+             */
+            gameId?: string | null;
+        };
+        GameListPatch: {
+            /** @description Not blank. */
+            name?: string;
+            description?: string | null;
+            /** @description Whether the positions of the games are places. */
+            ranked?: boolean;
+            /** @description Sharing a private list gives it a new shareId; false makes the old link useless. */
+            shared?: boolean;
+        };
+        GameListItemPatch: {
+            note?: string | null;
+            /** @description New place of the game, counted from 1. One past the end moves it to the end. */
+            position?: number;
+        };
     };
     responses: {
         /** @description Invalid request. */
@@ -745,6 +914,7 @@ export interface components {
     parameters: {
         RequestId: string;
         GameId: string;
+        ListId: string;
     };
     requestBodies: never;
     headers: {
@@ -1376,6 +1546,270 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LibraryEntry"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    listGameLists: {
+        parameters: {
+            query?: {
+                /** @description Tells per list whether it holds this game. */
+                gameId?: string;
+            };
+            header?: {
+                "X-Request-ID"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GameLists"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    createGameList: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Request-ID"?: components["parameters"]["RequestId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateGameList"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GameList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getGameList: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Request-ID"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                listId: components["parameters"]["ListId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GameList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    deleteGameList: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Request-ID"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                listId: components["parameters"]["ListId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            204: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    updateGameList: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Request-ID"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                listId: components["parameters"]["ListId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GameListPatch"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GameList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    addToGameList: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Request-ID"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                listId: components["parameters"]["ListId"];
+                gameId: components["parameters"]["GameId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            204: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    removeFromGameList: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Request-ID"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                listId: components["parameters"]["ListId"];
+                gameId: components["parameters"]["GameId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            204: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    updateGameListItem: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Request-ID"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                listId: components["parameters"]["ListId"];
+                gameId: components["parameters"]["GameId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GameListItemPatch"];
+            };
+        };
+        responses: {
+            /** @description Done */
+            204: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getSharedGameList: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Request-ID"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                shareId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    "X-Request-ID": components["headers"]["RequestId"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedGameList"];
                 };
             };
             400: components["responses"]["BadRequest"];

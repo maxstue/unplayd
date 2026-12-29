@@ -40,6 +40,9 @@ const backLabel = computed(() => {
   if (returnTo.value.startsWith("/diary")) {
     return "Zurück zum Tagebuch";
   }
+  if (/^\/(lists|shared)\/./.test(returnTo.value)) {
+    return "Zurück zur Liste";
+  }
   return returnTo.value.startsWith("/library") ? "Zurück zur Bibliothek" : "Zurück zur Übersicht";
 });
 const backTarget = computed(
@@ -313,6 +316,7 @@ async function remove() {
   }
 }
 
+const addToList = useTemplateRef<{ open: () => void }>("addToList");
 useCommands(() => {
   if (!canWritePersonal.value || entryBusy.value) {
     return [];
@@ -320,6 +324,16 @@ useCommands(() => {
   const current = entry.value;
   const statuses = Object.entries(statusLabels) as [GameStatus, string][];
   return [
+    ...(addToList.value
+      ? [
+          {
+            id: "add-to-list",
+            label: "Zu Liste hinzufügen",
+            group: "Auf dieser Seite",
+            run: () => addToList.value?.open(),
+          } satisfies Command,
+        ]
+      : []),
     {
       id: "favorite",
       label: current?.favorite ? "Aus Favoriten entfernen" : "Als Favorit markieren",
@@ -437,6 +451,7 @@ useCommands(() => {
           :disabled="timeline.saving.value || entryBusy"
           :log="timeline.log"
         />
+        <AddToList v-if="detail.game.isActive" ref="addToList" :game="detail.game" />
         <p v-if="!entry" class="basis-full text-compact text-muted-foreground">
           Wähl, wo das Spiel stehen soll. Favorit, Bewertung und Notiz setzen es auf die
           Wunschliste.

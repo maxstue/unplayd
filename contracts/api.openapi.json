@@ -3,7 +3,7 @@
   "info": {
     "title": "Unplayd API",
     "version": "1.0.0",
-    "description": "The single Unplayd API behind the Nuxt BFF: catalog search and details, and each user's library. Every route except /health/* requires a Clerk session token."
+    "description": "The single Unplayd API behind the Nuxt BFF: catalog search and details, each user's library and their lists of games. Every route except /health/* requires a Clerk session token; a shared list can also be read without one."
   },
   "security": [
     {
@@ -1096,6 +1096,403 @@
           }
         }
       }
+    },
+    "/lists": {
+      "get": {
+        "operationId": "listGameLists",
+        "summary": "The caller's lists, latest change first",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "name": "gameId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Tells per list whether it holds this game."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GameLists"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createGameList",
+        "summary": "Create a private list",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateGameList"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GameList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/lists/{listId}": {
+      "get": {
+        "operationId": "getGameList",
+        "summary": "One of the caller's lists with its games",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/ListId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GameList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateGameList",
+        "summary": "Rename, describe, rank, share or unshare a list",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/ListId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GameListPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GameList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteGameList",
+        "summary": "Delete a list",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/ListId"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/lists/{listId}/games/{gameId}": {
+      "put": {
+        "operationId": "addToGameList",
+        "summary": "Put a game at the end of a list",
+        "description": "A game that is already on the list keeps its place.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/ListId"
+          },
+          {
+            "$ref": "#/components/parameters/GameId"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateGameListItem",
+        "summary": "Change the note or place of a game on a list",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/ListId"
+          },
+          {
+            "$ref": "#/components/parameters/GameId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GameListItemPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeFromGameList",
+        "summary": "Take a game off a list",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "$ref": "#/components/parameters/ListId"
+          },
+          {
+            "$ref": "#/components/parameters/GameId"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/shared-lists/{shareId}": {
+      "get": {
+        "operationId": "getSharedGameList",
+        "summary": "Read a shared list",
+        "description": "Works without a session token. With one, the games carry the reader's library entries.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          },
+          {
+            "name": "shareId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "X-Request-ID": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedGameList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "security": [
+          {},
+          {
+            "clerkSession": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -2038,6 +2435,273 @@
           }
         },
         "required": ["gameId"]
+      },
+      "GameListItem": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "A game on a list, in the order of the list.",
+        "properties": {
+          "game": {
+            "$ref": "#/components/schemas/LibraryGame"
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "nullable": true
+          },
+          "libraryEntry": {
+            "type": "object",
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EmbeddedLibraryEntry"
+              }
+            ],
+            "description": "The reader's own entry; null without one or without an account."
+          }
+        },
+        "required": ["game", "note", "libraryEntry"]
+      },
+      "GameList": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Not blank."
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "nullable": true
+          },
+          "ranked": {
+            "type": "boolean",
+            "description": "Whether the positions of the games are places."
+          },
+          "shareId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Opens the list to everyone who knows it; null while it is private."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "items": {
+            "type": "array",
+            "maxItems": 500,
+            "items": {
+              "$ref": "#/components/schemas/GameListItem"
+            }
+          }
+        },
+        "required": ["id", "name", "description", "ranked", "shareId", "updatedAt", "items"]
+      },
+      "GameListSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Not blank."
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "nullable": true
+          },
+          "ranked": {
+            "type": "boolean",
+            "description": "Whether the positions of the games are places."
+          },
+          "shareId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Opens the list to everyone who knows it; null while it is private."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "games": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "completed": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Games the caller has completed."
+          },
+          "coverUrls": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+              "type": "string",
+              "format": "uri"
+            },
+            "description": "Covers of the first games."
+          },
+          "hasGame": {
+            "type": "boolean",
+            "description": "Whether the list holds the game asked for with gameId."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "ranked",
+          "shareId",
+          "updatedAt",
+          "games",
+          "completed",
+          "coverUrls",
+          "hasGame"
+        ]
+      },
+      "GameLists": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/GameListSummary"
+            }
+          }
+        },
+        "required": ["items"]
+      },
+      "SharedGameList": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "A shared list. It tells nothing about its owner.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Not blank."
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "nullable": true
+          },
+          "ranked": {
+            "type": "boolean",
+            "description": "Whether the positions of the games are places."
+          },
+          "ownListId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "The list's ID, only for its owner."
+          },
+          "items": {
+            "type": "array",
+            "maxItems": 500,
+            "items": {
+              "$ref": "#/components/schemas/GameListItem"
+            }
+          }
+        },
+        "required": ["name", "description", "ranked", "ownListId", "items"]
+      },
+      "CreateGameList": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Not blank."
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "nullable": true
+          },
+          "ranked": {
+            "type": "boolean",
+            "default": false
+          },
+          "gameId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "The first game of the list."
+          }
+        },
+        "required": ["name"]
+      },
+      "GameListPatch": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Not blank."
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "nullable": true
+          },
+          "ranked": {
+            "type": "boolean",
+            "description": "Whether the positions of the games are places."
+          },
+          "shared": {
+            "type": "boolean",
+            "description": "Sharing a private list gives it a new shareId; false makes the old link useless."
+          }
+        },
+        "minProperties": 1
+      },
+      "GameListItemPatch": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "nullable": true
+          },
+          "position": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500,
+            "description": "New place of the game, counted from 1. One past the end moves it to the end."
+          }
+        },
+        "minProperties": 1
       }
     },
     "headers": {
@@ -2060,6 +2724,15 @@
       },
       "GameId": {
         "name": "gameId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "ListId": {
+        "name": "listId",
         "in": "path",
         "required": true,
         "schema": {

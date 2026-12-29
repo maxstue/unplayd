@@ -10,6 +10,29 @@ import (
 	"time"
 )
 
+const countListItem = `-- name: CountListItem :one
+SELECT count(*) AS games, COALESCE(bool_or(game_id = $1), false)::boolean AS has_game
+FROM game_list_items
+WHERE list_id = $2
+`
+
+type CountListItemParams struct {
+	GameID string
+	ListID string
+}
+
+type CountListItemRow struct {
+	Games   int64
+	HasGame bool
+}
+
+func (q *Queries) CountListItem(ctx context.Context, arg CountListItemParams) (CountListItemRow, error) {
+	row := q.db.QueryRow(ctx, countListItem, arg.GameID, arg.ListID)
+	var i CountListItemRow
+	err := row.Scan(&i.Games, &i.HasGame)
+	return i, err
+}
+
 const deleteEntry = `-- name: DeleteEntry :exec
 DELETE FROM library_entries WHERE user_id = $1 AND game_id = $2
 `
@@ -36,6 +59,37 @@ type DeleteEventParams struct {
 func (q *Queries) DeleteEvent(ctx context.Context, arg DeleteEventParams) error {
 	_, err := q.db.Exec(ctx, deleteEvent, arg.UserID, arg.ID)
 	return err
+}
+
+const deleteList = `-- name: DeleteList :exec
+DELETE FROM game_lists WHERE id = $1 AND user_id = $2
+`
+
+type DeleteListParams struct {
+	ID     string
+	UserID string
+}
+
+func (q *Queries) DeleteList(ctx context.Context, arg DeleteListParams) error {
+	_, err := q.db.Exec(ctx, deleteList, arg.ID, arg.UserID)
+	return err
+}
+
+const deleteListItem = `-- name: DeleteListItem :execrows
+DELETE FROM game_list_items WHERE list_id = $1 AND game_id = $2
+`
+
+type DeleteListItemParams struct {
+	ListID string
+	GameID string
+}
+
+func (q *Queries) DeleteListItem(ctx context.Context, arg DeleteListItemParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteListItem, arg.ListID, arg.GameID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const entriesForGames = `-- name: EntriesForGames :many
@@ -207,6 +261,73 @@ func (q *Queries) GetEntry(ctx context.Context, arg GetEntryParams) (GetEntryRow
 	return i, err
 }
 
+const getList = `-- name: GetList :one
+SELECT id, user_id, name, description, ranked, share_id, updated_at
+FROM game_lists
+WHERE id = $1 AND user_id = $2
+`
+
+type GetListParams struct {
+	ID     string
+	UserID string
+}
+
+type GetListRow struct {
+	ID          string
+	UserID      string
+	Name        string
+	Description *string
+	Ranked      bool
+	ShareID     *string
+	UpdatedAt   time.Time
+}
+
+func (q *Queries) GetList(ctx context.Context, arg GetListParams) (GetListRow, error) {
+	row := q.db.QueryRow(ctx, getList, arg.ID, arg.UserID)
+	var i GetListRow
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Name,
+		&i.Description,
+		&i.Ranked,
+		&i.ShareID,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getSharedList = `-- name: GetSharedList :one
+SELECT id, user_id, name, description, ranked, share_id, updated_at
+FROM game_lists
+WHERE share_id = $1::uuid
+`
+
+type GetSharedListRow struct {
+	ID          string
+	UserID      string
+	Name        string
+	Description *string
+	Ranked      bool
+	ShareID     *string
+	UpdatedAt   time.Time
+}
+
+func (q *Queries) GetSharedList(ctx context.Context, shareID string) (GetSharedListRow, error) {
+	row := q.db.QueryRow(ctx, getSharedList, shareID)
+	var i GetSharedListRow
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Name,
+		&i.Description,
+		&i.Ranked,
+		&i.ShareID,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const insertEntry = `-- name: InsertEntry :execrows
 INSERT INTO library_entries (user_id, game_id, platform_id, ownership)
 SELECT $1, g.id, $2, $3
@@ -231,6 +352,56 @@ func (q *Queries) InsertEntry(ctx context.Context, arg InsertEntryParams) (int64
 		arg.Ownership,
 		arg.GameID,
 	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const insertList = `-- name: InsertList :one
+INSERT INTO game_lists (user_id, name, description, ranked)
+SELECT $1, $2, $3, $4
+WHERE (SELECT count(*) FROM game_lists WHERE user_id = $1) < $5::integer
+RETURNING id
+`
+
+type InsertListParams struct {
+	UserID      string
+	Name        string
+	Description *string
+	Ranked      bool
+	MaxLists    int32
+}
+
+// No row means the user has the maximum number of lists.
+func (q *Queries) InsertList(ctx context.Context, arg InsertListParams) (string, error) {
+	row := q.db.QueryRow(ctx, insertList,
+		arg.UserID,
+		arg.Name,
+		arg.Description,
+		arg.Ranked,
+		arg.MaxLists,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
+const insertListItem = `-- name: InsertListItem :execrows
+INSERT INTO game_list_items (list_id, game_id, position)
+SELECT $1, g.id, (SELECT COALESCE(max(position), 0) + 1 FROM game_list_items WHERE list_id = $1)
+FROM games g
+WHERE g.id = $2 AND g.is_active
+`
+
+type InsertListItemParams struct {
+	ListID string
+	GameID string
+}
+
+// Appends an active game; zero rows means the game is unknown or inactive.
+func (q *Queries) InsertListItem(ctx context.Context, arg InsertListItemParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertListItem, arg.ListID, arg.GameID)
 	if err != nil {
 		return 0, err
 	}
@@ -463,6 +634,120 @@ func (q *Queries) ListEvents(ctx context.Context, arg ListEventsParams) ([]ListE
 	return items, nil
 }
 
+const listItems = `-- name: ListItems :many
+SELECT i.note, i.game_id, g.title AS game_title, g.kind AS game_kind, g.cover_url AS game_cover_url,
+       g.is_active AS game_is_active, g.release_date AS game_release_date,
+       g.release_precision AS game_release_precision
+FROM game_list_items i
+JOIN games g ON g.id = i.game_id
+WHERE i.list_id = $1
+ORDER BY i.position, i.game_id
+`
+
+type ListItemsRow struct {
+	Note                 *string
+	GameID               string
+	GameTitle            string
+	GameKind             string
+	GameCoverUrl         *string
+	GameIsActive         bool
+	GameReleaseDate      *time.Time
+	GameReleasePrecision *string
+}
+
+func (q *Queries) ListItems(ctx context.Context, listID string) ([]ListItemsRow, error) {
+	rows, err := q.db.Query(ctx, listItems, listID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListItemsRow
+	for rows.Next() {
+		var i ListItemsRow
+		if err := rows.Scan(
+			&i.Note,
+			&i.GameID,
+			&i.GameTitle,
+			&i.GameKind,
+			&i.GameCoverUrl,
+			&i.GameIsActive,
+			&i.GameReleaseDate,
+			&i.GameReleasePrecision,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLists = `-- name: ListLists :many
+SELECT l.id, l.name, l.description, l.ranked, l.share_id, l.updated_at, count(i.game_id) AS games,
+       count(e.id) FILTER (WHERE e.status = 'completed') AS completed,
+       COALESCE(bool_or(i.game_id = $1::uuid), false)::boolean AS has_game,
+       ARRAY(SELECT g.cover_url FROM game_list_items c JOIN games g ON g.id = c.game_id
+             WHERE c.list_id = l.id AND g.cover_url IS NOT NULL
+             ORDER BY c.position LIMIT 5)::text[] AS cover_urls
+FROM game_lists l
+LEFT JOIN game_list_items i ON i.list_id = l.id
+LEFT JOIN library_entries e ON e.user_id = l.user_id AND e.game_id = i.game_id
+WHERE l.user_id = $2
+GROUP BY l.id
+ORDER BY l.updated_at DESC, l.id
+`
+
+type ListListsParams struct {
+	GameID *string
+	UserID string
+}
+
+type ListListsRow struct {
+	ID          string
+	Name        string
+	Description *string
+	Ranked      bool
+	ShareID     *string
+	UpdatedAt   time.Time
+	Games       int64
+	Completed   int64
+	HasGame     bool
+	CoverUrls   []string
+}
+
+func (q *Queries) ListLists(ctx context.Context, arg ListListsParams) ([]ListListsRow, error) {
+	rows, err := q.db.Query(ctx, listLists, arg.GameID, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListListsRow
+	for rows.Next() {
+		var i ListListsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Description,
+			&i.Ranked,
+			&i.ShareID,
+			&i.UpdatedAt,
+			&i.Games,
+			&i.Completed,
+			&i.HasGame,
+			&i.CoverUrls,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockEntry = `-- name: LockEntry :one
 SELECT ownership, platform_id, status, favorite, rating, note
 FROM library_entries
@@ -494,6 +779,37 @@ func (q *Queries) LockEntry(ctx context.Context, arg LockEntryParams) (LockEntry
 		&i.Favorite,
 		&i.Rating,
 		&i.Note,
+	)
+	return i, err
+}
+
+const lockList = `-- name: LockList :one
+SELECT name, description, ranked, (share_id IS NOT NULL)::boolean AS shared
+FROM game_lists
+WHERE id = $1 AND user_id = $2
+FOR UPDATE
+`
+
+type LockListParams struct {
+	ID     string
+	UserID string
+}
+
+type LockListRow struct {
+	Name        string
+	Description *string
+	Ranked      bool
+	Shared      bool
+}
+
+func (q *Queries) LockList(ctx context.Context, arg LockListParams) (LockListRow, error) {
+	row := q.db.QueryRow(ctx, lockList, arg.ID, arg.UserID)
+	var i LockListRow
+	err := row.Scan(
+		&i.Name,
+		&i.Description,
+		&i.Ranked,
+		&i.Shared,
 	)
 	return i, err
 }
@@ -560,6 +876,31 @@ func (q *Queries) LogPlayed(ctx context.Context, arg LogPlayedParams) (LogPlayed
 		&i.GameReleasePrecision,
 	)
 	return i, err
+}
+
+const moveListItem = `-- name: MoveListItem :exec
+WITH others AS (
+    SELECT o.game_id, row_number() OVER (ORDER BY o.position, o.game_id) AS place
+    FROM game_list_items o
+    WHERE o.list_id = $1 AND o.game_id <> $2
+)
+UPDATE game_list_items i
+SET position = COALESCE(o.place + (o.place >= $3::integer)::integer, $3)
+FROM game_list_items t
+LEFT JOIN others o ON o.game_id = t.game_id
+WHERE t.list_id = $1 AND i.list_id = t.list_id AND i.game_id = t.game_id
+`
+
+type MoveListItemParams struct {
+	ListID   string
+	GameID   string
+	Position int32
+}
+
+// Numbers the other games from 1 and leaves the new position free for the moved one.
+func (q *Queries) MoveListItem(ctx context.Context, arg MoveListItemParams) error {
+	_, err := q.db.Exec(ctx, moveListItem, arg.ListID, arg.GameID, arg.Position)
+	return err
 }
 
 const nextGame = `-- name: NextGame :one
@@ -789,6 +1130,15 @@ func (q *Queries) StatusCounts(ctx context.Context, userID string) ([]StatusCoun
 	return items, nil
 }
 
+const touchList = `-- name: TouchList :exec
+UPDATE game_lists SET updated_at = now() WHERE id = $1
+`
+
+func (q *Queries) TouchList(ctx context.Context, id string) error {
+	_, err := q.db.Exec(ctx, touchList, id)
+	return err
+}
+
 const updateEntry = `-- name: UpdateEntry :exec
 UPDATE library_entries
 SET ownership = $1, platform_id = $2, status = $3, favorite = $4,
@@ -819,5 +1169,47 @@ func (q *Queries) UpdateEntry(ctx context.Context, arg UpdateEntryParams) error 
 		arg.UserID,
 		arg.GameID,
 	)
+	return err
+}
+
+const updateList = `-- name: UpdateList :exec
+UPDATE game_lists
+SET name = $1, description = $2, ranked = $3, updated_at = now(),
+    share_id = CASE WHEN $4::boolean THEN COALESCE(share_id, gen_random_uuid()) END
+WHERE id = $5
+`
+
+type UpdateListParams struct {
+	Name        string
+	Description *string
+	Ranked      bool
+	Shared      bool
+	ID          string
+}
+
+// Sharing a private list gives it a new random ID.
+func (q *Queries) UpdateList(ctx context.Context, arg UpdateListParams) error {
+	_, err := q.db.Exec(ctx, updateList,
+		arg.Name,
+		arg.Description,
+		arg.Ranked,
+		arg.Shared,
+		arg.ID,
+	)
+	return err
+}
+
+const updateListItemNote = `-- name: UpdateListItemNote :exec
+UPDATE game_list_items SET note = $1 WHERE list_id = $2 AND game_id = $3
+`
+
+type UpdateListItemNoteParams struct {
+	Note   *string
+	ListID string
+	GameID string
+}
+
+func (q *Queries) UpdateListItemNote(ctx context.Context, arg UpdateListItemNoteParams) error {
+	_, err := q.db.Exec(ctx, updateListItemNote, arg.Note, arg.ListID, arg.GameID)
 	return err
 }

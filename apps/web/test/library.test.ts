@@ -352,6 +352,10 @@ it("validates URL filters and permits only local library return destinations", (
   expect(libraryReturnPath("/charts/recent#game-1")).toBe("/charts/recent#game-1");
   expect(libraryReturnPath("/charts/best")).toBeNull();
   expect(libraryReturnPath("/dashboard")).toBe("/dashboard");
+  for (const list of ["/lists", `/lists/${platformId}`, `/shared/${platformId}`]) {
+    expect(libraryReturnPath(list)).toBe(list);
+  }
+  expect(libraryReturnPath("/shared/../sign-in")).toBeNull();
   expect(libraryReturnPath("/next-game?platformId=x")).toBe("/next-game?platformId=x");
   for (const value of [
     "//foreign.example",

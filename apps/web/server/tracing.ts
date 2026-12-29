@@ -19,6 +19,7 @@ import { MeterProvider, PeriodicExportingMetricReader } from "@opentelemetry/sdk
 import { BatchSpanProcessor, TracerProvider } from "@opentelemetry/sdk-trace";
 import { getHeader, getRequestURL, type H3Event } from "h3";
 import { chartIds } from "#shared/catalog";
+import { withoutShareId } from "#shared/lists";
 
 const propagator = new W3CTraceContextPropagator();
 const uuid = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi;
@@ -32,7 +33,10 @@ const knownRoutes = new Set([
   "/diary/stats",
   "/games/{gameId}",
   "/library",
+  "/lists",
+  "/lists/{gameId}",
   "/next-game",
+  "/shared/{shareId}",
   "/sign-in",
   "/sign-up",
   ...chartIds.map((chart) => `/charts/${chart}`),
@@ -103,7 +107,7 @@ export function traceRequest(event: H3Event) {
   if (withoutTelemetry.test(path)) {
     return;
   }
-  const route = path.replaceAll(uuid, "{gameId}");
+  const route = withoutShareId(path).replaceAll(uuid, "{gameId}");
   const parent = traceContext(event);
   const span = trace.getTracer("web").startSpan(
     `${event.method} ${route}`,

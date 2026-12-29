@@ -31,6 +31,7 @@ useCommands(() => [
   goTo("dashboard", "Übersicht", "/dashboard", ["G", "U"], "Startseite"),
   goTo("library", "Bibliothek", "/library", ["G", "B"], "Sammlung Regal"),
   goTo("wishlist", "Wunschliste", wishlistPath, ["G", "W"], "Termine Erscheinung Release"),
+  goTo("lists", "Listen", "/lists", ["G", "L"], "Sammlung Rangliste Top"),
   goTo("next-game", "Nächstes Spiel", "/next-game", ["G", "N"], "Würfel"),
   goTo("diary", "Tagebuch", "/diary", ["G", "T"], "Verlauf"),
   goTo("stats", "Statistik", "/diary/stats", ["G", "S"], "Zahlen Jahr"),

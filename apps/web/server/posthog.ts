@@ -1,6 +1,7 @@
 import { getHeader, getRequestURL, isError, type H3Event } from "h3";
 import { PostHog, type PostHogOptions } from "posthog-node";
 import { removeExceptionMessages } from "#shared/exceptions";
+import { withoutShareId } from "#shared/lists";
 import { readLimited } from "./body";
 import { safeRequestId } from "./log";
 import { publicError } from "./proxy";
@@ -90,7 +91,7 @@ export function reportError(
   }
   const request = event && {
     method: event.method,
-    path: getRequestURL(event).pathname,
+    path: withoutShareId(getRequestURL(event).pathname),
     requestId: safeRequestId(event.context.requestId),
     traceId: traceId(event),
   };

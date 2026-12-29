@@ -14,6 +14,8 @@ var (
 	gamesAdded     = counter("unplayd.library.games_added", "Games added to a library")
 	statusChanges  = counter("unplayd.library.status_changes", "Status changes by new status")
 	eveningsLogged = counter("unplayd.library.evenings_logged", "Evenings logged in the diary")
+	listsCreated   = counter("unplayd.lists.created", "Lists created")
+	listsShared    = counter("unplayd.lists.shared", "Lists opened to everyone with their link")
 )
 
 // counter returns an instrument that counts once a global meter provider is set.

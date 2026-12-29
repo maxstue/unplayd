@@ -42,6 +42,15 @@ type Library interface {
 	Events(ctx context.Context, userID string, filter library.EventFilter) ([]library.Event, error)
 	LogPlayed(ctx context.Context, userID, gameID string, note *string, occurredAt *time.Time) (library.Event, error)
 	DeleteEvent(ctx context.Context, userID, eventID string) error
+	Lists(ctx context.Context, userID, gameID string) ([]library.ListSummary, error)
+	GameList(ctx context.Context, userID, listID string) (library.List, error)
+	SharedList(ctx context.Context, shareID string) (library.List, error)
+	CreateList(ctx context.Context, userID string, request library.NewList) (library.List, error)
+	UpdateList(ctx context.Context, userID, listID string, patch library.ListPatch) (library.List, error)
+	DeleteList(ctx context.Context, userID, listID string) error
+	AddToList(ctx context.Context, userID, listID, gameID string) error
+	UpdateListItem(ctx context.Context, userID, listID, gameID string, patch library.ListItemPatch) error
+	RemoveFromList(ctx context.Context, userID, listID, gameID string) error
 }
 
 // Authenticate verifies a bearer token and returns its user. Token failures
@@ -74,7 +83,8 @@ type Readiness func(ctx context.Context) error
 
 // NewHandler returns the routes with tracing, validated request correlation
 // IDs and one structured log entry per request. Every route except the
-// health probes requires a Clerk session token.
+// health probes requires a Clerk session token; a shared list can also be read
+// without one.
 //
 // GET /health/live answers as long as the process serves HTTP. GET
 // /health/ready additionally requires Ready to succeed and answers 503
@@ -118,6 +128,15 @@ func NewHandler(deps Dependencies) http.Handler {
 	handle("GET /library/{gameId}", api.libraryEntry)
 	handle("PATCH /library/{gameId}", api.updateLibraryEntry)
 	handle("DELETE /library/{gameId}", api.removeFromLibrary)
+	handle("GET /lists", api.lists)
+	handle("POST /lists", api.createList)
+	handle("GET /lists/{listId}", api.list)
+	handle("PATCH /lists/{listId}", api.updateList)
+	handle("DELETE /lists/{listId}", api.deleteList)
+	handle("PUT /lists/{listId}/games/{gameId}", api.addToList)
+	handle("PATCH /lists/{listId}/games/{gameId}", api.updateListItem)
+	handle("DELETE /lists/{listId}/games/{gameId}", api.removeFromList)
+	handle("GET /shared-lists/{shareId}", api.sharedList)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, http.StatusNotFound, "not_found", "Not found")
 	})

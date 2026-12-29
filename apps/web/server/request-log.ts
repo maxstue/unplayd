@@ -1,4 +1,5 @@
 import { getRequestURL, type H3Event } from "h3";
+import { withoutShareId } from "#shared/lists";
 import { log } from "./log";
 import { withoutTelemetry } from "./tracing";
 
@@ -12,12 +13,13 @@ export function logRequest(event: H3Event) {
   if (withoutTelemetry.test(path)) {
     return;
   }
+  const loggedPath = withoutShareId(path);
   const startedAt = performance.now();
   event.node.res.once("finish", () => {
     const status = event.node.res.statusCode;
-    log(event, "INFO", `${event.method} ${path} ${status}`, {
+    log(event, "INFO", `${event.method} ${loggedPath} ${status}`, {
       method: event.method,
-      path,
+      path: loggedPath,
       status,
       durationMs: Math.round(performance.now() - startedAt),
     });

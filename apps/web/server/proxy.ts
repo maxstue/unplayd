@@ -9,7 +9,8 @@ import {
 } from "h3";
 import { chartIds } from "#shared/catalog";
 import { retryAfterSeconds } from "#shared/http";
-import { requireSession } from "./auth/session";
+import { withoutShareId } from "#shared/lists";
+import { optionalSession, requireSession } from "./auth/session";
 import { readLimited } from "./body";
 import { log } from "./log";
 import { traceHeaders } from "./tracing";
@@ -33,7 +34,12 @@ const routes: [RegExp, readonly string[]][] = [
   [/^library\/events$/, ["GET", "POST"]],
   [new RegExp(`^library/events/${uuid}$`), ["DELETE"]],
   [new RegExp(`^library/${uuid}$`), ["GET", "PATCH", "DELETE"]],
+  [/^lists$/, ["GET", "POST"]],
+  [new RegExp(`^lists/${uuid}$`), ["GET", "PATCH", "DELETE"]],
+  [new RegExp(`^lists/${uuid}/games/${uuid}$`), ["PUT", "PATCH", "DELETE"]],
 ];
+/** Shared lists can be read without an account. */
+const sharedList = new RegExp(`^/api/(shared-lists/${uuid})$`);
 const maxBodyBytes = 64 * 1024;
 const maxQueryLength = 2048;
 const retryPauseMs = 200;
@@ -120,11 +126,11 @@ export async function abortable<T>(task: Promise<T>, signal: AbortSignal): Promi
   }
 }
 
-type Session = ReturnType<typeof requireSession>;
+type Session = Pick<ReturnType<typeof requireSession>, "getToken">;
 type Failure = "timeout" | "transport" | "parsing" | "http";
 
 function reportFailure(event: H3Event, startedAt: number, outcome: Failure, status: number | null) {
-  const { pathname } = getRequestURL(event);
+  const pathname = withoutShareId(getRequestURL(event).pathname);
   log(event, "WARN", `API call failed: ${event.method} ${pathname} ${status ?? outcome}`, {
     outcome,
     status,
@@ -210,7 +216,8 @@ async function errorBody(response: Response) {
 /**
  * Forwards an `/api/*` request to the Unplayd API on behalf of the signed-in user.
  *
- * Only routes in {@link routes} pass. The proxy requires a Clerk session (and the app origin for
+ * Only routes in {@link routes} and reads of a {@link sharedList} pass. The latter work without a
+ * session; for everything else the proxy requires a Clerk session (and the app origin for
  * mutations), sends its token, the request ID and the trace context, limits JSON bodies to
  * 64 KiB, waits for a waking API and bounds the whole call by `apiTimeoutMs`. API errors in the
  * contract's shape pass through; everything else becomes a 503 without upstream details. Failed
@@ -223,6 +230,18 @@ async function errorBody(response: Response) {
  */
 export async function proxyApi(event: H3Event, input: ApiConfig, fetcher = globalThis.fetch) {
   const requestId: string = event.context.requestId;
+  const shared = getRequestURL(event).pathname.match(sharedList)?.[1];
+  if (shared && event.method === "GET") {
+    setResponseHeader(event, "Cache-Control", "no-store");
+    event.context.apiRoute = true;
+    return callApi(
+      event,
+      input,
+      optionalSession(event),
+      { method: "GET", path: `/${shared}` },
+      fetcher,
+    );
+  }
   const auth = requireSession(event, input.appOrigin);
   const path = route(event, requestId);
   return callApi(event, input, auth, { method: event.method, path }, fetcher);
@@ -234,7 +253,7 @@ export async function proxyApi(event: H3Event, input: ApiConfig, fetcher = globa
  *
  * @param event - The incoming {@link H3Event}, whose JSON body is sent along for POST and PATCH.
  * @param input - Runtime {@link ApiConfig}.
- * @param auth - The session from {@link requireSession}.
+ * @param auth - The session from {@link requireSession}, or `null` for a public route without one.
  * @param target - Upstream method and path.
  * @param fetcher - Optional `fetch` override, used in tests.
  * @returns The API's JSON body, or `null` for 204.
@@ -242,7 +261,7 @@ export async function proxyApi(event: H3Event, input: ApiConfig, fetcher = globa
 export async function callApi(
   event: H3Event,
   input: ApiConfig,
-  auth: Session,
+  auth: Session | null,
   target: { method: string; path: string },
   fetcher = globalThis.fetch,
 ) {
@@ -259,7 +278,7 @@ export async function callApi(
   };
   try {
     const payload = await abortable(body(event, requestId), signal);
-    const token = await sessionToken(auth, call);
+    const token = auth && (await sessionToken(auth, call));
     call.startedAt = performance.now();
     const response = await send(fetcher, config.apiUrl + target.path, call, {
       method: target.method,
@@ -312,13 +331,13 @@ async function sessionToken(auth: Session, call: UpstreamCall) {
 
 function upstreamHeaders(
   event: H3Event,
-  token: string,
+  token: string | null,
   requestId: string,
   payload: string | undefined,
 ) {
   return {
     Accept: "application/json",
-    Authorization: `Bearer ${token}`,
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
     "X-Request-ID": requestId,
     ...(payload ? { "Content-Type": "application/json" } : {}),
     ...traceHeaders(event),

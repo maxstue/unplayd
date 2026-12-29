@@ -27,6 +27,23 @@ func isHealth(r *http.Request) bool {
 	return r.Method == http.MethodGet && (r.URL.Path == "/health/live" || r.URL.Path == "/health/ready")
 }
 
+// sharedListPrefix starts the paths of shared lists. The rest is the secret of a list's link.
+const sharedListPrefix = "/shared-lists/"
+
+// isPublic reports whether r is a read of a shared list without a token. A
+// token that is sent anyway must be valid.
+func isPublic(r *http.Request) bool {
+	return r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, sharedListPrefix) && len(r.Header.Values("Authorization")) == 0
+}
+
+// loggedPath is the request path without the secret of a shared list's link.
+func loggedPath(r *http.Request) string {
+	if strings.HasPrefix(r.URL.Path, sharedListPrefix) {
+		return sharedListPrefix + "{shareId}"
+	}
+	return r.URL.Path
+}
+
 // withTimeout limits the request context to requestTimeout. A shorter
 // deadline set by the caller is kept.
 func withTimeout(next http.Handler) http.Handler {
@@ -62,8 +79,8 @@ func withLogging(logger *slog.Logger, next http.Handler) http.Handler {
 			if isHealth(r) {
 				level = slog.LevelDebug
 			}
-			message := fmt.Sprintf("%s %s %d", r.Method, r.URL.Path, recorder.code())
-			logger.Log(r.Context(), level, message, "method", r.Method, "path", r.URL.Path,
+			message := fmt.Sprintf("%s %s %d", r.Method, loggedPath(r), recorder.code())
+			logger.Log(r.Context(), level, message, "method", r.Method, "path", loggedPath(r),
 				"status", recorder.code(), "durationMs", time.Since(started).Milliseconds())
 		}()
 		next.ServeHTTP(recorder, r)
@@ -134,11 +151,11 @@ func withNoStore(next http.Handler) http.Handler {
 }
 
 // withAuth requires exactly one "Authorization: Bearer <token>" header with
-// a valid session token on every route except the health probes, and stores
-// the user in the request context. Tokens are never logged or echoed.
+// a valid session token on every route except the health probes and shared
+// lists, and stores the user in the request context. Tokens are never logged or echoed.
 func withAuth(authenticate Authenticate, logger *slog.Logger, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if isHealth(r) {
+		if isHealth(r) || isPublic(r) {
 			next.ServeHTTP(w, r)
 			return
 		}

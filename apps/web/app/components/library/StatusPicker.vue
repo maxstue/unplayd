@@ -13,7 +13,7 @@ function select(status: GameStatus) {
 
 <template>
   <fieldset
-    class="segments max-phone:grid max-phone:w-full max-phone:grid-cols-2"
+    class="segments max-phone:grid max-phone:w-full max-phone:grid-cols-3 max-phone:*:px-1"
     aria-label="Spielstatus"
     :aria-busy="disabled"
   >

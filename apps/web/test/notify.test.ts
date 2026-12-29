@@ -38,6 +38,6 @@ it("works with Reka's manager: re-adding a key keeps one toast id", () => {
     return id;
   };
   notify.success("„Hades“: Abgeschlossen gespeichert.", "library:1");
-  notify.success("„Hades“: Spiele ich gerade gespeichert.", "library:1");
+  notify.success("„Hades“: Läuft gespeichert.", "library:1");
   expect([...ids]).toEqual(["library:1"]);
 });

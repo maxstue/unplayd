@@ -10,11 +10,25 @@ export type GameStatus = PlayStatus | "wishlist";
 export const statusLabels = {
   wishlist: "Wunschliste",
   backlog: "Backlog",
-  playing: "Spiele ich gerade",
+  playing: "Läuft",
   paused: "Pausiert",
   completed: "Abgeschlossen",
   dropped: "Abgebrochen",
 } satisfies Record<GameStatus, string>;
+/** Statuses of games the user has played, which the library lists together as "played". */
+export const playedStatuses = ["paused", "completed", "dropped"] as const;
+/** The parts of the library. */
+export const libraryTabs = {
+  wishlist: statusLabels.wishlist,
+  backlog: statusLabels.backlog,
+  playing: statusLabels.playing,
+  played: "Gespielt",
+} as const;
+export type LibraryTab = keyof typeof libraryTabs;
+/** The part of the library a listed status belongs to. */
+export function tabOf(status: GameStatus | "played"): LibraryTab {
+  return status in libraryTabs ? (status as LibraryTab) : "played";
+}
 /** What a rating means in words; the index is the rating. */
 export const ratingWords = [
   "",
@@ -60,9 +74,18 @@ export type LibraryPageView = Schemas["LibraryPage"];
 /** A random backlog draw; `entry` is `null` when no backlog entry matches the filter. */
 export type NextGameView = Schemas["NextGame"];
 export type LibraryOverview = Schemas["LibraryOverview"];
-/** Counts the games with a status, once the overview is loaded. */
-export function countOf(overview: LibraryOverview | null | undefined, status: GameStatus) {
-  return status === "wishlist" ? overview?.wishlist : overview?.statuses[status];
+/** Counts the games with a status or everything played, once the overview is loaded. */
+export function countOf(
+  overview: LibraryOverview | null | undefined,
+  status: GameStatus | "played",
+): number | undefined {
+  if (!overview) {
+    return undefined;
+  }
+  if (status === "played") {
+    return playedStatuses.reduce((sum, played) => sum + overview.statuses[played], 0);
+  }
+  return status === "wishlist" ? overview.wishlist : overview.statuses[status];
 }
 export type LibraryStats = Schemas["LibraryStats"];
 export type LibraryPlatforms = Schemas["LibraryPlatforms"];
@@ -77,7 +100,8 @@ type ReleaseState = keyof typeof releaseStateLabels;
 export interface LibraryFilters {
   /** Only titles that contain every word. */
   query?: string;
-  status?: GameStatus;
+  /** One status, or everything played. */
+  status?: GameStatus | "played";
   platformId?: string;
   favorite?: "true";
   /** Only in the wishlist: whether games are still to come, out or without a date. */
@@ -95,7 +119,7 @@ export interface LibraryFilters {
  *
  * @param status - The listed status, if any.
  */
-export function timeSort(status?: GameStatus) {
+export function timeSort(status?: LibraryFilters["status"]) {
   if (status === "wishlist") {
     return "release";
   }
@@ -126,8 +150,9 @@ export function libraryFilters(query: Record<string, unknown>): LibraryFilters {
   return {
     ...(title && [...title].length <= queryMaxLength ? { query: title } : {}),
     ...(query.status === "wishlist" ? wishlistFilters(query) : {}),
-    ...(typeof query.status === "string" && Object.hasOwn(statusLabels, query.status)
-      ? { status: query.status as GameStatus }
+    ...(typeof query.status === "string" &&
+    Object.hasOwn({ ...statusLabels, played: true }, query.status)
+      ? { status: query.status as GameStatus | "played" }
       : {}),
     ...(typeof query.platformId === "string" &&
     /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(query.platformId)

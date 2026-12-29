@@ -84,9 +84,7 @@ function standing(entry: LibraryEntryView) {
       ? `Pausiert seit ${duration(new Date(entry.statusChangedAt), now.value, true)}`
       : "Pausiert";
   }
-  return latest.value[entry.gameId]
-    ? `Zuletzt ${ago(lastTime(entry), now.value)}`
-    : "Spiele ich gerade";
+  return latest.value[entry.gameId] ? `Zuletzt ${ago(lastTime(entry), now.value)}` : "Läuft";
 }
 const lastYear = computed(() => {
   const sameDay = addDays(now.value, -365);

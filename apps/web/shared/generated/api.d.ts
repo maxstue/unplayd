@@ -1021,7 +1021,8 @@ export interface operations {
             query?: {
                 /** @description Only titles that contain every word, ignoring case. */
                 query?: string;
-                status?: components["schemas"]["PlayStatus"];
+                /** @description Only games with this play status; played covers paused, completed and dropped. */
+                status?: "backlog" | "playing" | "paused" | "completed" | "dropped" | "played";
                 ownership?: components["schemas"]["Ownership"];
                 platformId?: string;
                 /** @description Only games that are still to come, already out, or without a date. A coming year alone counts as undated. */

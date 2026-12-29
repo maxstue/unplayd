@@ -334,7 +334,10 @@ async function library(
     const items = entries.filter(
       (item) =>
         (!has("release") || coming(item) === (param("release") === "upcoming")) &&
-        (!has("status") || (item.status === param("status") && item.ownership !== "wishlist")) &&
+        (!has("status") ||
+          (item.ownership !== "wishlist" &&
+            (item.status === param("status") ||
+              (param("status") === "played" && !["backlog", "playing"].includes(item.status))))) &&
         (!has("platformId") || item.platformId === param("platformId")) &&
         (!has("favorite") || item.favorite) &&
         (!has("ownership") || item.ownership === param("ownership")) &&

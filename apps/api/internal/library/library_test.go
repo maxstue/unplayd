@@ -343,6 +343,12 @@ func TestWishlistTakesThePlaceOfAStatus(t *testing.T) {
 	if page := must[library.Page](t)(f.store.List(t.Context(), f.user, library.Filter{Status: "backlog", Limit: 10})); len(page.Entries) != 0 {
 		t.Fatalf("backlog = %+v", page.Entries)
 	}
+	for status, played := range map[string]int{"playing": 0, "paused": 1, "completed": 1, "dropped": 1, "backlog": 0} {
+		must[library.Entry](t)(f.store.Update(t.Context(), f.user, game, library.Patch{Status: library.To(status)}))
+		if page := must[library.Page](t)(f.store.List(t.Context(), f.user, library.Filter{Status: "played", Limit: 10})); len(page.Entries) != played {
+			t.Fatalf("%s: %d played, want %d", status, len(page.Entries), played)
+		}
+	}
 	_, err := f.store.Update(t.Context(), f.user, game, library.Patch{Ownership: library.To("wishlist"), Status: library.To("playing")})
 	assertIs(t, err, library.ErrInvalid)
 }

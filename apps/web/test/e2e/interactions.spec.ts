@@ -207,18 +207,22 @@ test("a status mutation finishing after a filter change reconciles the current v
     .toBe(true);
   const filtered = page.waitForResponse((response) => {
     const url = new URL(response.url());
-    return url.pathname === "/api/library" && url.searchParams.get("status") === "completed";
+    return url.pathname === "/api/library" && url.searchParams.get("status") === "played";
   });
-  await statusTab(page, "Abgeschlossen").click();
-  await expect(page).toHaveURL(/status=completed/);
+  await statusTab(page, "Gespielt").click();
+  await expect(page).toHaveURL(/status=played/);
   await expect((await filtered).json()).resolves.toMatchObject({ items: [] });
   await request.post(`${fixture}/release-status`);
   await expect(page.getByRole("heading", { name: "Hollow Knight", exact: true })).toBeVisible();
   await expect(page.getByLabel("Spielstatus für Hollow Knight")).toHaveValue("completed");
   await page.reload();
-  await expect(statusTab(page, "Abgeschlossen")).toHaveAttribute("aria-current", "page");
-  await expect(statusTab(page, "Abgeschlossen")).toBeInViewport({ ratio: 1 });
+  await expect(statusTab(page, "Gespielt")).toHaveAttribute("aria-current", "page");
+  await expect(statusTab(page, "Gespielt")).toBeInViewport({ ratio: 1 });
   await expect(page.getByLabel("Spielstatus für Hollow Knight")).toHaveValue("completed");
+  await openFilters(page);
+  await page.getByLabel("Status", { exact: true }).selectOption("Pausiert");
+  await expect(page.getByRole("article")).toHaveCount(0);
+  await expect(statusTab(page, "Gespielt")).toHaveAttribute("aria-current", "page");
 });
 
 test("library load and removal failures allow recovery without losing the entry", async ({
@@ -587,9 +591,7 @@ test("drawing the next game never changes state until the game is explicitly sta
 
   await page.getByRole("button", { name: "Jetzt spielen" }).click();
   await expect(page.getByRole("link", { name: "Zur Übersicht" })).toBeFocused();
-  await expect(
-    card.getByText("Viel Spaß! Das Spiel steht jetzt auf „Spiele ich gerade“."),
-  ).toBeVisible();
+  await expect(card.getByText("Viel Spaß! Das Spiel steht jetzt auf „Läuft“.")).toBeVisible();
   expect((await knightState()).status).toBe("playing");
 
   await page.getByRole("button", { name: "Nochmal würfeln" }).click();
@@ -719,7 +721,7 @@ test("status confirmations show one toast over the layout that closes manually a
   await select.evaluate((element) => element.setAttribute("data-mounted", "original"));
 
   await select.selectOption("playing");
-  const playing = toast(page, "„Hollow Knight“: Spiele ich gerade gespeichert.");
+  const playing = toast(page, "„Hollow Knight“: Läuft gespeichert.");
   await expect(playing).toBeVisible();
   expect(await grid.boundingBox()).toEqual(before);
   await expect(select).toHaveAttribute("data-mounted", "original");
@@ -787,8 +789,8 @@ const startKnight = (request: import("@playwright/test").APIRequestContext) =>
 test("the detail page changes the status and removes a library game", async ({ page, request }) => {
   await page.goto(`/games/${knight}?returnTo=/library`);
   await expect(statusButton(page, "Backlog")).toHaveAttribute("aria-pressed", "true");
-  await statusButton(page, "Spiele ich gerade").click();
-  await expect(toast(page, "„Hollow Knight“: Spiele ich gerade gespeichert.")).toBeVisible();
+  await statusButton(page, "Läuft").click();
+  await expect(toast(page, "„Hollow Knight“: Läuft gespeichert.")).toBeVisible();
   expect((await knightEntry(request))?.status).toBe("playing");
 
   // A failed write shows the new status at once and restores the previous one.
@@ -802,7 +804,7 @@ test("the detail page changes the status and removes a library game", async ({ p
     ),
   ).toBeVisible();
   await expect(completed).toHaveAttribute("aria-pressed", "false");
-  await expect(statusButton(page, "Spiele ich gerade")).toHaveAttribute("aria-pressed", "true");
+  await expect(statusButton(page, "Läuft")).toHaveAttribute("aria-pressed", "true");
 
   await request.post(`${fixture}/config`, { data: { failStatus: false } });
   await completed.focus();
@@ -850,15 +852,17 @@ test("a status adds a game, and the wishlist takes its place", async ({ page, re
     /Alle\s+2/,
     /Wunschliste\s+1/,
     /Backlog\s+1/,
-    /Spiele ich gerade\s+0/,
-    /Pausiert\s+0/,
-    /Abgeschlossen\s+0/,
-    /Abgebrochen\s+0/,
+    /Läuft\s+0/,
+    /Gespielt\s+0/,
   ]);
-  // Every tab is in reach without scrolling sideways.
-  for (const tab of await tabs.getByRole("link").all()) {
-    await expect(tab).toBeInViewport({ ratio: 1 });
-  }
+  // Every tab is in reach in one row, also on a narrow phone.
+  const viewport = page.viewportSize()!;
+  await page.setViewportSize({ width: Math.min(viewport.width, 360), height: viewport.height });
+  const rows = await tabs
+    .getByRole("link")
+    .evaluateAll((links) => links.map((link) => link.getBoundingClientRect().top));
+  expect(new Set(rows).size).toBe(1);
+  await page.setViewportSize(viewport);
 
   await tabs.getByRole("link", { name: "Wunschliste" }).click();
   await page.getByLabel("Spielstatus für Celeste").selectOption("Backlog");
@@ -1320,7 +1324,7 @@ test("the wishlist shows when its games come out", async ({ page, request }) => 
   await expect(page.getByLabel("Termin")).toHaveValue("released");
   await page.getByRole("link", { name: "Filter zurücksetzen" }).click();
   await expect(games).toHaveCount(2);
-  await page.getByRole("button", { name: "Hinzugefügt" }).click();
+  await page.getByLabel("Sortierung").selectOption("Zuletzt hinzugefügt");
   await expect(page).toHaveURL(/status=wishlist&sort=newest$/);
   // Another tab has its own order and no filter by release.
   await tabs.getByRole("link", { name: "Alle" }).click();

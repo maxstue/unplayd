@@ -479,8 +479,10 @@
             "in": "query",
             "required": false,
             "schema": {
-              "$ref": "#/components/schemas/PlayStatus"
-            }
+              "type": "string",
+              "enum": ["backlog", "playing", "paused", "completed", "dropped", "played"]
+            },
+            "description": "Only games with this play status; played covers paused, completed and dropped."
           },
           {
             "name": "ownership",

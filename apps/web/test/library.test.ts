@@ -121,7 +121,7 @@ it("keeps a confirmed mutation when the subsequent page refresh fails", async ()
   expect(await flow.mutate(id, { status: "playing" })).toBe(true);
   expect(flow.page.value?.items[0]?.status).toBe("playing");
   expect(notify.success).toHaveBeenCalledExactlyOnceWith(
-    "„Hades“: Spiele ich gerade gespeichert.",
+    "„Hades“: Läuft gespeichert.",
     `library:${id}`,
   );
   expect(notify.error).not.toHaveBeenCalled();

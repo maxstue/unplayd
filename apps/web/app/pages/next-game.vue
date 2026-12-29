@@ -126,7 +126,7 @@ const emptyState = computed(() =>
 );
 const rollingText = "Der Würfel rollt …";
 const onlyCandidateText = "Das ist das einzige passende Spiel in deinem Backlog.";
-const startedText = "Viel Spaß! Das Spiel steht jetzt auf „Spiele ich gerade“.";
+const startedText = "Viel Spaß! Das Spiel steht jetzt auf „Läuft“.";
 const completedText = "Geschafft! Das Spiel ist jetzt abgeschlossen.";
 const announcement = computed(() => {
   if (drawing.value) {

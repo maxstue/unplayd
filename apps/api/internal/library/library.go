@@ -138,7 +138,8 @@ type AddRequest struct {
 // Filter selects and pages library entries. Empty strings mean no filter.
 type Filter struct {
 	// Query lists only titles that contain each of its words.
-	Query      string
+	Query string
+	// Status is one of Statuses, or played for paused, completed and dropped.
 	Status     string
 	Ownership  string
 	PlatformID string
@@ -553,8 +554,8 @@ func (f *Filter) params(userID string) (librarydb.ListEntriesParams, error) {
 		return librarydb.ListEntriesParams{}, invalid("query must contain at most %d characters", MaxQueryLength)
 	case !slices.Contains(Sorts, f.Sort):
 		return librarydb.ListEntriesParams{}, invalid("sort must be one of %s", strings.Join(Sorts, ", "))
-	case f.Status != "" && !slices.Contains(Statuses, f.Status):
-		return librarydb.ListEntriesParams{}, invalid("status must be one of %s", strings.Join(Statuses, ", "))
+	case f.Status != "" && f.Status != "played" && !slices.Contains(Statuses, f.Status):
+		return librarydb.ListEntriesParams{}, invalid("status must be played or one of %s", strings.Join(Statuses, ", "))
 	case f.Ownership != "" && !slices.Contains(ownerships, f.Ownership):
 		return librarydb.ListEntriesParams{}, invalid(msgUnknownOwnership, strings.Join(ownerships, ", "))
 	case f.ReleaseState != "" && !slices.Contains(releaseStates, f.ReleaseState):

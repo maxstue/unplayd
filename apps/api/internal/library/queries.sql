@@ -22,7 +22,8 @@ FROM library_entries e
 JOIN games g ON g.id = e.game_id
 LEFT JOIN platforms p ON p.id = e.platform_id
 WHERE e.user_id = @user_id
-  AND (sqlc.narg(status)::text IS NULL OR (e.status = sqlc.narg(status) AND e.ownership <> 'wishlist'))
+  AND (sqlc.narg(status)::text IS NULL OR (e.ownership <> 'wishlist'
+       AND (e.status = sqlc.narg(status) OR (sqlc.narg(status) = 'played' AND e.status IN ('paused', 'completed', 'dropped')))))
   AND (sqlc.narg(ownership)::text IS NULL OR e.ownership = sqlc.narg(ownership))
   AND (sqlc.narg(platform_id)::uuid IS NULL OR e.platform_id = sqlc.narg(platform_id))
   AND (sqlc.narg(release_state)::text IS NULL OR release_state(g.release_date, g.release_precision) = sqlc.narg(release_state))

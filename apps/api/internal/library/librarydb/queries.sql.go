@@ -261,7 +261,8 @@ FROM library_entries e
 JOIN games g ON g.id = e.game_id
 LEFT JOIN platforms p ON p.id = e.platform_id
 WHERE e.user_id = $1
-  AND ($2::text IS NULL OR (e.status = $2 AND e.ownership <> 'wishlist'))
+  AND ($2::text IS NULL OR (e.ownership <> 'wishlist'
+       AND (e.status = $2 OR ($2 = 'played' AND e.status IN ('paused', 'completed', 'dropped')))))
   AND ($3::text IS NULL OR e.ownership = $3)
   AND ($4::uuid IS NULL OR e.platform_id = $4)
   AND ($5::text IS NULL OR release_state(g.release_date, g.release_precision) = $5)

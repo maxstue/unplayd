@@ -1,3 +1,4 @@
+import { setTimeout as pause } from "node:timers/promises";
 import {
   createError,
   getHeader,
@@ -35,6 +36,7 @@ const routes: [RegExp, readonly string[]][] = [
 ];
 const maxBodyBytes = 64 * 1024;
 const maxQueryLength = 2048;
+const retryPauseMs = 200;
 // Statuses whose API error body is passed on; the API writes only safe public messages.
 const passedStatuses = new Set([400, 401, 404, 409, 503]);
 
@@ -210,9 +212,9 @@ async function errorBody(response: Response) {
  *
  * Only routes in {@link routes} pass. The proxy requires a Clerk session (and the app origin for
  * mutations), sends its token, the request ID and the trace context, limits JSON bodies to
- * 64 KiB and bounds the whole call by `apiTimeoutMs`. API errors in the contract's shape pass
- * through; everything else becomes a 503 without upstream details. Failed calls are logged, never
- * with bodies, tokens or query strings; the API logs every call itself.
+ * 64 KiB, waits for a waking API and bounds the whole call by `apiTimeoutMs`. API errors in the
+ * contract's shape pass through; everything else becomes a 503 without upstream details. Failed
+ * calls are logged, never with bodies, tokens or query strings; the API logs every call itself.
  *
  * @param event - The incoming {@link H3Event}.
  * @param input - Runtime {@link ApiConfig}.
@@ -323,7 +325,25 @@ function upstreamHeaders(
   } satisfies Record<string, string>;
 }
 
-/** Calls the API; transport failures and timeouts become a 503 and are logged unless the client left. */
+/** Waits before the next attempt; false once the call's time is up or the client left. */
+function waitForRetry(signal: AbortSignal) {
+  return pause(retryPauseMs, true, { signal }).catch(() => false);
+}
+
+/** Whether a call that failed without an answer can be sent again without doing anything twice. */
+function repeatable(method: string | undefined, error: unknown) {
+  const cause = error instanceof Error ? error.cause : undefined;
+  const code = cause instanceof Error && "code" in cause ? cause.code : undefined;
+  // A refused connection has sent nothing yet. Other lost connections may have, which only
+  // matters for writes.
+  return code === "ECONNREFUSED" || (method === "GET" && typeof code === "string");
+}
+
+/**
+ * Calls the API. A sleeping API cannot be reached until it is awake, so {@link repeatable} calls are
+ * sent again within the call's time limit. Transport failures and timeouts become a 503 and are
+ * logged unless the client left.
+ */
 async function send(
   fetcher: typeof globalThis.fetch,
   url: string,
@@ -333,6 +353,9 @@ async function send(
   try {
     return await fetcher(url, init);
   } catch (cause) {
+    if (repeatable(init.method, cause) && (await waitForRetry(call.signal))) {
+      return send(fetcher, url, call, init);
+    }
     if (!call.clientSignal.aborted) {
       const timeout = cause instanceof Error && cause.name === "TimeoutError";
       reportFailure(call.event, call.startedAt, timeout ? "timeout" : "transport", null);

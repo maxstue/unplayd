@@ -454,7 +454,7 @@ func TestTransientFailuresAreRetriedWithinBounds(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			fake, client := newFakeIGDB(t, tc.handler)
 			_, err := client.Search(t.Context(), "zelda", catalog.SearchFilter{}, 1)
-			if tc.expected == nil && err != nil || tc.expected != nil && !errors.Is(err, tc.expected) {
+			if !errors.Is(err, tc.expected) {
 				t.Fatalf("err = %v, want %v", err, tc.expected)
 			}
 			if errors.Is(err, ErrCredentials) != errors.Is(tc.expected, ErrCredentials) {
@@ -492,22 +492,30 @@ func TestProviderCallsAreLoggedWithDurationAndOutcomeButNoQuery(t *testing.T) {
 			if err := json.Unmarshal(logs.Bytes(), &entry); err != nil {
 				t.Fatalf("want exactly one JSON log entry, got %q: %v", logs.String(), err)
 			}
-			if entry["msg"] != "provider call" || entry["level"] != tc.level || entry["provider"] != "igdb" ||
-				entry["endpoint"] != "/games" || entry["operation"] != "search" || entry["outcome"] != tc.outcome ||
-				entry["attempts"] != tc.attempts || entry["httpAttempts"] != tc.attempts || entry["status"] != tc.status {
-				t.Fatalf("unexpected provider log entry: %v", entry)
-			}
-			for _, field := range []string{"durationMs", "admissionWaitMs", "httpDurationMs"} {
-				if value, ok := entry[field].(float64); !ok || value < 0 {
-					t.Fatalf("provider log entry has invalid %s: %v", field, entry)
+			for field, want := range map[string]any{
+				"msg": "provider call", "level": tc.level, "provider": "igdb", "endpoint": "/games", "operation": "search",
+				"outcome": tc.outcome, "attempts": tc.attempts, "httpAttempts": tc.attempts, "status": tc.status,
+			} {
+				if entry[field] != want {
+					t.Fatalf("provider log entry has %s = %v, want %v: %v", field, entry[field], want, entry)
 				}
 			}
+			assertDurations(t, entry, "durationMs", "admissionWaitMs", "httpDurationMs")
 			for _, private := range []string{"secret search text", fake.clientSecret, issuedToken(1)} {
 				if strings.Contains(logs.String(), private) {
 					t.Fatalf("provider log leaks %q: %s", private, logs.String())
 				}
 			}
 		})
+	}
+}
+
+func assertDurations(t *testing.T, entry map[string]any, fields ...string) {
+	t.Helper()
+	for _, field := range fields {
+		if value, ok := entry[field].(float64); !ok || value < 0 {
+			t.Fatalf("provider log entry has invalid %s: %v", field, entry)
+		}
 	}
 }
 

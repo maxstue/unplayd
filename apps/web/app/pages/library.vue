@@ -161,9 +161,10 @@ function metaOf(entry: LibraryEntryView) {
   const now = new Date();
   const coming = !!release && !isReleased(release, now);
   if (wishlist.value) {
-    return release
-      ? (coming ? releaseDate : releaseText)(release, now)
-      : releaseStateLabels.undated;
+    if (!release) {
+      return releaseStateLabels.undated;
+    }
+    return coming ? releaseDate(release, now) : releaseText(release, now);
   }
   if (coming) {
     return releaseText(release, now);

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { libraryReturnPath } from "#shared/library";
+import { sharedListPath } from "#shared/lists";
 const { userId } = useAuth();
 const route = useRoute();
 const isAuthPage = computed(() => /^\/sign-(in|up)\/?$/.test(route.path));
@@ -17,7 +18,10 @@ const section = computed(() => {
     ? (libraryReturnPath(route.query.returnTo) ?? "/dashboard")
     : route.path;
   const [first] = path.match(/^\/[^/?#]*/) ?? [];
-  return first === "/charts" ? "/dashboard" : first;
+  if (first === "/charts") {
+    return "/dashboard";
+  }
+  return first === "/lists" ? "/library" : first;
 });
 // Tells screen readers about a new page, which loads without the browser announcing it.
 const { message: pageAnnouncement } = useRouteAnnouncer();
@@ -31,6 +35,8 @@ const pagesWithGames = [
   "index",
   "stats",
   "[gameId]",
+  "[listId]",
+  "[shareId]",
 ];
 const keptPages = computed(() => ({ include: signedIn.value ? pagesWithGames : [], max: 10 }));
 const knownEntries = useKnownEntries();
@@ -95,7 +101,10 @@ watch(userId, (current, previous) => {
           /></NuxtLink>
         </nav>
         <Show when="signed-out">
-          <NuxtLink v-if="!isAuthPage" to="/sign-in" class="button button-secondary ml-auto"
+          <NuxtLink
+            v-if="!isAuthPage"
+            :to="{ path: '/sign-in', query: { returnTo: sharedListPath(route.path) ?? undefined } }"
+            class="button button-secondary ml-auto"
             >Anmelden</NuxtLink
           >
         </Show>

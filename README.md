@@ -63,9 +63,10 @@ Der Browser sendet Ereignisse nur an die eigene Domain (`/ingest/e/`); der Nuxt-
   - `unplayd.library.games_added`: hinzugefügte Spiele nach `ownership`
   - `unplayd.library.status_changes`: Statuswechsel nach neuem `status`
   - `unplayd.library.evenings_logged`: Tagebucheinträge, mit `note` (mit Notiz)
+  - `unplayd.lists.created` und `unplayd.lists.shared`: angelegte und per Link freigegebene Listen
 - **Railway-Logs** bleiben der Rückfall. Nur dort stehen die Fehlertexte der API.
 
-PostHog bekommt keine Fehlertexte, Query-Strings, Header, Bodies, Notizen oder Tokens. In Error Tracking steht deshalb statt der Fehlermeldung der Fehlertyp (Web) oder die feste Log-Meldung (API).
+PostHog bekommt keine Fehlertexte, Query-Strings, Header, Bodies, Notizen, Tokens oder die geheimen Adressen geteilter Listen. In Error Tracking steht deshalb statt der Fehlermeldung der Fehlertyp (Web) oder die feste Log-Meldung (API).
 
 ### Kosten
 

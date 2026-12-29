@@ -13,6 +13,7 @@ import (
 
 	"github.com/maxstue/unplayd/apps/api/internal/requestid"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
 )
@@ -81,5 +82,16 @@ func TestExportsHoldNoPrivateText(t *testing.T) {
 	}
 	if logs := stdout.String(); !strings.Contains(logs, "private error") {
 		t.Errorf("stdout = %s, want the full error text", logs)
+	}
+}
+
+func TestSpansHideTheSecretOfASharedList(t *testing.T) {
+	for path, want := range map[string]string{
+		"/shared-lists/00000000-0000-4000-8000-000000000000": "/shared-lists/{shareId}",
+		"/library/next-game": "/library/next-game",
+	} {
+		if got := publicAttributes([]attribute.KeyValue{attribute.String("url.path", path)})[0].Value.AsString(); got != want {
+			t.Errorf("url.path = %s, want %s", got, want)
+		}
 	}
 }

@@ -60,6 +60,15 @@ export default defineNuxtConfig({
     "/dashboard/**": { headers: { "Cache-Control": "no-store" } },
     "/diary/**": { headers: { "Cache-Control": "no-store" } },
     "/library/**": { headers: { "Cache-Control": "no-store" } },
+    "/lists/**": { headers: { "Cache-Control": "no-store" } },
+    // The address is the secret that opens the list, so it stays out of search engines and referrers.
+    "/shared/**": {
+      headers: {
+        "Cache-Control": "no-store",
+        "Referrer-Policy": "same-origin",
+        "X-Robots-Tag": "noindex",
+      },
+    },
     "/next-game/**": { headers: { "Cache-Control": "no-store" } },
     "/games/**": { headers: { "Cache-Control": "no-store" } },
     "/sign-in/**": { headers: { "Cache-Control": "no-store" } },

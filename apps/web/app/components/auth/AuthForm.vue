@@ -1,14 +1,18 @@
 <script setup lang="ts">
 import { useSignIn, useSignUp, useAuth } from "@clerk/nuxt/composables";
+import { sharedListPath } from "#shared/lists";
 const props = defineProps<{ mode: "sign-in" | "sign-up" }>();
 const incoming = useSignIn();
 const outgoing = useSignUp();
 const { isSignedIn } = useAuth();
+// Someone who came from a shared list goes back to it.
+const returnTo = sharedListPath(useRoute().query.returnTo);
+const withReturn = (path: string) => ({ path, query: { returnTo: returnTo ?? undefined } });
 let navigation: Promise<void> | undefined;
 function completeNavigation() {
   navigation ??= Promise.resolve()
     .then(async () => {
-      await navigateTo("/dashboard");
+      await navigateTo(returnTo ?? "/dashboard");
     })
     .catch((cause: unknown) => {
       navigation = undefined;
@@ -292,9 +296,10 @@ watch(step, async () => {
       class="mt-8 border-t pt-6 text-center text-sm/relaxed text-muted-foreground"
     >
       <template v-if="mode === 'sign-up'"
-        >Schon dabei? <NuxtLink to="/sign-in">Anmelden</NuxtLink></template
+        >Schon dabei? <NuxtLink :to="withReturn('/sign-in')">Anmelden</NuxtLink></template
       ><template v-else
-        >Noch kein Konto? <NuxtLink to="/sign-up">Konto erstellen</NuxtLink></template
+        >Noch kein Konto?
+        <NuxtLink :to="withReturn('/sign-up')">Konto erstellen</NuxtLink></template
       >
     </p>
   </section>

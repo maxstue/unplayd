@@ -857,6 +857,7 @@ test("a status adds a game, and the wishlist takes its place", async ({ page, re
     /Backlog\s+1/,
     /Läuft\s+0/,
     /Gespielt\s+0/,
+    "Listen",
   ]);
   // Every tab is in reach in one row, also on a narrow phone.
   const viewport = page.viewportSize()!;

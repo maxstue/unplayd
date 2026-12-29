@@ -188,7 +188,7 @@ describe("request metrics", () => {
       .map((file) =>
         `/${file.slice(0, -".vue".length)}`
           .replace(/\/?index$/, "")
-          .replace("[gameId]", randomUUID())
+          .replace(/\[(game|list|share)Id\]/, randomUUID())
           .replace("[chart]", "recent"),
       );
     const collect = recordMetrics();

@@ -130,6 +130,11 @@ var testUser = auth.User{ID: "11111111-1111-4111-8111-111111111111", ClerkID: "u
 // fakeLibrary tracks no games.
 type fakeLibrary struct{ Library }
 
+// SharedList knows one list without games, whatever the ID.
+func (fakeLibrary) SharedList(context.Context, string) (library.List, error) {
+	return library.List{ListInfo: library.ListInfo{Name: "Top 10"}}, nil
+}
+
 func (fakeLibrary) ForGames(context.Context, string, []string) (map[string]library.Entry, error) {
 	return map[string]library.Entry{}, nil
 }

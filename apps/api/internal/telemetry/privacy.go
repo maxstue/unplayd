@@ -54,6 +54,11 @@ func publicAttributes(attributes []attribute.KeyValue) []attribute.KeyValue {
 		case "url.full":
 			address, _, _ := strings.Cut(attr.Value.AsString(), "?")
 			attr = attr.Key.String(address)
+		case "url.path":
+			// The rest of the path is the secret of a shared list's link.
+			if strings.HasPrefix(attr.Value.AsString(), "/shared-lists/") {
+				attr = attr.Key.String("/shared-lists/{shareId}")
+			}
 		}
 		cleaned = append(cleaned, attr)
 	}

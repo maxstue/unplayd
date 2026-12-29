@@ -45,6 +45,24 @@ type GameExternalID struct {
 	GameID     string
 }
 
+type GameList struct {
+	ID          string
+	UserID      string
+	Name        string
+	Description *string
+	Ranked      bool
+	ShareID     *string
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+type GameListItem struct {
+	ListID   string
+	GameID   string
+	Position int32
+	Note     *string
+}
+
 type GamePlatform struct {
 	GameID     string
 	PlatformID string

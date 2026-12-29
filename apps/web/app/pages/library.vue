@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import {
-  countOf,
   libraryFilters,
-  libraryTabs,
   playedStatuses,
   queryMaxLength,
   releaseStateLabels,
@@ -16,7 +14,6 @@ import {
   type LibraryOverview,
   type LibraryPageView,
   type LibraryPlatforms,
-  type LibraryTab,
 } from "#shared/library";
 import { capitalize, duration, inWords } from "#shared/dates";
 import { isReleased, releaseDate, releaseText } from "#shared/releases";
@@ -108,17 +105,6 @@ async function changeStatus(id: string, status: GameStatus) {
     void refreshOverview();
   }
 }
-/** Tabs keep the order by title and the filters they share but start at the first page. */
-const tabs = computed(() => {
-  const { query, platformId, favorite, sort, status: current } = filters.value;
-  const shared = { query, platformId, favorite, sort: sort === "title" ? sort : undefined };
-  return [undefined, ...(Object.keys(libraryTabs) as LibraryTab[])].map((status) => ({
-    label: status ? libraryTabs[status] : "Alle",
-    count: status ? countOf(overview.value, status) : overview.value?.total,
-    current: (current && tabOf(current)) === status,
-    to: { path: "/library", query: { ...shared, status } },
-  }));
-});
 const tab = computed(() => filters.value.status && tabOf(filters.value.status));
 const wishlist = computed(() => filters.value.status === "wishlist");
 const filterCount = computed(
@@ -262,24 +248,7 @@ function filter(key: "status" | "platformId" | "favorite" | "release" | "sort", 
   <section>
     <PageBackground :loading="loading" :src="page?.items[0]?.game.coverUrl" />
     <h1 ref="heading" class="sr-only" tabindex="-1">Bibliothek</h1>
-    <nav
-      aria-label="Bereiche der Bibliothek"
-      class="flex flex-wrap gap-x-6 max-phone:justify-between max-phone:gap-x-2"
-    >
-      <NuxtLink
-        v-for="item in tabs"
-        :key="item.label"
-        :to="item.to"
-        class="page-tab max-phone:text-base"
-        :aria-current="item.current ? 'page' : undefined"
-        >{{ item.label }}
-        <span
-          v-if="item.count !== undefined"
-          class="text-sm font-normal tracking-normal max-phone:sr-only"
-          >{{ item.count }}</span
-        ></NuxtLink
-      >
-    </nav>
+    <LibraryTabs :filters="filters" :overview="overview" />
     <div class="mt-5 mb-7 flex flex-wrap items-center gap-2">
       <form
         role="search"

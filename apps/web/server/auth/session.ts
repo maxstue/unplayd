@@ -11,12 +11,23 @@ import { createError, getHeader, setHeader, type H3Event } from "h3";
 export function requireSession(event: H3Event, appOrigin: string) {
   setHeader(event, "Cache-Control", "no-store");
   enforceMutationOrigin(event, appOrigin);
-  // Explicitly accept only end-user sessions, including when Clerk also supports machine tokens.
-  const auth = event.context.auth?.({ acceptsToken: "session_token" });
-  if (!auth?.isAuthenticated || !auth.userId || !auth.sessionId) {
+  const auth = optionalSession(event);
+  if (!auth) {
     throw createError({ statusCode: 401, statusMessage: "Unauthorized" });
   }
   return auth;
+}
+
+/**
+ * Returns the end-user Clerk session, if there is a complete one.
+ *
+ * @param event - The incoming {@link H3Event}.
+ * @returns The authenticated Clerk auth object, or `null` for a visitor without an account.
+ */
+export function optionalSession(event: H3Event) {
+  // Explicitly accept only end-user sessions, including when Clerk also supports machine tokens.
+  const auth = event.context.auth?.({ acceptsToken: "session_token" });
+  return auth?.isAuthenticated && auth.userId && auth.sessionId ? auth : null;
 }
 
 /**

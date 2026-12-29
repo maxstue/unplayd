@@ -42,6 +42,8 @@ func (a api) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, r, http.StatusNotFound, "not_found", "Game not found.")
 	case errors.Is(err, library.ErrNotFound):
 		writeError(w, r, http.StatusNotFound, "not_found", "The game is not in your library.")
+	case errors.Is(err, library.ErrListNotFound):
+		writeError(w, r, http.StatusNotFound, "not_found", "List not found.")
 	case errors.Is(err, library.ErrConflict):
 		writeError(w, r, http.StatusConflict, "conflict", publicMessage(err, library.ErrConflict))
 	case errors.Is(err, context.DeadlineExceeded):

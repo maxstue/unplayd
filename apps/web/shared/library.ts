@@ -165,12 +165,13 @@ export function libraryFilters(query: Record<string, unknown>): LibraryFilters {
       : {}),
   };
 }
+export const uuidPattern = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
 const returnPath = new RegExp(
-  `^/(library|dashboard|charts/(?:${chartIds.join("|")})|diary|diary/stats|next-game)([?#]|$)`,
+  `^/(library|dashboard|charts/(?:${chartIds.join("|")})|diary|diary/stats|next-game|lists|(?:lists|shared)/${uuidPattern})([?#]|$)`,
 );
 /**
- * Accepts only internal library, dashboard, chart, diary, statistics or next-game paths as a return
- * target, preventing open redirects.
+ * Accepts only internal library, dashboard, chart, diary, statistics, next-game or list paths as a
+ * return target, preventing open redirects.
  *
  * @param value - Untrusted return path, e.g. from a query parameter.
  * @returns The path, or `null` if it is not allowed.

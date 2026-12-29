@@ -10,7 +10,7 @@ import {
   type GameStatus,
 } from "#shared/library";
 import { countPlayedDays, playedDays, playedDaysBy, mostPlayed } from "#shared/timeline";
-definePageMeta({ middleware: "auth" });
+definePageMeta({ middleware: "auth", viewTransition: { types: tabChange } });
 useHead({ title: "Statistik · Unplayd" });
 const route = useRoute();
 const {

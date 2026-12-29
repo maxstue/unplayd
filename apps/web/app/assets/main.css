@@ -354,6 +354,30 @@
     background: color-mix(in srgb, var(--foreground) 9%, transparent);
     opacity: 1;
   }
+  /* One underline for all tabs, which slides to the one that opens. */
+  .page-tabs {
+    @supports (anchor-scope: all) {
+      position: relative;
+      anchor-scope: --page-tab;
+      &::after {
+        position: absolute;
+        right: anchor(right);
+        bottom: anchor(bottom);
+        left: anchor(left);
+        height: 3px;
+        background: var(--brand);
+        content: "";
+        position-anchor: --page-tab;
+        @media (prefers-reduced-motion: no-preference) {
+          transition: inset 380ms cubic-bezier(0.2, 0.8, 0.2, 1);
+        }
+      }
+      .page-tab[aria-current="page"] {
+        border-color: transparent;
+        anchor-name: --page-tab;
+      }
+    }
+  }
   /* A tab that switches the view of a page and stands in for its heading. */
   .page-tab {
     display: flex;
@@ -580,6 +604,10 @@
     color: var(--muted-foreground);
     line-height: 1.65;
   }
+  /* A short wait passes without a loading text flashing up. */
+  output.state-message {
+    animation: page-show 200ms linear 300ms both;
+  }
   .notice {
     padding: 1rem;
     border: 1px solid var(--border);
@@ -657,6 +685,19 @@
 html:active-view-transition-type(leave-game) {
   &::view-transition-old(page) {
     animation: page-out 220ms linear both;
+  }
+  &::view-transition-new(page) {
+    animation: page-show 220ms linear both;
+  }
+}
+/* Between tabs that are pages of their own, the tabs stay, the underline slides and only what is
+   below them changes. */
+html:active-view-transition-type(change-tab) {
+  .page-tabs {
+    view-transition-name: page-tabs;
+  }
+  .page-tabs::after {
+    view-transition-name: page-tab;
   }
   &::view-transition-new(page) {
     animation: page-show 220ms linear both;

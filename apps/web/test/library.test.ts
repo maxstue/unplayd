@@ -196,7 +196,7 @@ it("passes status, platform and opaque cursor and discards late results after a 
   expect(flow.page.value).toEqual(latest);
 });
 
-it("keeps the listed entries only while the searched title changes", async () => {
+it("keeps the listed entries while the searched title changes, also when that fails", async () => {
   const { flow, transport, filters, initial } = await setup();
   const found = deferred<LibraryPageView>();
   transport.list.mockReturnValueOnce(found.promise);
@@ -215,8 +215,26 @@ it("keeps the listed entries only while the searched title changes", async () =>
   filters.value = { query: "hade" };
   await vi.waitFor(() => expect(flow.failed.value).toBe(true));
   expect(flow.outdated.value).toBe(true);
-  transport.list.mockReturnValueOnce(new Promise(() => {}));
-  filters.value = { query: "hades", status: "playing" };
+  expect(flow.page.value).toEqual(latest);
+});
+
+it("keeps the listed entries with their filters until another tab has loaded", async () => {
+  const { flow, transport, filters, initial } = await setup();
+  const played = deferred<LibraryPageView>();
+  transport.list.mockReturnValueOnce(played.promise);
+  filters.value = { status: "played" };
+  expect(flow.page.value).toEqual(initial);
+  expect(flow.listed.value).toEqual({});
+  expect(flow.outdated.value).toBe(true);
+  const latest = fixture();
+  played.resolve(latest);
+  await vi.waitFor(() => expect(flow.outdated.value).toBe(false));
+  expect(flow.page.value).toEqual(latest);
+  expect(flow.listed.value).toEqual({ status: "played" });
+  // The games of one tab must not stand below another that failed to load.
+  transport.list.mockRejectedValueOnce(new Error("offline"));
+  filters.value = { status: "playing" };
+  await vi.waitFor(() => expect(flow.failed.value).toBe(true));
   expect(flow.page.value).toBeNull();
   expect(flow.outdated.value).toBe(false);
 });

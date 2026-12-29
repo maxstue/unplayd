@@ -8,7 +8,7 @@ const tabs = [
 </script>
 
 <template>
-  <nav aria-label="Tagebuch" class="flex gap-6">
+  <nav aria-label="Tagebuch" class="page-tabs flex gap-6">
     <NuxtLink
       v-for="tab in tabs"
       :key="tab.path"

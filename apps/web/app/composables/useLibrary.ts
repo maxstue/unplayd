@@ -33,10 +33,10 @@ function changed(entry: LibraryEntryView, change: LibraryChange) {
   return "status" in change ? withStatus(entry, change.status) : { ...entry, ...change };
 }
 /** Whether only the searched title differs, so the listed entries stay a useful preview. */
-function searchedOn(next: LibraryFilters, previous?: LibraryFilters) {
+function searchedOn(next: LibraryFilters, previous: LibraryFilters) {
   const others = ({ status, platformId, favorite, release, sort }: LibraryFilters) =>
     JSON.stringify([status, platformId, favorite, release, sort]);
-  return !!previous && next.query !== previous.query && others(next) === others(previous);
+  return next.query !== previous.query && others(next) === others(previous);
 }
 /**
  * Loads a library page for the current filters and applies optimistic status, favorite and removal
@@ -46,8 +46,9 @@ function searchedOn(next: LibraryFilters, previous?: LibraryFilters) {
  * a confirmed write is reported as success although a following refresh may fail, and optimistic
  * changes alone report nothing.
  *
- * @param filters - Current {@link LibraryFilters}; changes reload the page. While
- *   only the searched title changes, the previous entries stay until the new ones arrive.
+ * @param filters - Current {@link LibraryFilters}; changes reload the page. The
+ *   previous entries stay until the new ones arrive; `listed` holds the filters they answer.
+ *   If loading fails, they stay only when just the searched title changed.
  * @param transport - {@link LibraryTransport} for listing and mutating entries.
  * @param enabled - Pauses loading while `false`.
  * @param notify - {@link Notifier} for confirmed and failed writes, keyed per game.
@@ -60,7 +61,9 @@ export function useLibrary(
   notify?: Notifier,
 ) {
   const page = ref<LibraryPageView | null>(null);
-  /** Whether `page` still answers an earlier search, so its cursor does not fit the filters. */
+  /** The filters that `page` answers. */
+  const listed = ref(filters.value);
+  /** Whether `page` still answers earlier filters, so its cursor does not fit the current ones. */
   const outdated = ref(false);
   const fetching = ref(true);
   const loading = computed(() => fetching.value && !page.value);
@@ -80,11 +83,16 @@ export function useLibrary(
       const result = await transport.list(filters.value, controller.signal);
       if (current === generation && !disposed) {
         page.value = result;
+        listed.value = filters.value;
         outdated.value = false;
       }
     } catch {
       if (current === generation && !disposed) {
         failed.value = true;
+        if (outdated.value && !searchedOn(filters.value, listed.value)) {
+          page.value = null;
+          outdated.value = false;
+        }
       }
     } finally {
       if (current === generation && !disposed) {
@@ -94,10 +102,7 @@ export function useLibrary(
   }
   watch(
     [filters, enabled],
-    ([next], [previous]) => {
-      if (!searchedOn(next, previous)) {
-        page.value = null;
-      }
+    () => {
       outdated.value = !!page.value;
       if (enabled.value) {
         void refresh();
@@ -163,5 +168,5 @@ export function useLibrary(
       pending.value = null;
     }
   }
-  return { page, outdated, loading, refreshing, failed, pending, refresh, mutate };
+  return { page, listed, outdated, loading, refreshing, failed, pending, refresh, mutate };
 }

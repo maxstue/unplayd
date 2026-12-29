@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { capitalize, inWords } from "#shared/dates";
 import { countPlayedDays, playedDays, groupRuns } from "#shared/timeline";
-definePageMeta({ middleware: "auth" });
+definePageMeta({ middleware: "auth", viewTransition: { types: tabChange } });
 useHead({ title: "Tagebuch · Unplayd" });
 const route = useRoute();
 const { events, failed, refresh, remove, now, year, thisYear } = useYearTimeline();

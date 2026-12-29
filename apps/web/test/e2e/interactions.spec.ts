@@ -1729,3 +1729,70 @@ test("a failed read shows its error without being repeated", async ({ page, requ
   await expect(page.getByText("Die Bibliothek konnte nicht geladen werden.")).toBeVisible();
   expect(reads).toBe(1);
 });
+
+/** Follows the underline of the tabs until it rests and returns every place it was seen at. */
+async function underlinePath(page: Page, open: () => Promise<unknown>) {
+  await page.evaluate(() => {
+    const path: number[] = [];
+    Object.assign(window, { path });
+    const follow = () => {
+      const tabs = document.querySelector(".page-tabs");
+      if (tabs) {
+        path.push(Number.parseFloat(getComputedStyle(tabs, "::after").left));
+      }
+      requestAnimationFrame(follow);
+    };
+    follow();
+  });
+  await open();
+  await page.waitForTimeout(700);
+  return page.evaluate(() => (window as unknown as { path: number[] }).path);
+}
+
+test("the underline slides between the tabs of the library while its games stay", async ({
+  page,
+}) => {
+  await page.goto("/library?status=backlog");
+  await expect(page.getByRole("article")).toHaveCount(1);
+  await page.route("**/api/library?*", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await route.continue();
+  });
+  const path = await underlinePath(page, async () => {
+    await statusTab(page, "Gespielt").click();
+    await expect(statusTab(page, "Gespielt")).toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("article")).toHaveCount(1);
+  });
+  const [start, end] = [path[0]!, path.at(-1)!];
+  expect(end).toBeGreaterThan(start);
+  expect(path.filter((left) => left > start + 1 && left < end - 1).length).toBeGreaterThan(2);
+  await expect(page.getByRole("article")).toHaveCount(0);
+});
+
+for (const [from, url, tab] of [
+  ["the library to the lists", "/library", "Listen"],
+  ["the lists to a part of the library", "/lists", "Gespielt"],
+  ["the diary to the statistics", "/diary", "Statistik"],
+] as const) {
+  test(`the tabs stay and the underline slides from ${from}`, async ({ page }) => {
+    await page.addInitScript(() => {
+      const start = document.startViewTransition.bind(document);
+      document.startViewTransition = (update) => {
+        const transition = start(update);
+        void transition.ready.then(() => {
+          const slides = document
+            .getAnimations()
+            .map(({ effect }) => effect as KeyframeEffect)
+            .filter(({ pseudoElement }) => pseudoElement === "::view-transition-group(page-tab)");
+          Object.assign(window, { slides: slides.length });
+        });
+        return transition;
+      };
+    });
+    await page.goto(url);
+    await page.getByRole("main").getByRole("link", { name: tab }).first().click();
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { slides?: number }).slides))
+      .toBe(1);
+  });
+}

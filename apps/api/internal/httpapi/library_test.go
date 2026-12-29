@@ -205,11 +205,11 @@ func (f *routeFixture) testLibraryWrites(t *testing.T, game, add string) {
 		t.Fatalf("removed = %+v", removed)
 	}
 	wished := decode[libraryEntryDTO](t, f.send(f.token, http.MethodPatch, "/library/"+game, `{"ownership":"wishlist","platformId":null}`))
-	if wished.Ownership != "wishlist" || wished.Platform != nil || wished.Status != "playing" {
+	if wished.Ownership != "wishlist" || wished.Platform != nil || wished.Status != "backlog" {
 		t.Fatalf("wished = %+v", wished)
 	}
 	f.testWishlist(t, game)
-	owned := decode[libraryEntryDTO](t, f.send(f.token, http.MethodPatch, "/library/"+game, `{"ownership":"owned","platformId":"`+entry.Platform.ID+`"}`))
+	owned := decode[libraryEntryDTO](t, f.send(f.token, http.MethodPatch, "/library/"+game, `{"status":"playing","platformId":"`+entry.Platform.ID+`"}`))
 	if owned.Ownership != "owned" || owned.Platform == nil || owned.Platform.ID != entry.Platform.ID {
 		t.Fatalf("owned = %+v", owned)
 	}
@@ -282,14 +282,14 @@ func (f *routeFixture) testLibraryEvents(t *testing.T, game string) {
 		return decode[map[string][]libraryEventDTO](t, f.get("/library/events"+query))["items"]
 	}
 	all := events("?gameId=" + game)
-	if len(all) != 3 || all[0].Kind != "played" || *all[0].Note != "Found Ciri." || all[0].Game.ID != game || all[1].Kind != "backlog" || all[2].Kind != "playing" {
+	if len(all) != 4 || all[0].Kind != "played" || *all[0].Note != "Found Ciri." || all[0].Game.ID != game || all[1].Kind != "backlog" || all[2].Kind != "playing" {
 		t.Fatalf("events = %+v", all)
 	}
 	assertEqual(t, "events before 2020", len(events("?to=2020-01-01T00:00:00Z")), 0)
-	assertEqual(t, "events since 2020", len(events("?from=2020-01-01T00:00:00Z")), 3)
+	assertEqual(t, "events since 2020", len(events("?from=2020-01-01T00:00:00Z")), 4)
 	assertError(t, f.send(f.clerk.SessionToken(t, "user_second"), http.MethodPost, "/library/events", `{"gameId":"`+game+`"}`), http.StatusNotFound, "not_found")
 	assertEqual(t, "delete status", f.send(f.token, http.MethodDelete, "/library/events/"+all[0].ID, "").Code, http.StatusNoContent)
-	assertEqual(t, "events after delete", len(events("")), 2)
+	assertEqual(t, "events after delete", len(events("")), 3)
 }
 
 func (f *routeFixture) testLibraryValidation(t *testing.T, game, add string) {

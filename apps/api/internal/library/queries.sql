@@ -22,7 +22,7 @@ FROM library_entries e
 JOIN games g ON g.id = e.game_id
 LEFT JOIN platforms p ON p.id = e.platform_id
 WHERE e.user_id = @user_id
-  AND (sqlc.narg(status)::text IS NULL OR e.status = sqlc.narg(status))
+  AND (sqlc.narg(status)::text IS NULL OR (e.status = sqlc.narg(status) AND e.ownership <> 'wishlist'))
   AND (sqlc.narg(ownership)::text IS NULL OR e.ownership = sqlc.narg(ownership))
   AND (sqlc.narg(platform_id)::uuid IS NULL OR e.platform_id = sqlc.narg(platform_id))
   AND (sqlc.narg(release_state)::text IS NULL OR release_state(g.release_date, g.release_precision) = sqlc.narg(release_state))
@@ -72,7 +72,8 @@ ORDER BY e.game_id IS NOT DISTINCT FROM sqlc.narg(exclude_game_id)::uuid, random
 LIMIT 1;
 
 -- name: StatusCounts :many
-SELECT status, count(*) AS games, count(*) FILTER (WHERE ownership = 'wishlist') AS wished
+SELECT status, count(*) FILTER (WHERE ownership <> 'wishlist') AS games,
+       count(*) FILTER (WHERE ownership = 'wishlist') AS wished
 FROM library_entries
 WHERE user_id = @user_id
 GROUP BY status;

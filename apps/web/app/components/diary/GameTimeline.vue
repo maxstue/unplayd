@@ -23,6 +23,7 @@ const steps = computed(() => {
     ...props.events.map((event) => ({ event, at: new Date(event.occurredAt) })),
     { event: null, at: added.value },
   ].toSorted((a, b) => b.at.getTime() - a.at.getTime());
+  const unplayed = props.entry.ownership === "wishlist" ? "auf der Wunschliste" : "im Backlog";
   const waits = ["backlog", "paused"].includes(props.entry.status);
   return moments.map(({ event, at: from }, index) => {
     const until = moments[index - 1]?.at ?? (waits ? props.now : undefined);
@@ -31,7 +32,7 @@ const steps = computed(() => {
     const length = gap ? capitalize(duration(from, until)) : "";
     return {
       event,
-      gap: length && `${length} ${inBacklog ? "im Backlog" : "Pause"}${index ? "" : ", bis heute"}`,
+      gap: length && `${length} ${inBacklog ? unplayed : "Pause"}${index ? "" : ", bis heute"}`,
     };
   });
 });

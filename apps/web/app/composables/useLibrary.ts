@@ -1,21 +1,23 @@
 import { computed, onScopeDispose, ref, watch, type Ref } from "vue";
 import {
   statusLabels,
+  statusOf,
+  withStatus,
+  type GameStatus,
   type LibraryEntryView,
   type LibraryFilters,
   type LibraryPageView,
-  type PlayStatus,
 } from "#shared/library";
 import type { Notifier } from "../utils/notifier";
 
 export interface LibraryTransport {
   list: (filters: LibraryFilters, signal: AbortSignal) => Promise<LibraryPageView>;
-  status: (id: string, status: PlayStatus) => Promise<unknown>;
+  status: (id: string, status: GameStatus) => Promise<unknown>;
   favorite: (id: string, favorite: boolean) => Promise<unknown>;
   remove: (id: string) => Promise<unknown>;
 }
 /** A change to one entry; omitting it removes the entry. */
-export type LibraryChange = { status: PlayStatus } | { favorite: boolean };
+export type LibraryChange = { status: GameStatus } | { favorite: boolean };
 
 function confirmation(entry: LibraryEntryView, change?: LibraryChange) {
   const title = `„${entry.game.title}“`;
@@ -27,10 +29,13 @@ function confirmation(entry: LibraryEntryView, change?: LibraryChange) {
   }
   return change.favorite ? `${title} als Favorit gespeichert.` : `${title} aus Favoriten entfernt.`;
 }
+function changed(entry: LibraryEntryView, change: LibraryChange) {
+  return "status" in change ? withStatus(entry, change.status) : { ...entry, ...change };
+}
 /** Whether only the searched title differs, so the listed entries stay a useful preview. */
 function searchedOn(next: LibraryFilters, previous?: LibraryFilters) {
-  const others = ({ status, platformId, favorite, sort }: LibraryFilters) =>
-    JSON.stringify([status, platformId, favorite, sort]);
+  const others = ({ status, platformId, favorite, release, sort }: LibraryFilters) =>
+    JSON.stringify([status, platformId, favorite, release, sort]);
   return !!previous && next.query !== previous.query && others(next) === others(previous);
 }
 /**
@@ -117,7 +122,9 @@ export function useLibrary(
     const entry = before.items.find((item) => item.gameId === id);
     const unchanged =
       change &&
-      ("status" in change ? entry?.status === change.status : entry?.favorite === change.favorite);
+      ("status" in change
+        ? entry && statusOf(entry) === change.status
+        : entry?.favorite === change.favorite);
     if (!entry || unchanged) {
       return;
     }
@@ -127,7 +134,7 @@ export function useLibrary(
     page.value = {
       ...before,
       items: change
-        ? before.items.map((item) => (item.gameId === id ? { ...item, ...change } : item))
+        ? before.items.map((item) => (item.gameId === id ? changed(item, change) : item))
         : before.items.filter((item) => item.gameId !== id),
     };
     try {

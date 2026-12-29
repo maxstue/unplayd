@@ -26,3 +26,7 @@ UPDATE game_refresh_jobs SET source_updated_at = NULL, last_success_at = NULL;
 UPDATE game_refresh_jobs j SET next_run_at = now() + interval '10 minutes'
 WHERE j.last_error IS NULL AND j.next_run_at = 'infinity'
     AND EXISTS (SELECT 1 FROM library_entries e WHERE e.game_id = j.game_id);
+-- A game is on the wishlist or has a status. Whoever plays or finished a game has it.
+UPDATE library_entries SET ownership = 'owned' WHERE ownership = 'wishlist' AND status <> 'backlog';
+ALTER TABLE library_entries
+    ADD CONSTRAINT library_entries_wished CHECK (ownership <> 'wishlist' OR status = 'backlog');

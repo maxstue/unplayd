@@ -2,8 +2,9 @@
 import {
   platformLabel,
   statusLabels,
+  statusOf,
+  type GameStatus,
   type LibraryEntryView,
-  type PlayStatus,
 } from "#shared/library";
 const props = defineProps<{
   entry: LibraryEntryView;
@@ -13,7 +14,7 @@ const props = defineProps<{
   /** What the current order is about, such as how long the game has been waiting. */
   meta?: string;
 }>();
-const emit = defineEmits<{ status: [status: PlayStatus]; favorite: []; remove: [] }>();
+const emit = defineEmits<{ status: [status: GameStatus]; favorite: []; remove: [] }>();
 const statusSelect = useTemplateRef<HTMLSelectElement>("statusSelect");
 // The optimistic change removes the quick action, so focus moves to the status it changed once
 // the card accepts input again.
@@ -82,7 +83,7 @@ watch(
     <!-- The card's width sets the 3:4 cover height, so the action sits on the cover's bottom edge.
          "Wird aktualisiert" covers the same edge while a change is saved. -->
     <CompleteButton
-      v-if="entry.status !== 'completed'"
+      v-if="!['completed', 'wishlist'].includes(statusOf(entry))"
       class="cover-action top-[calc(0.125rem+(100cqw-1rem)*4/3)] left-3.5 w-auto -translate-y-full py-1.5 pr-2.5 pl-2 text-xs group-aria-busy/card:invisible disabled:cursor-wait disabled:opacity-100 max-phone:hidden can-hover:group-[:not(:hover,:focus-within)]/card:opacity-0"
       :title="entry.game.title"
       label="Abschließen"
@@ -101,9 +102,9 @@ watch(
       :id="`status-${entry.gameId}`"
       ref="statusSelect"
       class="ml-2 field-sizing-content w-auto max-w-[calc(100%-1rem)] cursor-pointer truncate border-0 bg-transparent p-0 text-sm text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground disabled:cursor-wait disabled:opacity-100 max-phone:max-w-[calc(100%-0.5rem)]"
-      :value="entry.status"
+      :value="statusOf(entry)"
       :disabled="disabled"
-      @change="emit('status', ($event.target as HTMLSelectElement).value as PlayStatus)"
+      @change="emit('status', ($event.target as HTMLSelectElement).value as GameStatus)"
     >
       <option v-for="(label, value) in statusLabels" :key="value" :value="value">
         {{ label }}

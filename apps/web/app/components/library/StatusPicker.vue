@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { statusLabels, type PlayStatus } from "#shared/library";
+import { statusLabels, type GameStatus } from "#shared/library";
 // Buttons instead of radios: arrow keys must not write every status they pass.
-const props = defineProps<{ status: PlayStatus; disabled?: boolean }>();
-const emit = defineEmits<{ change: [status: PlayStatus] }>();
-function select(status: PlayStatus) {
+// Without a status, none is pressed yet: the game is not in the library.
+const props = defineProps<{ status?: GameStatus; disabled?: boolean }>();
+const emit = defineEmits<{ change: [status: GameStatus] }>();
+function select(status: GameStatus) {
   if (!props.disabled && status !== props.status) {
     emit("change", status);
   }
@@ -12,7 +13,7 @@ function select(status: PlayStatus) {
 
 <template>
   <fieldset
-    class="segments max-phone:grid max-phone:grid-cols-2"
+    class="segments max-phone:grid max-phone:w-full max-phone:grid-cols-2"
     aria-label="Spielstatus"
     :aria-busy="disabled"
   >
@@ -20,7 +21,6 @@ function select(status: PlayStatus) {
       v-for="(label, value) in statusLabels"
       :key="value"
       type="button"
-      class="max-phone:first:col-span-2"
       :aria-pressed="status === value"
       :aria-disabled="disabled"
       @click="select(value)"

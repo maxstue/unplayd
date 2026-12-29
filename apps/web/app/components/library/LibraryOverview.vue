@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import type {
-  LibraryEntryView,
-  LibraryOverview,
-  LibraryPageView,
-  PlayStatus,
+import {
+  withStatus,
+  type GameStatus,
+  type LibraryEntryView,
+  type LibraryOverview,
+  type LibraryPageView,
 } from "#shared/library";
 import { addDays, ago, dayKey, daysBetween, duration } from "#shared/dates";
 import { isPlayed, latestByGame } from "#shared/timeline";
@@ -115,8 +116,8 @@ function retry() {
   void paused.refresh();
 }
 const heading = useTemplateRef<HTMLHeadingElement>("heading");
-async function changeStatus(entry: LibraryEntryView, status: PlayStatus) {
-  moving.value = { ...entry, status, statusChangedAt: new Date().toISOString() };
+async function changeStatus(entry: LibraryEntryView, status: GameStatus) {
+  moving.value = { ...withStatus(entry, status), statusChangedAt: new Date().toISOString() };
   try {
     if (!(await playing.mutate(entry.gameId, { status }))) {
       return;

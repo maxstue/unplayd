@@ -462,7 +462,7 @@ export interface components {
             };
         };
         /**
-         * @description Independent of play status. An implicit library entry starts as wishlist.
+         * @description A game on the wishlist has no play status: its status is backlog, but it is neither listed nor counted there. An implicit library entry starts as wishlist.
          * @enum {string}
          */
         Ownership: "owned" | "wishlist" | "subscription";
@@ -569,7 +569,7 @@ export interface components {
              */
             platformId?: string | null;
         };
-        /** @description Absent fields stay unchanged; null removes platform, rating or note. Setting a value on an untracked active game first adds it to the wishlist; a patch that only removes values answers 404 there. */
+        /** @description Absent fields stay unchanged; null removes platform, rating or note. Setting a value on an untracked active game first adds it to the wishlist; a patch that only removes values answers 404 there. A status takes a game off the wishlist as owned; putting it on the wishlist resets the status, so the two cannot be combined. */
         LibraryEntryPatch: {
             ownership?: components["schemas"]["Ownership"];
             /**

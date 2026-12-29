@@ -275,9 +275,9 @@ test("the library is searched by title while typing", async ({ page, request }) 
   await expect(field).toBeFocused();
 
   // The search stays when the status changes, survives a reload and comes back from a game.
-  await statusTab(page, "Backlog").click();
+  await statusTab(page, "Wunschliste").click();
   await expect(page).toHaveURL(/query=cele/);
-  await expect(page).toHaveURL(/status=backlog/);
+  await expect(page).toHaveURL(/status=wishlist/);
   await page.reload();
   await expect(field).toHaveValue("cele");
   await page.getByRole("link", { name: /Celeste/ }).click();
@@ -296,7 +296,9 @@ test("the library is searched by title while typing", async ({ page, request }) 
   );
   await page.getByRole("link", { name: "Filter zurücksetzen" }).click();
   await expect(field).toHaveValue("");
-  await expect(knightTitle).toBeVisible();
+  // The status is where the user is, not a filter.
+  await expect(celesteTitle).toBeVisible();
+  await expect(page).toHaveURL(/\/library\?status=wishlist$/);
 });
 
 test("a search typed right before leaving does not lead back to the library", async ({ page }) => {
@@ -419,6 +421,7 @@ test("favorites from search and the library stay separate from library state", a
   );
 
   await page.goto("/library");
+  await openFilters(page);
   const onlyFavorites = page.getByRole("button", { name: "Nur Favoriten" });
   await onlyFavorites.click();
   await expect(page).toHaveURL(/favorite=true/);
@@ -428,7 +431,7 @@ test("favorites from search and the library stay separate from library state", a
   await expect(toast(page, "„Celeste“ aus Favoriten entfernt.")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Celeste", exact: true })).toBeHidden();
   await onlyFavorites.click();
-  await expect(page.getByLabel("Spielstatus für Celeste")).toHaveValue("backlog");
+  await expect(page.getByLabel("Spielstatus für Celeste")).toHaveValue("wishlist");
 });
 
 test("the detail page favorites an existing entry without changing its status", async ({
@@ -485,14 +488,13 @@ test("ratings and notes are saved in the detail view and notes render as plain t
   );
 });
 
-test("the first rating adds a missing game to the library as wishlist backlog", async ({
-  page,
-  request,
-}) => {
+test("the first rating puts a missing game on the wishlist", async ({ page, request }) => {
   await page.goto(`/games/${celeste}`);
-  await expect(page.getByText("Favorit, Bewertung und Notiz fügen das Spiel")).toBeVisible();
+  await expect(
+    page.getByText("Favorit, Bewertung und Notiz setzen es auf die Wunschliste."),
+  ).toBeVisible();
   await ratingButton(page, 6).click();
-  await expect(statusButton(page, "Backlog")).toBeVisible();
+  await expect(statusButton(page, "Wunschliste")).toHaveAttribute("aria-pressed", "true");
   await expect(toast(page, "Bewertung gespeichert.")).toBeVisible();
   await expect(ratingButton(page, 6)).toHaveAttribute("aria-pressed", "true");
   const state = await (await request.get(`${fixture}/state`)).json();
@@ -506,7 +508,7 @@ test("an unsaved note survives the first rating that adds the game", async ({ pa
   const note = page.getByLabel("Persönliche Notiz");
   await note.fill("Ungespeicherter Entwurf");
   await ratingButton(page, 6).click();
-  await expect(statusButton(page, "Backlog")).toBeVisible();
+  await expect(statusButton(page, "Wunschliste")).toHaveAttribute("aria-pressed", "true");
   await expect(toast(page, "Bewertung gespeichert.")).toBeVisible();
   await expect(ratingButton(page, 6)).toHaveAttribute("aria-pressed", "true");
   await expect(note).toHaveValue("Ungespeicherter Entwurf");
@@ -823,6 +825,45 @@ test("the detail page changes the status and removes a library game", async ({ p
   ).toBeVisible();
   await expect(page.getByRole("heading", { name: "Hollow Knight", exact: true })).toBeFocused();
   expect(await knightEntry(request)).toBeUndefined();
+});
+
+test("a status adds a game, and the wishlist takes its place", async ({ page, request }) => {
+  const celesteEntry = async () =>
+    (await (await request.get(`${fixture}/state`)).json()).libraries.alice.find(
+      (item: { gameId: string }) => item.gameId === celeste,
+    );
+  await page.goto(`/games/${celeste}`);
+  await expect(page.getByLabel("Besitz")).toHaveCount(0);
+  await statusButton(page, "Wunschliste").click();
+  await expect(toast(page, "„Celeste“: Wunschliste gespeichert.")).toBeVisible();
+  await expect(statusButton(page, "Wunschliste")).toHaveAttribute("aria-pressed", "true");
+  // Only a game the user has is owned or part of a subscription.
+  await expect(page.getByLabel("Plattform")).toBeVisible();
+  await expect(page.getByLabel("Besitz")).toHaveCount(0);
+
+  await page.goto("/library?status=backlog");
+  const games = page.getByRole("article");
+  await expect(games).toHaveCount(1);
+  await expect(games).toContainText("Hollow Knight");
+  const tabs = page.getByRole("navigation", { name: "Bereiche der Bibliothek" });
+  await expect(tabs.getByRole("link")).toHaveText([
+    /Alle\s+2/,
+    /Wunschliste\s+1/,
+    /Backlog\s+1/,
+    /Spiele ich gerade\s+0/,
+    /Pausiert\s+0/,
+    /Abgeschlossen\s+0/,
+    /Abgebrochen\s+0/,
+  ]);
+  // Every tab is in reach without scrolling sideways.
+  for (const tab of await tabs.getByRole("link").all()) {
+    await expect(tab).toBeInViewport({ ratio: 1 });
+  }
+
+  await tabs.getByRole("link", { name: "Wunschliste" }).click();
+  await page.getByLabel("Spielstatus für Celeste").selectOption("Backlog");
+  await expect(page.getByRole("heading", { name: "Noch keine Wünsche" })).toBeVisible();
+  expect(await celesteEntry()).toMatchObject({ ownership: "owned", status: "backlog" });
 });
 
 test("the detail page changes ownership and platform of a library game", async ({
@@ -1231,6 +1272,14 @@ test("a list of new games loads on while scrolling and keeps the place", async (
   await expect(last).toBeInViewport();
 });
 
+/** Unfolds the library's filters, which phones hide behind a button. */
+async function openFilters(page: Page) {
+  const button = page.getByRole("button", { name: /^Filter/ });
+  if (await button.isVisible()) {
+    await button.click();
+  }
+}
+
 test("the wishlist shows when its games come out", async ({ page, request }) => {
   for (const [game, title] of [
     ["10000000-0000-4000-8000-000000000003", "Silksong"],
@@ -1259,6 +1308,7 @@ test("the wishlist shows when its games come out", async ({ page, request }) => 
   await expect(games.first()).toContainText("1.\u00a0Quartal 2099");
   // The wishlist is one list; what to see is up to the filter.
   await expect(page.getByRole("heading", { level: 2 })).toHaveCount(0);
+  await openFilters(page);
   await page.getByLabel("Termin").selectOption("Schon erschienen");
   await expect(games).toHaveCount(1);
   await games
@@ -1271,7 +1321,7 @@ test("the wishlist shows when its games come out", async ({ page, request }) => 
   await page.getByRole("link", { name: "Filter zurücksetzen" }).click();
   await expect(games).toHaveCount(2);
   await page.getByRole("button", { name: "Hinzugefügt" }).click();
-  await expect(page).toHaveURL(/ownership=wishlist&sort=newest$/);
+  await expect(page).toHaveURL(/status=wishlist&sort=newest$/);
   // Another tab has its own order and no filter by release.
   await tabs.getByRole("link", { name: "Alle" }).click();
   await expect(page).toHaveURL(/\/library$/);

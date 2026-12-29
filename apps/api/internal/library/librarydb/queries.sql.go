@@ -261,7 +261,7 @@ FROM library_entries e
 JOIN games g ON g.id = e.game_id
 LEFT JOIN platforms p ON p.id = e.platform_id
 WHERE e.user_id = $1
-  AND ($2::text IS NULL OR e.status = $2)
+  AND ($2::text IS NULL OR (e.status = $2 AND e.ownership <> 'wishlist'))
   AND ($3::text IS NULL OR e.ownership = $3)
   AND ($4::uuid IS NULL OR e.platform_id = $4)
   AND ($5::text IS NULL OR release_state(g.release_date, g.release_precision) = $5)
@@ -755,7 +755,8 @@ func (q *Queries) RatingCounts(ctx context.Context, userID string) ([]RatingCoun
 }
 
 const statusCounts = `-- name: StatusCounts :many
-SELECT status, count(*) AS games, count(*) FILTER (WHERE ownership = 'wishlist') AS wished
+SELECT status, count(*) FILTER (WHERE ownership <> 'wishlist') AS games,
+       count(*) FILTER (WHERE ownership = 'wishlist') AS wished
 FROM library_entries
 WHERE user_id = $1
 GROUP BY status

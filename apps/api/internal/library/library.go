@@ -42,7 +42,10 @@ var Sorts = []string{"newest", "oldest", "title", "status_changed", "release"}
 // releaseStates tell whether a game is out, has a date to look forward to, or neither.
 var releaseStates = []string{"upcoming", "released", "undated"}
 
-var ownerships = []string{"owned", "wishlist", "subscription"}
+var ownerships = []string{"owned", wishlist, "subscription"}
+
+// wishlist is the ownership of a game the user does not have yet.
+const wishlist = "wishlist"
 
 const (
 	// MaxLimit bounds a list page.
@@ -156,7 +159,7 @@ type Page struct {
 	NextCursor string
 }
 
-// Overview counts the user's entries, on the wishlist and per status.
+// Overview counts the user's entries. Each is on the wishlist or has a status.
 type Overview struct {
 	Total    int
 	Wishlist int
@@ -278,6 +281,9 @@ func matches(entry Entry, request AddRequest) error {
 // untracked game first adds the game to the wishlist; a patch that only
 // removes values fails with ErrNotFound there. updatedAt changes only when a
 // value does. A new status also becomes an event of the game.
+//
+// The wishlist takes the place of a status: a status takes the game off it, and
+// a wished game waits as backlog without counting as such.
 func (s *Store) Update(ctx context.Context, userID, gameID string, patch Patch) (Entry, error) {
 	gameID, err := canonicalID("gameId", gameID)
 	if err != nil {
@@ -334,7 +340,7 @@ func lockOrAdd(ctx context.Context, q *librarydb.Queries, userID, gameID string,
 	if !add {
 		return current, false, ErrNotFound
 	}
-	inserted, err := q.InsertEntry(ctx, librarydb.InsertEntryParams{UserID: userID, GameID: gameID, Ownership: "wishlist"})
+	inserted, err := q.InsertEntry(ctx, librarydb.InsertEntryParams{UserID: userID, GameID: gameID, Ownership: wishlist})
 	if err != nil {
 		return current, false, err
 	}
@@ -364,7 +370,8 @@ func save(ctx context.Context, q *librarydb.Queries, userID, gameID string, curr
 	}); err != nil {
 		return err
 	}
-	if next.Status == current.Status {
+	// Putting a game on the wishlist is not a return to the backlog.
+	if next.Status == current.Status || next.Ownership == wishlist {
 		return nil
 	}
 	return q.InsertStatusEvent(ctx, librarydb.InsertStatusEventParams{UserID: userID, GameID: gameID, Status: next.Status})
@@ -378,6 +385,8 @@ func (p Patch) validate() error {
 		return invalid(msgUnknownOwnership, strings.Join(ownerships, ", "))
 	case p.Status.Set && (p.Status.Value == nil || !slices.Contains(Statuses, *p.Status.Value)):
 		return invalid("status must be one of %s", strings.Join(Statuses, ", "))
+	case p.Status.Set && p.Ownership.Set && *p.Ownership.Value == wishlist:
+		return invalid("a game on the wishlist has no status")
 	case p.Favorite.Set && p.Favorite.Value == nil:
 		return invalid("favorite must be true or false")
 	case p.Rating.Value != nil && (*p.Rating.Value < 1 || *p.Rating.Value > 10):
@@ -411,6 +420,11 @@ func (p Patch) apply(current librarydb.LockEntryRow) librarydb.LockEntryRow {
 	}
 	if p.Status.Set {
 		next.Status = *p.Status.Value
+		if next.Ownership == wishlist {
+			next.Ownership = "owned"
+		}
+	} else if next.Ownership == wishlist {
+		next.Status = "backlog"
 	}
 	if p.Favorite.Set {
 		next.Favorite = *p.Favorite.Value
@@ -636,7 +650,7 @@ func (s *Store) Overview(ctx context.Context, userID string) (Overview, error) {
 	}
 	for _, row := range rows {
 		overview.Statuses[row.Status] = int(row.Games)
-		overview.Total += int(row.Games)
+		overview.Total += int(row.Games + row.Wished)
 		overview.Wishlist += int(row.Wished)
 	}
 	return overview, nil

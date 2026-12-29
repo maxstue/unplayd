@@ -287,7 +287,7 @@ async function library(
   if (path === "/library/overview") {
     const statuses = { backlog: 0, playing: 0, paused: 0, completed: 0, dropped: 0 };
     for (const item of entries) {
-      statuses[item.status]++;
+      statuses[item.status] += Number(item.ownership !== "wishlist");
     }
     return json(response, {
       total: entries.length,
@@ -334,7 +334,7 @@ async function library(
     const items = entries.filter(
       (item) =>
         (!has("release") || coming(item) === (param("release") === "upcoming")) &&
-        (!has("status") || item.status === param("status")) &&
+        (!has("status") || (item.status === param("status") && item.ownership !== "wishlist")) &&
         (!has("platformId") || item.platformId === param("platformId")) &&
         (!has("favorite") || item.favorite) &&
         (!has("ownership") || item.ownership === param("ownership")) &&
@@ -379,7 +379,13 @@ async function library(
       }
     }
     const statusChanged = "status" in input && input.status !== selected.status;
+    if ("status" in input && selected.ownership === "wishlist") {
+      selected.ownership = "owned";
+    }
     Object.assign(selected, input);
+    if (selected.ownership === "wishlist") {
+      selected.status = "backlog";
+    }
     if (statusChanged) {
       selected.statusChangedAt = new Date().toISOString();
       record(user, selected, selected.status);

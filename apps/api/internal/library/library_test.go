@@ -313,6 +313,40 @@ func TestUpdateAddsUntrackedGamesToTheWishlist(t *testing.T) {
 	}
 }
 
+func TestWishlistTakesThePlaceOfAStatus(t *testing.T) {
+	f := newFixture(t)
+	game := f.game(t, "Tunic", true)
+	wish := library.Patch{Ownership: library.To("wishlist")}
+	for _, step := range []struct {
+		name              string
+		patch             library.Patch
+		ownership, status string
+	}{
+		{"a status adds the game as owned", library.Patch{Status: library.To("playing")}, "owned", "playing"},
+		{"the wishlist drops the status", wish, "wishlist", "backlog"},
+		{"the backlog takes it off the wishlist", library.Patch{Status: library.To("backlog")}, "owned", "backlog"},
+		{"back on the wishlist", wish, "wishlist", "backlog"},
+		{"other values leave it there", library.Patch{Favorite: library.To(true)}, "wishlist", "backlog"},
+	} {
+		entry := must[library.Entry](t)(f.store.Update(t.Context(), f.user, game, step.patch))
+		if entry.Ownership != step.ownership || entry.Status != step.status {
+			t.Fatalf("%s: %s, %s", step.name, entry.Ownership, entry.Status)
+		}
+	}
+	if n := f.count(t, `SELECT count(*) FROM library_events`); n != 1 {
+		t.Fatalf("events = %d, want only the start", n)
+	}
+	overview := must[library.Overview](t)(f.store.Overview(t.Context(), f.user))
+	if overview.Total != 1 || overview.Wishlist != 1 || overview.Statuses["backlog"] != 0 {
+		t.Fatalf("overview = %+v", overview)
+	}
+	if page := must[library.Page](t)(f.store.List(t.Context(), f.user, library.Filter{Status: "backlog", Limit: 10})); len(page.Entries) != 0 {
+		t.Fatalf("backlog = %+v", page.Entries)
+	}
+	_, err := f.store.Update(t.Context(), f.user, game, library.Patch{Ownership: library.To("wishlist"), Status: library.To("playing")})
+	assertIs(t, err, library.ErrInvalid)
+}
+
 func TestConcurrentUpdatesKeepEveryValue(t *testing.T) {
 	f := newFixture(t)
 	game := f.game(t, "Disco Elysium", true)

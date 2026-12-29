@@ -133,7 +133,7 @@ useCommands(() =>
           id: "list-edit",
           label: "Liste bearbeiten",
           group: "Auf dieser Seite",
-          keywords: "Name Beschreibung Rangliste umbenennen",
+          keywords: "Name Beschreibung Rangliste Reihenfolge umbenennen",
           run: () => editDialog.value?.open(),
         },
       ]

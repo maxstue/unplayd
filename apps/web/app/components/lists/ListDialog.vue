@@ -68,7 +68,7 @@ async function submit() {
       </div>
       <label class="mb-0 flex min-h-11 cursor-pointer items-center gap-3 text-foreground">
         <input v-model="ranked" type="checkbox" class="size-5 min-h-0 flex-none accent-brand" />
-        <span>Als Rangliste mit Platznummern zeigen</span>
+        <span>Feste Reihenfolge mit Platznummern</span>
       </label>
       <p v-if="failed" role="alert" class="text-sm text-destructive">
         Die Liste konnte nicht gespeichert werden. Bitte versuche es erneut.

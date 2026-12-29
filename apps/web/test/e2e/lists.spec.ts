@@ -55,7 +55,7 @@ test("a list is created, filled, described and deleted", async ({ page }) => {
 
   await page.getByRole("button", { name: "Bearbeiten", exact: true }).click();
   await page.getByLabel("Beschreibung").fill("Für einen Abend");
-  await page.getByLabel("Als Rangliste").check();
+  await page.getByLabel("Feste Reihenfolge").check();
   await page.getByRole("button", { name: "Speichern" }).click();
   await expect(page.getByText("Für einen Abend")).toBeVisible();
 

@@ -1,21 +1,28 @@
 <script setup lang="ts">
-import { isReleased, releaseDate, releaseText, wishlistNews } from "#shared/releases";
-/** What is next on the wishlist; stays away while there is nothing to show. */
-const { data, refresh } = useWishlist();
+import { addDays } from "#shared/dates";
+import { wishlistPath, type LibraryPageView } from "#shared/library";
+import { isReleased, releaseDate, releaseText } from "#shared/releases";
+/** What comes next on the wishlist and what came out lately; stays away without either. */
+const { data, refresh } = useLazyFetch<LibraryPageView>("/api/library", {
+  ...browserLoad,
+  query: { ownership: "wishlist", sort: "release", limit: 6 },
+});
 useReturn(() => refresh());
-const maxGames = 6;
+/** How many days a release counts as new, as in the list „Neu erschienen“. */
+const newForDays = 60;
 const games = computed(() => {
   const now = new Date();
-  return wishlistNews(data.value?.items ?? [], now)
-    .slice(0, maxGames)
-    .map(({ game }) => {
-      const { release } = game;
-      const date = release && (isReleased(release, now) ? releaseText : releaseDate)(release, now);
-      return { game: { ...game, platforms: [] }, subtitle: date ?? "Noch ohne Termin" };
-    });
+  return (data.value?.items ?? []).flatMap(({ game }) => {
+    const { release } = game;
+    if (!release || isReleased(release, addDays(now, -newForDays))) {
+      return [];
+    }
+    const subtitle = (isReleased(release, now) ? releaseText : releaseDate)(release, now);
+    return [{ game: { ...game, platforms: [] }, subtitle }];
+  });
 });
 </script>
 
 <template>
-  <GameRow v-if="games.length" title="Deine Wunschliste" to="/wishlist" :games="games" />
+  <GameRow v-if="games.length" title="Deine Wunschliste" :to="wishlistPath" :games="games" />
 </template>

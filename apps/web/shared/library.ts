@@ -35,7 +35,6 @@ export const ownershipLabels = {
 /** A library entry with the current catalog state of its game. */
 export type LibraryEntryView = Schemas["LibraryEntry"];
 export type LibraryPageView = Schemas["LibraryPage"];
-export type WishlistView = Schemas["Wishlist"];
 /** A random backlog draw; `entry` is `null` when no backlog entry matches the filter. */
 export type NextGameView = Schemas["NextGame"];
 export type LibraryOverview = Schemas["LibraryOverview"];
@@ -49,8 +48,9 @@ export interface LibraryFilters {
   status?: PlayStatus;
   platformId?: string;
   favorite?: "true";
-  /** Orders by title; without it each status has its own order in time, see {@link timeSort}. */
-  sort?: "title";
+  ownership?: "wishlist";
+  /** Orders by title or release; without it each status has its own order in time, see {@link timeSort}. */
+  sort?: "title" | "release";
   cursor?: string;
 }
 /**
@@ -65,6 +65,8 @@ export function timeSort(status?: PlayStatus) {
   }
   return status && status !== "playing" ? "status_changed" : "newest";
 }
+/** The wishlist in the library, the next release first. */
+export const wishlistPath = "/library?ownership=wishlist&sort=release";
 /** Maximum length of a title search in Unicode code points, matching the API. */
 export const queryMaxLength = 200;
 /**
@@ -85,17 +87,18 @@ export function libraryFilters(query: Record<string, unknown>): LibraryFilters {
       ? { platformId: query.platformId }
       : {}),
     ...(query.favorite === "true" ? { favorite: "true" as const } : {}),
-    ...(query.sort === "title" ? { sort: "title" as const } : {}),
+    ...(query.ownership === "wishlist" ? { ownership: "wishlist" as const } : {}),
+    ...(query.sort === "title" || query.sort === "release" ? { sort: query.sort } : {}),
     ...(typeof query.cursor === "string" && query.cursor.length > 0 && query.cursor.length <= 512
       ? { cursor: query.cursor }
       : {}),
   };
 }
 const returnPath = new RegExp(
-  `^/(library|wishlist|dashboard|charts/(?:${chartIds.join("|")})|diary|diary/stats|next-game)([?#]|$)`,
+  `^/(library|dashboard|charts/(?:${chartIds.join("|")})|diary|diary/stats|next-game)([?#]|$)`,
 );
 /**
- * Accepts only internal library, wishlist, dashboard, chart, diary, statistics or next-game paths as a return
+ * Accepts only internal library, dashboard, chart, diary, statistics or next-game paths as a return
  * target, preventing open redirects.
  *
  * @param value - Untrusted return path, e.g. from a query parameter.

@@ -319,7 +319,11 @@ it("validates URL filters and permits only local library return destinations", (
   const path = `/library?status=playing&platformId=${platformId}&cursor=opaque%2B%2F%3D`;
   expect(libraryReturnPath(path)).toBe(path);
   expect(libraryFilters({ sort: "title" })).toEqual({ sort: "title" });
-  expect(libraryFilters({ sort: "rating" })).toEqual({});
+  expect(libraryFilters({ ownership: "wishlist", sort: "release" })).toEqual({
+    ownership: "wishlist",
+    sort: "release",
+  });
+  expect(libraryFilters({ ownership: "owned", sort: "rating" })).toEqual({});
   expect(libraryFilters({ query: " wild hunt " })).toEqual({ query: "wild hunt" });
   expect(libraryFilters({ query: "🎮".repeat(200) })).toEqual({ query: "🎮".repeat(200) });
   for (const query of ["", "  ", "a".repeat(201), ["a"]]) {

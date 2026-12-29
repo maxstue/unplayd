@@ -525,10 +525,10 @@
             "required": false,
             "schema": {
               "type": "string",
-              "enum": ["newest", "oldest", "title", "status_changed"],
+              "enum": ["newest", "oldest", "title", "status_changed", "release"],
               "default": "newest"
             },
-            "description": "newest and oldest order by when the game was added, status_changed by the latest status change."
+            "description": "newest and oldest order by when the game was added, status_changed by the latest status change, release by when the game comes out: the next release first, then released games, latest first, then games without a date or with only a year."
           },
           {
             "name": "limit",
@@ -677,41 +677,6 @@
             "$ref": "#/components/responses/Unavailable"
           }
         }
-      }
-    },
-    "/library/wishlist": {
-      "get": {
-        "operationId": "wishlist",
-        "summary": "The caller's wishlist by release",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/RequestId"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "headers": {
-              "X-Request-ID": {
-                "$ref": "#/components/headers/RequestId"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Wishlist"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "503": {
-            "$ref": "#/components/responses/Unavailable"
-          }
-        },
-        "description": "Every wishlist entry, the earliest release first and games without a date last."
       }
     },
     "/library/stats": {
@@ -1966,20 +1931,6 @@
               "$ref": "#/components/schemas/Platform"
             },
             "description": "Platforms of the caller's entries, by name."
-          }
-        },
-        "required": ["items"]
-      },
-      "Wishlist": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "items": {
-            "type": "array",
-            "maxItems": 500,
-            "items": {
-              "$ref": "#/components/schemas/LibraryEntry"
-            }
           }
         },
         "required": ["items"]

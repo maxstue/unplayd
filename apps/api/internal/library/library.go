@@ -35,17 +35,15 @@ var (
 // Statuses are the play states, in display order.
 var Statuses = []string{"backlog", "playing", "paused", "completed", "dropped"}
 
-// Sorts are the list orders: by when an entry was added, by title, or by
-// the latest status change. The first is the default.
-var Sorts = []string{"newest", "oldest", "title", "status_changed"}
+// Sorts are the list orders: by when an entry was added, by title, by the
+// latest status change, or by release. The first is the default.
+var Sorts = []string{"newest", "oldest", "title", "status_changed", "release"}
 
 var ownerships = []string{"owned", "wishlist", "subscription"}
 
 const (
 	// MaxLimit bounds a list page.
 	MaxLimit = 50
-	// MaxWishlist bounds the wishlist by release; later entries are left out.
-	MaxWishlist = 500
 	// MaxNoteLength is the note limit in characters, as PostgreSQL counts them.
 	MaxNoteLength = 10000
 	// MaxQueryLength is the title search limit in characters.
@@ -460,11 +458,12 @@ func (s *Store) List(ctx context.Context, userID string, filter Filter) (Page, e
 }
 
 // cursor is the position after the last entry of a page, bound to the
-// filter that produced it. Title orders continue after Title, all others
-// after Time.
+// filter that produced it. Title orders continue after Title, release orders
+// after Release, which is nil for a game without a date, all others after Time.
 type cursor struct {
 	Time          *time.Time `json:"time,omitempty"`
 	Title         *string    `json:"title,omitempty"`
+	Release       *Release   `json:"release,omitempty"`
 	ID            string     `json:"id"`
 	Query         string     `json:"query,omitempty"`
 	Status        string     `json:"status,omitempty"`
@@ -485,6 +484,8 @@ func (f Filter) position(last Entry) cursor {
 		title := []rune(last.Game.Title)
 		start := string(title[:min(len(title), cursorTitleLength)])
 		c.Title = &start
+	case "release":
+		c.Release = last.Game.Release
 	case "status_changed":
 		// The query sorts entries without a recorded change at the epoch.
 		changed := time.Unix(0, 0).UTC()
@@ -556,6 +557,9 @@ func (f *Filter) params(userID string) (librarydb.ListEntriesParams, error) {
 			return librarydb.ListEntriesParams{}, invalid("cursor is invalid or belongs to other filters")
 		}
 		params.AfterTime, params.AfterTitle, params.AfterID = after.Time, after.Title, &after.ID
+		if after.Release != nil {
+			params.AfterRelease, params.AfterPrecision = &after.Release.Date, &after.Release.Precision
+		}
 	}
 	return params, nil
 }
@@ -580,8 +584,11 @@ func (f Filter) decode() (cursor, error) {
 		return cursor{}, err
 	}
 	complete := c.Time != nil
-	if f.Sort == "title" {
-		// PostgreSQL rejects NUL, which only a forged cursor contains.
+	// PostgreSQL rejects NUL, which only a forged cursor contains.
+	switch f.Sort {
+	case "release":
+		complete = c.Release == nil || !strings.ContainsRune(c.Release.Precision, 0)
+	case "title":
 		complete = c.Title != nil && !strings.ContainsRune(*c.Title, 0)
 	}
 	if !complete || !uuidPattern.MatchString(c.ID) || c.Query != f.queryKey() || c.Status != f.Status || c.Ownership != f.Ownership ||
@@ -604,20 +611,6 @@ func (s *Store) ForGames(ctx context.Context, userID string, gameIDs []string) (
 	}
 	for _, row := range rows {
 		entries[row.GameID] = newEntry(librarydb.GetEntryRow(row))
-	}
-	return entries, nil
-}
-
-// Wishlist returns the user's wishlist by release, the earliest first and
-// games without a date last.
-func (s *Store) Wishlist(ctx context.Context, userID string) ([]Entry, error) {
-	rows, err := s.q.Wishlist(ctx, librarydb.WishlistParams{UserID: userID, RowLimit: MaxWishlist})
-	if err != nil {
-		return nil, err
-	}
-	entries := make([]Entry, len(rows))
-	for index, row := range rows {
-		entries[index] = newEntry(librarydb.GetEntryRow(row))
 	}
 	return entries, nil
 }

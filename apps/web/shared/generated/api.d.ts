@@ -200,26 +200,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/library/wishlist": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * The caller's wishlist by release
-         * @description Every wishlist entry, the earliest release first and games without a date last.
-         */
-        get: operations["wishlist"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/library/stats": {
         parameters: {
             query?: never;
@@ -631,9 +611,6 @@ export interface components {
         LibraryPlatforms: {
             /** @description Platforms of the caller's entries, by name. */
             items: components["schemas"]["Platform"][];
-        };
-        Wishlist: {
-            items: components["schemas"]["LibraryEntry"][];
         };
         NextGame: {
             entry: components["schemas"]["LibraryEntry"] | null;
@@ -1050,8 +1027,8 @@ export interface operations {
                 favorite?: "true";
                 /** @description Leaves out the wishlist. */
                 playable?: "true";
-                /** @description newest and oldest order by when the game was added, status_changed by the latest status change. */
-                sort?: "newest" | "oldest" | "title" | "status_changed";
+                /** @description newest and oldest order by when the game was added, status_changed by the latest status change, release by when the game comes out: the next release first, then released games, latest first, then games without a date or with only a year. */
+                sort?: "newest" | "oldest" | "title" | "status_changed" | "release";
                 limit?: number;
                 /** @description Opaque nextCursor, only valid with the same filters and sort. */
                 cursor?: string;
@@ -1139,31 +1116,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LibraryOverview"];
-                };
-            };
-            401: components["responses"]["Unauthorized"];
-            503: components["responses"]["Unavailable"];
-        };
-    };
-    wishlist: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Request-ID"?: components["parameters"]["RequestId"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Success */
-            200: {
-                headers: {
-                    "X-Request-ID": components["headers"]["RequestId"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Wishlist"];
                 };
             };
             401: components["responses"]["Unauthorized"];

@@ -30,15 +30,18 @@ WHERE e.user_id = @user_id
   AND g.title ILIKE ALL(@title_patterns::text[])
   AND (sqlc.narg(after_id)::uuid IS NULL OR CASE @sort::text
        WHEN 'title' THEN (lower(left(g.title, 32)), e.id) > (lower(sqlc.narg(after_title)::text), sqlc.narg(after_id)::uuid)
+       WHEN 'release' THEN (release_order(g.release_date, g.release_precision), e.id)
+            > (release_order(sqlc.narg(after_release)::date, sqlc.narg(after_precision)::text), sqlc.narg(after_id)::uuid)
        WHEN 'oldest' THEN (e.created_at, e.id) > (sqlc.narg(after_time)::timestamptz, sqlc.narg(after_id)::uuid)
        WHEN 'status_changed' THEN (coalesce(e.status_changed_at, 'epoch'), e.id) < (sqlc.narg(after_time)::timestamptz, sqlc.narg(after_id)::uuid)
        ELSE (e.created_at, e.id) < (sqlc.narg(after_time)::timestamptz, sqlc.narg(after_id)::uuid)
        END)
 ORDER BY CASE WHEN @sort = 'title' THEN lower(left(g.title, 32)) END,
+         CASE WHEN @sort = 'release' THEN release_order(g.release_date, g.release_precision) END,
          CASE WHEN @sort = 'oldest' THEN e.created_at END,
          CASE @sort WHEN 'newest' THEN e.created_at
                     WHEN 'status_changed' THEN coalesce(e.status_changed_at, 'epoch') END DESC,
-         CASE WHEN @sort IN ('title', 'oldest') THEN e.id END,
+         CASE WHEN @sort IN ('title', 'release', 'oldest') THEN e.id END,
          e.id DESC
 LIMIT @row_limit;
 
@@ -51,19 +54,6 @@ FROM library_entries e
 JOIN games g ON g.id = e.game_id
 LEFT JOIN platforms p ON p.id = e.platform_id
 WHERE e.user_id = @user_id AND e.game_id = ANY(@game_ids::uuid[]);
-
--- name: Wishlist :many
--- The next release first, games without a date last.
-SELECT e.id, e.game_id, g.title AS game_title, g.kind AS game_kind, g.cover_url AS game_cover_url,
-       g.is_active AS game_is_active, g.release_date AS game_release_date,
-       g.release_precision AS game_release_precision, e.platform_id, p.name AS platform_name, e.ownership, e.status,
-       e.favorite, e.rating, e.note, e.created_at, e.updated_at, e.status_changed_at
-FROM library_entries e
-JOIN games g ON g.id = e.game_id
-LEFT JOIN platforms p ON p.id = e.platform_id
-WHERE e.user_id = @user_id AND e.ownership = 'wishlist'
-ORDER BY g.release_date, lower(g.title), e.id
-LIMIT @row_limit;
 
 -- name: NextGame :one
 -- A random backlog entry the user can play, so none from the wishlist. The

@@ -29,7 +29,7 @@ const routes: [RegExp, readonly string[]][] = [
   [new RegExp(`^games/charts/(?:${chartIds.join("|")})$`), ["GET"]],
   [new RegExp(`^games/${uuid}$`), ["GET"]],
   [/^library$/, ["GET", "POST"]],
-  [/^library\/(?:overview|wishlist|stats|platforms|next-game)$/, ["GET"]],
+  [/^library\/(?:overview|stats|platforms|next-game)$/, ["GET"]],
   [/^library\/events$/, ["GET", "POST"]],
   [new RegExp(`^library/events/${uuid}$`), ["DELETE"]],
   [new RegExp(`^library/${uuid}$`), ["GET", "PATCH", "DELETE"]],

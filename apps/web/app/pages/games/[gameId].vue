@@ -38,9 +38,6 @@ const backLabel = computed(() => {
   if (returnTo.value.startsWith("/diary")) {
     return "Zurück zum Tagebuch";
   }
-  if (returnTo.value.startsWith("/wishlist")) {
-    return "Zurück zur Wunschliste";
-  }
   return returnTo.value.startsWith("/library") ? "Zurück zur Bibliothek" : "Zurück zur Übersicht";
 });
 const backTarget = computed(

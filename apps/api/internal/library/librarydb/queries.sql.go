@@ -269,32 +269,37 @@ WHERE e.user_id = $1
   AND g.title ILIKE ALL($7::text[])
   AND ($8::uuid IS NULL OR CASE $9::text
        WHEN 'title' THEN (lower(left(g.title, 32)), e.id) > (lower($10::text), $8::uuid)
-       WHEN 'oldest' THEN (e.created_at, e.id) > ($11::timestamptz, $8::uuid)
-       WHEN 'status_changed' THEN (coalesce(e.status_changed_at, 'epoch'), e.id) < ($11::timestamptz, $8::uuid)
-       ELSE (e.created_at, e.id) < ($11::timestamptz, $8::uuid)
+       WHEN 'release' THEN (release_order(g.release_date, g.release_precision), e.id)
+            > (release_order($11::date, $12::text), $8::uuid)
+       WHEN 'oldest' THEN (e.created_at, e.id) > ($13::timestamptz, $8::uuid)
+       WHEN 'status_changed' THEN (coalesce(e.status_changed_at, 'epoch'), e.id) < ($13::timestamptz, $8::uuid)
+       ELSE (e.created_at, e.id) < ($13::timestamptz, $8::uuid)
        END)
 ORDER BY CASE WHEN $9 = 'title' THEN lower(left(g.title, 32)) END,
+         CASE WHEN $9 = 'release' THEN release_order(g.release_date, g.release_precision) END,
          CASE WHEN $9 = 'oldest' THEN e.created_at END,
          CASE $9 WHEN 'newest' THEN e.created_at
                     WHEN 'status_changed' THEN coalesce(e.status_changed_at, 'epoch') END DESC,
-         CASE WHEN $9 IN ('title', 'oldest') THEN e.id END,
+         CASE WHEN $9 IN ('title', 'release', 'oldest') THEN e.id END,
          e.id DESC
-LIMIT $12
+LIMIT $14
 `
 
 type ListEntriesParams struct {
-	UserID        string
-	Status        *string
-	Ownership     *string
-	PlatformID    *string
-	FavoritesOnly bool
-	PlayableOnly  bool
-	TitlePatterns []string
-	AfterID       *string
-	Sort          string
-	AfterTitle    *string
-	AfterTime     *time.Time
-	RowLimit      int32
+	UserID         string
+	Status         *string
+	Ownership      *string
+	PlatformID     *string
+	FavoritesOnly  bool
+	PlayableOnly   bool
+	TitlePatterns  []string
+	AfterID        *string
+	Sort           string
+	AfterTitle     *string
+	AfterRelease   *time.Time
+	AfterPrecision *string
+	AfterTime      *time.Time
+	RowLimit       int32
 }
 
 type ListEntriesRow struct {
@@ -332,6 +337,8 @@ func (q *Queries) ListEntries(ctx context.Context, arg ListEntriesParams) ([]Lis
 		arg.AfterID,
 		arg.Sort,
 		arg.AfterTitle,
+		arg.AfterRelease,
+		arg.AfterPrecision,
 		arg.AfterTime,
 		arg.RowLimit,
 	)
@@ -804,83 +811,4 @@ func (q *Queries) UpdateEntry(ctx context.Context, arg UpdateEntryParams) error 
 		arg.GameID,
 	)
 	return err
-}
-
-const wishlist = `-- name: Wishlist :many
-SELECT e.id, e.game_id, g.title AS game_title, g.kind AS game_kind, g.cover_url AS game_cover_url,
-       g.is_active AS game_is_active, g.release_date AS game_release_date,
-       g.release_precision AS game_release_precision, e.platform_id, p.name AS platform_name, e.ownership, e.status,
-       e.favorite, e.rating, e.note, e.created_at, e.updated_at, e.status_changed_at
-FROM library_entries e
-JOIN games g ON g.id = e.game_id
-LEFT JOIN platforms p ON p.id = e.platform_id
-WHERE e.user_id = $1 AND e.ownership = 'wishlist'
-ORDER BY g.release_date, lower(g.title), e.id
-LIMIT $2
-`
-
-type WishlistParams struct {
-	UserID   string
-	RowLimit int32
-}
-
-type WishlistRow struct {
-	ID                   string
-	GameID               string
-	GameTitle            string
-	GameKind             string
-	GameCoverUrl         *string
-	GameIsActive         bool
-	GameReleaseDate      *time.Time
-	GameReleasePrecision *string
-	PlatformID           *string
-	PlatformName         *string
-	Ownership            string
-	Status               string
-	Favorite             bool
-	Rating               *int16
-	Note                 *string
-	CreatedAt            time.Time
-	UpdatedAt            time.Time
-	StatusChangedAt      *time.Time
-}
-
-// The next release first, games without a date last.
-func (q *Queries) Wishlist(ctx context.Context, arg WishlistParams) ([]WishlistRow, error) {
-	rows, err := q.db.Query(ctx, wishlist, arg.UserID, arg.RowLimit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []WishlistRow
-	for rows.Next() {
-		var i WishlistRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.GameID,
-			&i.GameTitle,
-			&i.GameKind,
-			&i.GameCoverUrl,
-			&i.GameIsActive,
-			&i.GameReleaseDate,
-			&i.GameReleasePrecision,
-			&i.PlatformID,
-			&i.PlatformName,
-			&i.Ownership,
-			&i.Status,
-			&i.Favorite,
-			&i.Rating,
-			&i.Note,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.StatusChangedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }

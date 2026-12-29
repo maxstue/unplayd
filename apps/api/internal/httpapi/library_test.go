@@ -217,11 +217,11 @@ func (f *routeFixture) testLibraryWrites(t *testing.T, game, add string) {
 
 // testWishlist checks that the wished game is listed for the caller only.
 func (f *routeFixture) testWishlist(t *testing.T, game string) {
-	if wishlist := decode[map[string][]libraryEntryDTO](t, f.get("/library/wishlist"))["items"]; len(wishlist) != 1 || wishlist[0].GameID != game {
+	if wishlist := decode[libraryPageDTO](t, f.get("/library?ownership=wishlist&sort=release")).Items; len(wishlist) != 1 || wishlist[0].GameID != game {
 		t.Fatalf("wishlist = %+v", wishlist)
 	}
 	second := f.clerk.SessionToken(t, "user_second")
-	if wishlist := decode[map[string][]libraryEntryDTO](t, f.send(second, http.MethodGet, "/library/wishlist", ""))["items"]; wishlist == nil || len(wishlist) != 0 {
+	if wishlist := decode[libraryPageDTO](t, f.send(second, http.MethodGet, "/library?ownership=wishlist&sort=release", "")).Items; wishlist == nil || len(wishlist) != 0 {
 		t.Fatalf("another user's wishlist = %+v", wishlist)
 	}
 }

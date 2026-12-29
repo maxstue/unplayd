@@ -229,23 +229,6 @@ type platformCountDTO struct {
 	Games int `json:"games"`
 }
 
-// wishlist answers with the wishlist by release and keeps its dates current.
-func (a api) wishlist(w http.ResponseWriter, r *http.Request) {
-	entries, err := a.library.Wishlist(r.Context(), currentUser(r).ID)
-	if err != nil {
-		a.fail(w, r, err)
-		return
-	}
-	items := make([]libraryEntryDTO, len(entries))
-	gameIDs := make([]string, len(entries))
-	for index, entry := range entries {
-		items[index] = newLibraryEntryDTO(entry, true)
-		gameIDs[index] = entry.Game.ID
-	}
-	a.games.QueueChecks(r.Context(), gameIDs...)
-	writeJSON(w, http.StatusOK, map[string]any{"items": items})
-}
-
 func (a api) libraryStats(w http.ResponseWriter, r *http.Request) {
 	stats, err := a.library.Stats(r.Context(), currentUser(r).ID)
 	if err != nil {

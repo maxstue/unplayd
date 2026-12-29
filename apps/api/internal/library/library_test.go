@@ -608,33 +608,37 @@ func TestNextGameDrawsFromTheOwnBacklog(t *testing.T) {
 	}
 }
 
-func TestWishlistIsOrderedByReleaseAndPrivate(t *testing.T) {
+func TestReleaseOrderStartsWithWhatComesNext(t *testing.T) {
 	f := newFixture(t)
 	add := func(user, title, ownership string, date, precision any) {
 		id := f.game(t, title, true)
-		f.exec(t, `UPDATE games SET release_date = $2, release_precision = $3 WHERE id = $1`, id, date, precision)
+		f.exec(t, `UPDATE games SET release_date = current_date + $2::int, release_precision = $3 WHERE id = $1`, id, date, precision)
 		if _, _, err := f.store.Add(t.Context(), user, library.AddRequest{GameID: id, Ownership: ownership}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	add(f.user, "Without a date", "wishlist", nil, nil)
-	add(f.user, "Second", "wishlist", "2027-12-31", "year")
-	add(f.user, "First", "wishlist", "2027-03-04", "day")
-	add(f.user, "Owned", "owned", "2027-01-01", "day")
-	add(f.other, "Of someone else", "wishlist", "2027-01-01", "day")
+	add(f.user, "unknown", "wishlist", nil, nil)
+	add(f.user, "some year", "wishlist", 20, "year")
+	add(f.user, "out long ago", "wishlist", -900, "year")
+	add(f.user, "out today", "wishlist", 0, "day")
+	add(f.user, "until today", "wishlist", 0, "month")
+	add(f.user, "later", "wishlist", 90, "quarter")
+	add(f.user, "tomorrow", "wishlist", 1, "day")
+	add(f.user, "owned", "owned", 1, "day")
+	add(f.other, "of someone else", "wishlist", 1, "day")
 
 	var titles []string
-	entries := must[[]library.Entry](t)(f.store.Wishlist(t.Context(), f.user))
-	for _, entry := range entries {
-		titles = append(titles, entry.Game.Title)
+	filter := library.Filter{Ownership: "wishlist", Sort: "release", Limit: 1}
+	for {
+		page := must[library.Page](t)(f.store.List(t.Context(), f.user, filter))
+		titles = append(titles, page.Entries[0].Game.Title)
+		if page.NextCursor == "" {
+			break
+		}
+		filter.Cursor = page.NextCursor
 	}
-	if want := []string{"First", "Second", "Without a date"}; !slices.Equal(titles, want) {
-		t.Fatalf("wishlist = %v, want %v", titles, want)
-	}
-	if release := entries[1].Game.Release; release == nil || release.Precision != "year" || release.Date.Format("2006-01-02") != "2027-12-31" {
-		t.Fatalf("release = %+v", release)
-	}
-	if entries[2].Game.Release != nil {
-		t.Fatalf("release = %+v, want none", entries[2].Game.Release)
+	want := []string{"until today", "tomorrow", "later", "out today", "out long ago", "some year", "unknown"}
+	if !slices.Equal(titles, want) {
+		t.Fatalf("order = %v, want %v", titles, want)
 	}
 }

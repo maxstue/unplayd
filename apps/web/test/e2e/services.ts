@@ -291,15 +291,6 @@ async function library(
     }
     return json(response, { total: entries.length, statuses });
   }
-  if (path === "/library/wishlist") {
-    const date = (item: Stored) => view(item).game.release?.date ?? "9999";
-    return json(response, {
-      items: entries
-        .filter((item) => item.ownership === "wishlist")
-        .sort((a, b) => date(a).localeCompare(date(b)))
-        .map(view),
-    } satisfies Schemas["Wishlist"]);
-  }
   if (path === "/library/stats") {
     const ownership = { owned: 0, wishlist: 0, subscription: 0 };
     const ratings = Array.from({ length: 10 }, () => 0);
@@ -340,11 +331,16 @@ async function library(
         (!has("status") || item.status === param("status")) &&
         (!has("platformId") || item.platformId === param("platformId")) &&
         (!has("favorite") || item.favorite) &&
+        (!has("ownership") || item.ownership === param("ownership")) &&
         (!has("playable") || item.ownership !== "wishlist") &&
         view(item)
           .game.title.toLowerCase()
           .includes(param("query")?.toLowerCase() ?? ""),
     );
+    if (param("sort") === "release") {
+      const coming = (item: Stored) => Number((view(item).game.release?.date ?? "") > "2026-12-04");
+      items.sort((a, b) => coming(b) - coming(a));
+    }
     return json(response, { items: items.map(view), nextCursor: null });
   }
   if (path === "/library" && request.method === "POST") {

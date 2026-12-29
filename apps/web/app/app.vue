@@ -17,9 +17,6 @@ const section = computed(() => {
     ? (libraryReturnPath(route.query.returnTo) ?? "/dashboard")
     : route.path;
   const [first] = path.match(/^\/[^/?#]*/) ?? [];
-  if (first === "/wishlist") {
-    return "/library";
-  }
   return first === "/charts" ? "/dashboard" : first;
 });
 // Tells screen readers about a new page, which loads without the browser announcing it.
@@ -29,7 +26,6 @@ const { message: pageAnnouncement } = useRouteAnnouncer();
 const pagesWithGames = [
   "dashboard",
   "library",
-  "wishlist",
   "[chart]",
   "next-game",
   "index",

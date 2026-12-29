@@ -1248,19 +1248,30 @@ test("the wishlist shows when its games come out", async ({ page, request }) => 
   await expect(row.getByRole("listitem")).toHaveCount(1);
   await expect(row.getByRole("listitem")).toContainText("1. Quartal 2099");
   await row.getByRole("link", { name: "Mehr anzeigen: Deine Wunschliste" }).click();
-  await expect(page.getByRole("heading", { name: "Wunschliste", level: 1 })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Kommt noch" })).toContainText("Silksong");
-  const released = page.getByRole("region", { name: "Schon erschienen" });
-  await expect(released).toContainText("25. September 2025");
-  await released.getByRole("link", { name: /Hades II/ }).click();
-  await expect(page.getByText("Erschienen am 25. September 2025")).toBeVisible();
-  await page.getByRole("link", { name: "Zurück zur Wunschliste" }).click();
-  await expect(released).toBeVisible();
-
-  await page.goto("/library");
-  await expect(page.getByRole("article").filter({ hasText: "Silksong" })).toContainText(
-    "Erscheint im 1. Quartal 2099",
+  const wishlist = page.getByRole("button", { name: "Wunschliste" });
+  await expect(wishlist).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "Erscheinung" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
   );
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText([
+    "Kommt 2099",
+    "Erschienen 2025",
+  ]);
+  const games = page.getByRole("article");
+  await expect(games).toHaveCount(2);
+  await expect(games.first()).toContainText("1.\u00a0Quartal 2099");
+  await games
+    .last()
+    .getByRole("link", { name: /Hades II/ })
+    .first()
+    .click();
+  await expect(page.getByText("Erschienen am 25. September 2025")).toBeVisible();
+  await page.getByRole("link", { name: "Zurück zur Bibliothek" }).click();
+  // Without the filter the owned game is back, and its shelf says that it has no date.
+  await wishlist.click();
+  await expect(games).toHaveCount(3);
+  await expect(page.getByRole("heading", { name: "Noch ohne Termin" })).toBeVisible();
 });
 
 /** Records for each page change whether the cover of a game flew from one page to the other. */
@@ -1312,18 +1323,6 @@ const flightsFrom: {
     from: "the library",
     url: "/library",
     open: (page) => page.getByRole("link", { name: /Hollow Knight/ }).first(),
-  },
-  {
-    from: "the wishlist",
-    url: "/wishlist",
-    prepare: async (page) => {
-      await page.request.patch(`http://127.0.0.1:9347/library/${knight}`, {
-        headers: { authorization: "Bearer alice" },
-        data: { ownership: "wishlist" },
-      });
-      await page.reload();
-    },
-    open: (page) => page.getByRole("link", { name: /^Hollow Knight/ }),
   },
   {
     from: "a list of games",

@@ -12,7 +12,7 @@ import {
   type PlayStatus,
 } from "#shared/library";
 import { capitalize, duration, inWords } from "#shared/dates";
-import { isReleased, releaseText } from "#shared/releases";
+import { isReleased, releaseDate, releaseText, type Release } from "#shared/releases";
 import { groupRuns } from "#shared/timeline";
 definePageMeta({ middleware: "auth" });
 useHead({ title: "Bibliothek · Unplayd" });
@@ -123,24 +123,46 @@ function showCurrentTab() {
 onMounted(showCurrentTab);
 watch(() => filters.value.status, showCurrentTab, { flush: "post" });
 const timeLabels = { oldest: "Wartezeit", newest: "Hinzugefügt", status_changed: "Datum" };
-const orders = computed(() => [
-  { value: undefined, label: timeLabels[timeSort(filters.value.status)] },
-  { value: "title", label: "A bis Z" },
-]);
+const orders = computed(
+  () =>
+    [
+      { value: undefined, label: timeLabels[timeSort(filters.value.status)] },
+      { value: "title", label: "A bis Z" },
+      { value: "release", label: "Erscheinung" },
+    ] as const,
+);
 /** The time the current order is about; `null` where it was not recorded. */
 function timeOf(entry: LibraryEntryView) {
   const time =
     timeSort(filters.value.status) === "status_changed" ? entry.statusChangedAt : entry.createdAt;
   return time ? new Date(time) : null;
 }
+/** The year a game came or comes out; a coming year alone is no date yet. */
+function releaseShelf(release: Release | null) {
+  const out = !!release && isReleased(release, new Date());
+  if (!release || (release.precision === "year" && !out)) {
+    return "Noch ohne Termin";
+  }
+  return `${out ? "Erschienen" : "Kommt"} ${release.date.slice(0, 4)}`;
+}
 /** One shelf per year, or a single one when ordered by title. */
 const shelves = computed(() =>
-  groupRuns(page.value?.items ?? [], (entry) =>
-    filters.value.sort ? "" : String(timeOf(entry)?.getFullYear() ?? "Früher"),
-  ),
+  groupRuns(page.value?.items ?? [], (entry) => {
+    switch (filters.value.sort) {
+      case "title":
+        return "";
+      case "release":
+        return releaseShelf(entry.game.release);
+      default:
+        return String(timeOf(entry)?.getFullYear() ?? "Früher");
+    }
+  }),
 );
 function shelfHint(count: number) {
   const games = count === 1 ? "ein Spiel" : `${inWords(count)} Spiele`;
+  if (filters.value.sort === "release") {
+    return games;
+  }
   switch (filters.value.status) {
     case "backlog":
       return `${games} ${count === 1 ? "wartet" : "warten"} seitdem`;
@@ -157,6 +179,10 @@ function shelfHint(count: number) {
 function metaOf(entry: LibraryEntryView) {
   const { release } = entry.game;
   const now = new Date();
+  if (filters.value.sort === "release") {
+    // The shelf says whether the game is out.
+    return release ? releaseDate(release, now) : "";
+  }
   if (release && !isReleased(release, now)) {
     return releaseText(release, now);
   }
@@ -169,7 +195,13 @@ function metaOf(entry: LibraryEntryView) {
     : `Im ${capitalize(time.toLocaleDateString("de", { month: "long" }))}`;
 }
 const filtered = computed(
-  () => !!(filters.value.status || filters.value.platformId || filters.value.favorite),
+  () =>
+    !!(
+      filters.value.status ||
+      filters.value.platformId ||
+      filters.value.favorite ||
+      filters.value.ownership
+    ),
 );
 /** The title search as typed; the address follows once typing pauses. */
 const search = ref(filters.value.query ?? "");
@@ -223,7 +255,7 @@ const emptyState = computed(() => {
         link: "Spiele entdecken",
       };
 });
-function filter(key: "platformId" | "favorite" | "sort", value?: string) {
+function filter(key: "platformId" | "favorite" | "ownership" | "sort", value?: string) {
   return router.push({
     path: "/library",
     query: { ...filters.value, [key]: value || undefined, cursor: undefined },
@@ -267,7 +299,7 @@ function filter(key: "platformId" | "favorite" | "sort", value?: string) {
           @input="searchSoon()"
         />
       </form>
-      <fieldset class="segments" aria-label="Ordnen">
+      <fieldset class="segments max-phone:w-full max-phone:*:flex-1" aria-label="Ordnen">
         <button
           v-for="order in orders"
           :key="order.label"
@@ -281,7 +313,7 @@ function filter(key: "platformId" | "favorite" | "sort", value?: string) {
       <label class="sr-only" for="library-platform">Plattform</label>
       <select
         id="library-platform"
-        class="w-auto max-w-full py-2 text-sm max-phone:min-w-0 max-phone:flex-1 max-phone:basis-0 max-phone:px-2 max-phone:text-compact"
+        class="w-auto max-w-full py-2 text-sm max-phone:min-w-0 max-phone:flex-1 max-phone:basis-32 max-phone:px-2 max-phone:text-compact"
         :value="filters.platformId ?? ''"
         @change="filter('platformId', ($event.target as HTMLSelectElement).value)"
       >
@@ -304,17 +336,28 @@ function filter(key: "platformId" | "favorite" | "sort", value?: string) {
       >
         <AppIcon name="heart" /><span class="max-phone:sr-only">Nur Favoriten</span>
       </button>
-      <NuxtLink to="/wishlist" class="button button-secondary inline-flex items-center"
-        >Wunschliste</NuxtLink
+      <button
+        type="button"
+        class="button-secondary aria-pressed:bg-foreground aria-pressed:text-background max-phone:px-3"
+        :aria-pressed="!!filters.ownership"
+        @click="filter('ownership', filters.ownership ? undefined : 'wishlist')"
       >
+        <span class="max-phone:sr-only">Nur </span>Wunschliste
+      </button>
       <NuxtLink
-        v-if="filters.status === 'backlog'"
+        v-if="filters.status === 'backlog' && !filters.ownership"
         :to="{ path: '/next-game', query: { platformId: filters.platformId } }"
         class="button button-secondary inline-flex items-center gap-2"
         ><AppIcon name="die" />Daraus würfeln</NuxtLink
       >
       <NuxtLink
-        v-if="filters.query || filters.platformId || filters.favorite || filters.cursor"
+        v-if="
+          filters.query ||
+          filters.platformId ||
+          filters.favorite ||
+          filters.ownership ||
+          filters.cursor
+        "
         class="button button-ghost"
         to="/library"
         >Filter zurücksetzen</NuxtLink

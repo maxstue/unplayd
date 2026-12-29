@@ -454,7 +454,7 @@ func TestTransientFailuresAreRetriedWithinBounds(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			fake, client := newFakeIGDB(t, tc.handler)
 			_, err := client.Search(t.Context(), "zelda", catalog.SearchFilter{}, 1)
-			if tc.expected == nil && err != nil || tc.expected != nil && !errors.Is(err, tc.expected) {
+			if !errors.Is(err, tc.expected) {
 				t.Fatalf("err = %v, want %v", err, tc.expected)
 			}
 			if errors.Is(err, ErrCredentials) != errors.Is(tc.expected, ErrCredentials) {

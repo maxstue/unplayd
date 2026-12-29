@@ -2,6 +2,7 @@
 import {
   libraryFilters,
   queryMaxLength,
+  releaseStateLabels,
   statusLabels,
   timeSort,
   type LibraryEntryView,
@@ -12,7 +13,7 @@ import {
   type PlayStatus,
 } from "#shared/library";
 import { capitalize, duration, inWords } from "#shared/dates";
-import { isReleased, releaseDate, releaseText, type Release } from "#shared/releases";
+import { isReleased, releaseDate, releaseText } from "#shared/releases";
 import { groupRuns } from "#shared/timeline";
 definePageMeta({ middleware: "auth" });
 useHead({ title: "Bibliothek · Unplayd" });
@@ -35,7 +36,11 @@ const { page, outdated, loading, refreshing, failed, pending, refresh, mutate } 
   {
     list: ({ sort, ...query }, signal) =>
       requestFetch<LibraryPageView>("/api/library", {
-        query: { ...query, sort: sort ?? timeSort(query.status), limit: 24 },
+        query: {
+          ...query,
+          sort: sort ?? (query.ownership ? "release" : timeSort(query.status)),
+          limit: 24,
+        },
         signal,
         retry: 0,
       }),
@@ -104,15 +109,25 @@ const tabOrder: (PlayStatus | undefined)[] = [
   "completed",
   "dropped",
 ];
-/** Tabs keep the chosen order and filters but start at the first page. */
-const tabs = computed(() =>
-  tabOrder.map((status) => ({
-    status,
-    label: status ? statusLabels[status] : "Alle",
-    count: status ? overview.value?.statuses[status] : overview.value?.total,
-    to: { path: "/library", query: { ...filters.value, status, cursor: undefined } },
-  })),
-);
+/** Tabs keep the order by title and the filters they share but start at the first page. */
+const tabs = computed(() => {
+  const { query, platformId, favorite, sort, status: current, ownership } = filters.value;
+  const shared = { query, platformId, favorite, sort: sort === "title" ? sort : undefined };
+  return [
+    ...tabOrder.map((status) => ({
+      label: status ? statusLabels[status] : "Alle",
+      count: status ? overview.value?.statuses[status] : overview.value?.total,
+      current: !ownership && current === status,
+      to: { path: "/library", query: { ...shared, status } },
+    })),
+    {
+      label: "Wunschliste",
+      count: overview.value?.wishlist,
+      current: !!ownership,
+      to: { path: "/library", query: { ...shared, ownership: "wishlist" } },
+    },
+  ];
+});
 const statusNav = useTemplateRef<HTMLElement>("statusNav");
 // The tabs scroll sideways on phones, so the current one may start out of sight.
 function showCurrentTab() {
@@ -121,48 +136,36 @@ function showCurrentTab() {
     ?.scrollIntoView({ block: "nearest", inline: "center" });
 }
 onMounted(showCurrentTab);
-watch(() => filters.value.status, showCurrentTab, { flush: "post" });
+// The counts make the tabs wider once they are loaded.
+watch(() => [filters.value.status, filters.value.ownership, !!overview.value], showCurrentTab, {
+  flush: "post",
+});
 const timeLabels = { oldest: "Wartezeit", newest: "Hinzugefügt", status_changed: "Datum" };
-const orders = computed(
-  () =>
-    [
-      { value: undefined, label: timeLabels[timeSort(filters.value.status)] },
-      { value: "title", label: "A bis Z" },
-      { value: "release", label: "Erscheinung" },
-    ] as const,
-);
+const orders = computed(() => [
+  ...(filters.value.ownership
+    ? [
+        { value: undefined, label: "Erscheinung" },
+        { value: "newest", label: timeLabels.newest },
+      ]
+    : [{ value: undefined, label: timeLabels[timeSort(filters.value.status)] }]),
+  { value: "title", label: "A bis Z" },
+]);
 /** The time the current order is about; `null` where it was not recorded. */
 function timeOf(entry: LibraryEntryView) {
   const time =
     timeSort(filters.value.status) === "status_changed" ? entry.statusChangedAt : entry.createdAt;
   return time ? new Date(time) : null;
 }
-/** The year a game came or comes out; a coming year alone is no date yet. */
-function releaseShelf(release: Release | null) {
-  const out = !!release && isReleased(release, new Date());
-  if (!release || (release.precision === "year" && !out)) {
-    return "Noch ohne Termin";
-  }
-  return `${out ? "Erschienen" : "Kommt"} ${release.date.slice(0, 4)}`;
-}
-/** One shelf per year, or a single one when ordered by title. */
+/** One shelf per year, or a single one for the wishlist and when ordered by title. */
 const shelves = computed(() =>
-  groupRuns(page.value?.items ?? [], (entry) => {
-    switch (filters.value.sort) {
-      case "title":
-        return "";
-      case "release":
-        return releaseShelf(entry.game.release);
-      default:
-        return String(timeOf(entry)?.getFullYear() ?? "Früher");
-    }
-  }),
+  groupRuns(page.value?.items ?? [], (entry) =>
+    filters.value.sort || filters.value.ownership
+      ? ""
+      : String(timeOf(entry)?.getFullYear() ?? "Früher"),
+  ),
 );
 function shelfHint(count: number) {
   const games = count === 1 ? "ein Spiel" : `${inWords(count)} Spiele`;
-  if (filters.value.sort === "release") {
-    return games;
-  }
   switch (filters.value.status) {
     case "backlog":
       return `${games} ${count === 1 ? "wartet" : "warten"} seitdem`;
@@ -179,11 +182,13 @@ function shelfHint(count: number) {
 function metaOf(entry: LibraryEntryView) {
   const { release } = entry.game;
   const now = new Date();
-  if (filters.value.sort === "release") {
-    // The shelf says whether the game is out.
-    return release ? releaseDate(release, now) : "";
+  const coming = !!release && !isReleased(release, now);
+  if (filters.value.ownership) {
+    return release
+      ? (coming ? releaseDate : releaseText)(release, now)
+      : releaseStateLabels.undated;
   }
-  if (release && !isReleased(release, now)) {
+  if (coming) {
     return releaseText(release, now);
   }
   const time = timeOf(entry);
@@ -200,7 +205,7 @@ const filtered = computed(
       filters.value.status ||
       filters.value.platformId ||
       filters.value.favorite ||
-      filters.value.ownership
+      filters.value.release
     ),
 );
 /** The title search as typed; the address follows once typing pauses. */
@@ -243,6 +248,13 @@ const emptyState = computed(() => {
       link: "Im Katalog suchen",
     };
   }
+  if (filters.value.ownership && !filtered.value && !filters.value.cursor) {
+    return {
+      title: "Noch keine Wünsche",
+      hint: "Füge ein Spiel mit „Wunschliste“ hinzu, dann siehst du hier, wann es erscheint.",
+      link: "Spiele entdecken",
+    };
+  }
   return filtered.value || filters.value.cursor
     ? {
         title: "Keine Spiele auf dieser Seite",
@@ -255,7 +267,7 @@ const emptyState = computed(() => {
         link: "Spiele entdecken",
       };
 });
-function filter(key: "platformId" | "favorite" | "ownership" | "sort", value?: string) {
+function filter(key: "platformId" | "favorite" | "release" | "sort", value?: string) {
   return router.push({
     path: "/library",
     query: { ...filters.value, [key]: value || undefined, cursor: undefined },
@@ -269,7 +281,7 @@ function filter(key: "platformId" | "favorite" | "ownership" | "sort", value?: s
     <h1 ref="heading" class="sr-only" tabindex="-1">Bibliothek</h1>
     <nav
       ref="statusNav"
-      aria-label="Nach Status filtern"
+      aria-label="Bereiche der Bibliothek"
       class="-mx-4 flex scrollbar-none gap-6 overflow-x-auto px-4"
     >
       <NuxtLink
@@ -277,7 +289,7 @@ function filter(key: "platformId" | "favorite" | "ownership" | "sort", value?: s
         :key="tab.label"
         :to="tab.to"
         class="page-tab"
-        :aria-current="filters.status === tab.status ? 'page' : undefined"
+        :aria-current="tab.current ? 'page' : undefined"
         >{{ tab.label }}
         <span v-if="tab.count !== undefined" class="text-sm font-normal tracking-normal">{{
           tab.count
@@ -299,7 +311,11 @@ function filter(key: "platformId" | "favorite" | "ownership" | "sort", value?: s
           @input="searchSoon()"
         />
       </form>
-      <fieldset class="segments max-phone:w-full max-phone:*:flex-1" aria-label="Ordnen">
+      <fieldset
+        class="segments"
+        :class="{ 'max-phone:w-full max-phone:*:flex-1': filters.ownership }"
+        aria-label="Ordnen"
+      >
         <button
           v-for="order in orders"
           :key="order.label"
@@ -310,10 +326,24 @@ function filter(key: "platformId" | "favorite" | "ownership" | "sort", value?: s
           {{ order.label }}
         </button>
       </fieldset>
+      <template v-if="filters.ownership">
+        <label class="sr-only" for="library-release">Termin</label>
+        <select
+          id="library-release"
+          class="w-auto max-w-full py-2 text-sm max-phone:min-w-0 max-phone:flex-1 max-phone:basis-0 max-phone:px-2 max-phone:text-compact"
+          :value="filters.release ?? ''"
+          @change="filter('release', ($event.target as HTMLSelectElement).value)"
+        >
+          <option value="">Alle Termine</option>
+          <option v-for="(label, state) in releaseStateLabels" :key="state" :value="state">
+            {{ label }}
+          </option>
+        </select>
+      </template>
       <label class="sr-only" for="library-platform">Plattform</label>
       <select
         id="library-platform"
-        class="w-auto max-w-full py-2 text-sm max-phone:min-w-0 max-phone:flex-1 max-phone:basis-32 max-phone:px-2 max-phone:text-compact"
+        class="w-auto max-w-full py-2 text-sm max-phone:min-w-0 max-phone:flex-1 max-phone:basis-0 max-phone:px-2 max-phone:text-compact"
         :value="filters.platformId ?? ''"
         @change="filter('platformId', ($event.target as HTMLSelectElement).value)"
       >
@@ -336,16 +366,8 @@ function filter(key: "platformId" | "favorite" | "ownership" | "sort", value?: s
       >
         <AppIcon name="heart" /><span class="max-phone:sr-only">Nur Favoriten</span>
       </button>
-      <button
-        type="button"
-        class="button-secondary aria-pressed:bg-foreground aria-pressed:text-background max-phone:px-3"
-        :aria-pressed="!!filters.ownership"
-        @click="filter('ownership', filters.ownership ? undefined : 'wishlist')"
-      >
-        <span class="max-phone:sr-only">Nur </span>Wunschliste
-      </button>
       <NuxtLink
-        v-if="filters.status === 'backlog' && !filters.ownership"
+        v-if="filters.status === 'backlog'"
         :to="{ path: '/next-game', query: { platformId: filters.platformId } }"
         class="button button-secondary inline-flex items-center gap-2"
         ><AppIcon name="die" />Daraus würfeln</NuxtLink
@@ -355,11 +377,11 @@ function filter(key: "platformId" | "favorite" | "ownership" | "sort", value?: s
           filters.query ||
           filters.platformId ||
           filters.favorite ||
-          filters.ownership ||
+          filters.release ||
           filters.cursor
         "
         class="button button-ghost"
-        to="/library"
+        :to="{ path: '/library', query: { ownership: filters.ownership } }"
         >Filter zurücksetzen</NuxtLink
       >
     </div>

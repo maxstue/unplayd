@@ -39,6 +39,9 @@ var Statuses = []string{"backlog", "playing", "paused", "completed", "dropped"}
 // latest status change, or by release. The first is the default.
 var Sorts = []string{"newest", "oldest", "title", "status_changed", "release"}
 
+// releaseStates tell whether a game is out, has a date to look forward to, or neither.
+var releaseStates = []string{"upcoming", "released", "undated"}
+
 var ownerships = []string{"owned", "wishlist", "subscription"}
 
 const (
@@ -132,10 +135,12 @@ type AddRequest struct {
 // Filter selects and pages library entries. Empty strings mean no filter.
 type Filter struct {
 	// Query lists only titles that contain each of its words.
-	Query         string
-	Status        string
-	Ownership     string
-	PlatformID    string
+	Query      string
+	Status     string
+	Ownership  string
+	PlatformID string
+	// ReleaseState is upcoming, released or undated.
+	ReleaseState  string
 	FavoritesOnly bool
 	// PlayableOnly leaves out the wishlist.
 	PlayableOnly bool
@@ -151,9 +156,10 @@ type Page struct {
 	NextCursor string
 }
 
-// Overview counts the user's entries per status.
+// Overview counts the user's entries, on the wishlist and per status.
 type Overview struct {
 	Total    int
+	Wishlist int
 	Statuses map[string]int
 }
 
@@ -469,6 +475,7 @@ type cursor struct {
 	Status        string     `json:"status,omitempty"`
 	Ownership     string     `json:"ownership,omitempty"`
 	PlatformID    string     `json:"platformId,omitempty"`
+	ReleaseState  string     `json:"releaseState,omitempty"`
 	FavoritesOnly bool       `json:"favorite,omitempty"`
 	PlayableOnly  bool       `json:"playable,omitempty"`
 	Sort          string     `json:"sort"`
@@ -476,7 +483,7 @@ type cursor struct {
 
 func (f Filter) position(last Entry) cursor {
 	c := cursor{
-		ID: last.ID, Query: f.queryKey(), Status: f.Status, Ownership: f.Ownership, PlatformID: f.PlatformID,
+		ID: last.ID, Query: f.queryKey(), Status: f.Status, Ownership: f.Ownership, PlatformID: f.PlatformID, ReleaseState: f.ReleaseState,
 		FavoritesOnly: f.FavoritesOnly, PlayableOnly: f.PlayableOnly, Sort: f.Sort,
 	}
 	switch f.Sort {
@@ -536,6 +543,8 @@ func (f *Filter) params(userID string) (librarydb.ListEntriesParams, error) {
 		return librarydb.ListEntriesParams{}, invalid("status must be one of %s", strings.Join(Statuses, ", "))
 	case f.Ownership != "" && !slices.Contains(ownerships, f.Ownership):
 		return librarydb.ListEntriesParams{}, invalid(msgUnknownOwnership, strings.Join(ownerships, ", "))
+	case f.ReleaseState != "" && !slices.Contains(releaseStates, f.ReleaseState):
+		return librarydb.ListEntriesParams{}, invalid("release must be one of %s", strings.Join(releaseStates, ", "))
 	case f.Limit < 1 || f.Limit > MaxLimit:
 		return librarydb.ListEntriesParams{}, invalid("limit must be from 1 to %d", MaxLimit)
 	}
@@ -547,7 +556,7 @@ func (f *Filter) params(userID string) (librarydb.ListEntriesParams, error) {
 		f.PlatformID = id
 	}
 	params := librarydb.ListEntriesParams{
-		UserID: userID, Status: optional(f.Status), Ownership: optional(f.Ownership), PlatformID: optional(f.PlatformID),
+		UserID: userID, Status: optional(f.Status), Ownership: optional(f.Ownership), PlatformID: optional(f.PlatformID), ReleaseState: optional(f.ReleaseState),
 		FavoritesOnly: f.FavoritesOnly, PlayableOnly: f.PlayableOnly, TitlePatterns: f.titlePatterns(),
 		Sort: f.Sort, RowLimit: int32(f.Limit + 1),
 	}
@@ -592,7 +601,7 @@ func (f Filter) decode() (cursor, error) {
 		complete = c.Title != nil && !strings.ContainsRune(*c.Title, 0)
 	}
 	if !complete || !uuidPattern.MatchString(c.ID) || c.Query != f.queryKey() || c.Status != f.Status || c.Ownership != f.Ownership ||
-		c.PlatformID != f.PlatformID || c.FavoritesOnly != f.FavoritesOnly || c.PlayableOnly != f.PlayableOnly || c.Sort != f.Sort {
+		c.PlatformID != f.PlatformID || c.ReleaseState != f.ReleaseState || c.FavoritesOnly != f.FavoritesOnly || c.PlayableOnly != f.PlayableOnly || c.Sort != f.Sort {
 		return cursor{}, errors.New("cursor does not match the filter")
 	}
 	return c, nil
@@ -628,6 +637,7 @@ func (s *Store) Overview(ctx context.Context, userID string) (Overview, error) {
 	for _, row := range rows {
 		overview.Statuses[row.Status] = int(row.Games)
 		overview.Total += int(row.Games)
+		overview.Wishlist += int(row.Wished)
 	}
 	return overview, nil
 }

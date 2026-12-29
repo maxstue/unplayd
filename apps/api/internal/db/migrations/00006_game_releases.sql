@@ -4,14 +4,21 @@ ALTER TABLE games
     ADD COLUMN release_date date,
     ADD COLUMN release_precision text CHECK (release_precision IN ('day', 'month', 'quarter', 'year')),
     ADD CONSTRAINT games_release_complete CHECK ((release_date IS NULL) = (release_precision IS NULL));
--- Orders games by release: the next one first, then those that are out, latest first, then those
--- without a date. A year alone is not a date yet; those games come before the unknown ones.
-CREATE FUNCTION release_order(released date, exactness text) RETURNS integer LANGUAGE sql STABLE
+-- Whether a game is 'released', 'upcoming' or 'undated'. A coming year alone is not a date yet.
+CREATE FUNCTION release_state(released date, exactness text) RETURNS text LANGUAGE sql STABLE
 RETURN CASE
-    WHEN released IS NULL THEN 3000000
-    WHEN released < current_date + (exactness = 'day')::integer THEN 1000000 - (released - date '1970-01-01')
-    WHEN exactness = 'year' THEN 2000000 + (released - date '1970-01-01')
-    ELSE released - date '1970-01-01'
+    WHEN released IS NULL THEN 'undated'
+    WHEN released < current_date + (exactness = 'day')::integer THEN 'released'
+    WHEN exactness = 'year' THEN 'undated'
+    ELSE 'upcoming'
+END;
+-- Orders games by release: the next one first, then those that are out, latest first, then those
+-- without a date, of which the ones with a year come first.
+CREATE FUNCTION release_order(released date, exactness text) RETURNS integer LANGUAGE sql STABLE
+RETURN CASE release_state(released, exactness)
+    WHEN 'upcoming' THEN released - date '1970-01-01'
+    WHEN 'released' THEN 1000000 - (released - date '1970-01-01')
+    ELSE 2000000 + coalesce(released - date '1970-01-01', 1000000)
 END;
 -- As in 00005, stored games are loaded again: library games shortly after the deployment, others
 -- once read.

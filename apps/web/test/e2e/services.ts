@@ -289,7 +289,11 @@ async function library(
     for (const item of entries) {
       statuses[item.status]++;
     }
-    return json(response, { total: entries.length, statuses });
+    return json(response, {
+      total: entries.length,
+      wishlist: entries.filter((item) => item.ownership === "wishlist").length,
+      statuses,
+    });
   }
   if (path === "/library/stats") {
     const ownership = { owned: 0, wishlist: 0, subscription: 0 };
@@ -326,8 +330,10 @@ async function library(
     if (failLibrary) {
       return fail(response, 503);
     }
+    const coming = (item: Stored) => (view(item).game.release?.date ?? "") > "2026-12-04";
     const items = entries.filter(
       (item) =>
+        (!has("release") || coming(item) === (param("release") === "upcoming")) &&
         (!has("status") || item.status === param("status")) &&
         (!has("platformId") || item.platformId === param("platformId")) &&
         (!has("favorite") || item.favorite) &&
@@ -338,8 +344,7 @@ async function library(
           .includes(param("query")?.toLowerCase() ?? ""),
     );
     if (param("sort") === "release") {
-      const coming = (item: Stored) => Number((view(item).game.release?.date ?? "") > "2026-12-04");
-      items.sort((a, b) => coming(b) - coming(a));
+      items.sort((a, b) => Number(coming(b)) - Number(coming(a)));
     }
     return json(response, { items: items.map(view), nextCursor: null });
   }

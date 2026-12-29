@@ -641,4 +641,15 @@ func TestReleaseOrderStartsWithWhatComesNext(t *testing.T) {
 	if !slices.Equal(titles, want) {
 		t.Fatalf("order = %v, want %v", titles, want)
 	}
+	for state, count := range map[string]int{"upcoming": 3, "released": 2, "undated": 2} {
+		page := must[library.Page](t)(f.store.List(t.Context(), f.user, library.Filter{Ownership: "wishlist", ReleaseState: state, Limit: 10}))
+		if len(page.Entries) != count {
+			t.Fatalf("%s = %d entries, want %d", state, len(page.Entries), count)
+		}
+	}
+	_, err := f.store.List(t.Context(), f.user, library.Filter{ReleaseState: "soon", Limit: 10})
+	assertIs(t, err, library.ErrInvalid)
+	if overview := must[library.Overview](t)(f.store.Overview(t.Context(), f.user)); overview.Total != 8 || overview.Wishlist != 7 {
+		t.Fatalf("overview = %+v", overview)
+	}
 }

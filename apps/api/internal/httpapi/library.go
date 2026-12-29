@@ -129,15 +129,15 @@ func (a api) listLibrary(w http.ResponseWriter, r *http.Request) {
 }
 
 func parseLibraryFilter(rawQuery string) (library.Filter, string) {
-	values, message := singleValues(rawQuery, "query", "status", "ownership", "platformId", "favorite", "playable", "sort", "limit", "cursor")
+	values, message := singleValues(rawQuery, "query", "status", "ownership", "platformId", "release", "favorite", "playable", "sort", "limit", "cursor")
 	if message != "" {
 		return library.Filter{}, message
 	}
 	filter := library.Filter{
-		Query: strings.Join(strings.Fields(values.Get("query")), " "), Status: values.Get("status"), Ownership: values.Get("ownership"), PlatformID: values.Get("platformId"),
+		Query: strings.Join(strings.Fields(values.Get("query")), " "), Status: values.Get("status"), Ownership: values.Get("ownership"), PlatformID: values.Get("platformId"), ReleaseState: values.Get("release"),
 		Sort: values.Get("sort"), Cursor: values.Get("cursor"), Limit: defaultLibraryLimit,
 	}
-	for _, name := range []string{"query", "status", "ownership", "platformId", "sort", "cursor"} {
+	for _, name := range []string{"query", "status", "ownership", "platformId", "release", "sort", "cursor"} {
 		if values.Has(name) && strings.TrimSpace(values.Get(name)) == "" {
 			return library.Filter{}, name + " must not be empty."
 		}
@@ -221,7 +221,7 @@ func (a api) libraryOverview(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"total": overview.Total, "statuses": overview.Statuses})
+	writeJSON(w, http.StatusOK, map[string]any{"total": overview.Total, "wishlist": overview.Wishlist, "statuses": overview.Statuses})
 }
 
 type platformCountDTO struct {

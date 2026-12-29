@@ -42,15 +42,27 @@ export type LibraryStats = Schemas["LibraryStats"];
 export type LibraryPlatforms = Schemas["LibraryPlatforms"];
 /** Fields a PATCH changes; `null` removes a platform, rating or note. */
 export type LibraryPatch = Schemas["LibraryEntryPatch"];
+export const releaseStateLabels = {
+  upcoming: "Kommt noch",
+  released: "Schon erschienen",
+  undated: "Noch ohne Termin",
+} as const;
+type ReleaseState = keyof typeof releaseStateLabels;
 export interface LibraryFilters {
   /** Only titles that contain every word. */
   query?: string;
   status?: PlayStatus;
   platformId?: string;
   favorite?: "true";
+  /** The wishlist, a tab of its own beside the statuses. */
   ownership?: "wishlist";
-  /** Orders by title or release; without it each status has its own order in time, see {@link timeSort}. */
-  sort?: "title" | "release";
+  /** Only in the wishlist: whether games are still to come, out or without a date. */
+  release?: ReleaseState;
+  /**
+   * Orders by title, or the wishlist by when a game was added. Without it the wishlist follows the
+   * release and each status its own order in time, see {@link timeSort}.
+   */
+  sort?: "title" | "newest";
   cursor?: string;
 }
 /**
@@ -65,10 +77,18 @@ export function timeSort(status?: PlayStatus) {
   }
   return status && status !== "playing" ? "status_changed" : "newest";
 }
-/** The wishlist in the library, the next release first. */
-export const wishlistPath = "/library?ownership=wishlist&sort=release";
+export const wishlistPath = "/library?ownership=wishlist";
 /** Maximum length of a title search in Unicode code points, matching the API. */
 export const queryMaxLength = 200;
+function wishlistFilters({ release, sort }: Record<string, unknown>): LibraryFilters {
+  return {
+    ownership: "wishlist",
+    ...(typeof release === "string" && Object.hasOwn(releaseStateLabels, release)
+      ? { release: release as ReleaseState }
+      : {}),
+    ...(sort === "newest" ? { sort } : {}),
+  };
+}
 /**
  * Picks valid library filters from a route query and drops everything else.
  *
@@ -77,9 +97,11 @@ export const queryMaxLength = 200;
  */
 export function libraryFilters(query: Record<string, unknown>): LibraryFilters {
   const title = typeof query.query === "string" ? query.query.trim() : "";
+  const wishlist = query.ownership === "wishlist";
   return {
     ...(title && [...title].length <= queryMaxLength ? { query: title } : {}),
-    ...(typeof query.status === "string" && Object.hasOwn(statusLabels, query.status)
+    ...(wishlist ? wishlistFilters(query) : {}),
+    ...(!wishlist && typeof query.status === "string" && Object.hasOwn(statusLabels, query.status)
       ? { status: query.status as PlayStatus }
       : {}),
     ...(typeof query.platformId === "string" &&
@@ -87,8 +109,7 @@ export function libraryFilters(query: Record<string, unknown>): LibraryFilters {
       ? { platformId: query.platformId }
       : {}),
     ...(query.favorite === "true" ? { favorite: "true" as const } : {}),
-    ...(query.ownership === "wishlist" ? { ownership: "wishlist" as const } : {}),
-    ...(query.sort === "title" || query.sort === "release" ? { sort: query.sort } : {}),
+    ...(query.sort === "title" ? { sort: "title" as const } : {}),
     ...(typeof query.cursor === "string" && query.cursor.length > 0 && query.cursor.length <= 512
       ? { cursor: query.cursor }
       : {}),

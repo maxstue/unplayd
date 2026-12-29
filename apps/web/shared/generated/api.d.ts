@@ -584,6 +584,7 @@ export interface components {
         };
         LibraryOverview: {
             total: number;
+            wishlist: number;
             statuses: {
                 backlog: number;
                 playing: number;
@@ -1023,6 +1024,8 @@ export interface operations {
                 status?: components["schemas"]["PlayStatus"];
                 ownership?: components["schemas"]["Ownership"];
                 platformId?: string;
+                /** @description Only games that are still to come, already out, or without a date. A coming year alone counts as undated. */
+                release?: "upcoming" | "released" | "undated";
                 /** @description Only favorites. */
                 favorite?: "true";
                 /** @description Leaves out the wishlist. */

@@ -14,7 +14,7 @@ const statusButton = (page: Page, name: string) =>
 const ratingButton = (page: Page, value: number) =>
   page.getByRole("group", { name: "Bewertung" }).getByRole("button", { name: `${value} von 10` });
 const statusTab = (page: Page, name: string) =>
-  page.getByRole("navigation", { name: "Nach Status filtern" }).getByRole("link", { name });
+  page.getByRole("navigation", { name: "Bereiche der Bibliothek" }).getByRole("link", { name });
 
 test.beforeEach(async ({ context, request }) => {
   await request.post(`${fixture}/reset`);
@@ -1248,30 +1248,35 @@ test("the wishlist shows when its games come out", async ({ page, request }) => 
   await expect(row.getByRole("listitem")).toHaveCount(1);
   await expect(row.getByRole("listitem")).toContainText("1. Quartal 2099");
   await row.getByRole("link", { name: "Mehr anzeigen: Deine Wunschliste" }).click();
-  const wishlist = page.getByRole("button", { name: "Wunschliste" });
-  await expect(wishlist).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByRole("button", { name: "Erscheinung" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
+  const tabs = page.getByRole("navigation", { name: "Bereiche der Bibliothek" });
+  await expect(tabs.getByRole("link", { name: "Wunschliste 2" })).toHaveAttribute(
+    "aria-current",
+    "page",
   );
-  await expect(page.getByRole("heading", { level: 2 })).toHaveText([
-    "Kommt 2099",
-    "Erschienen 2025",
-  ]);
+  await expect(tabs.getByRole("link", { name: "Wunschliste 2" })).toBeInViewport({ ratio: 1 });
   const games = page.getByRole("article");
   await expect(games).toHaveCount(2);
   await expect(games.first()).toContainText("1.\u00a0Quartal 2099");
+  // The wishlist is one list; what to see is up to the filter.
+  await expect(page.getByRole("heading", { level: 2 })).toHaveCount(0);
+  await page.getByLabel("Termin").selectOption("Schon erschienen");
+  await expect(games).toHaveCount(1);
   await games
-    .last()
     .getByRole("link", { name: /Hades II/ })
     .first()
     .click();
-  await expect(page.getByText("Erschienen am 25. September 2025")).toBeVisible();
+  await expect(page.getByText("Erschienen am 25. September 2025").last()).toBeVisible();
   await page.getByRole("link", { name: "Zurück zur Bibliothek" }).click();
-  // Without the filter the owned game is back, and its shelf says that it has no date.
-  await wishlist.click();
+  await expect(page.getByLabel("Termin")).toHaveValue("released");
+  await page.getByRole("link", { name: "Filter zurücksetzen" }).click();
+  await expect(games).toHaveCount(2);
+  await page.getByRole("button", { name: "Hinzugefügt" }).click();
+  await expect(page).toHaveURL(/ownership=wishlist&sort=newest$/);
+  // Another tab has its own order and no filter by release.
+  await tabs.getByRole("link", { name: "Alle" }).click();
+  await expect(page).toHaveURL(/\/library$/);
   await expect(games).toHaveCount(3);
-  await expect(page.getByRole("heading", { name: "Noch ohne Termin" })).toBeVisible();
+  await expect(page.getByLabel("Termin")).toHaveCount(0);
 });
 
 /** Records for each page change whether the cover of a game flew from one page to the other. */

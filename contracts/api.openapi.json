@@ -500,6 +500,16 @@
             }
           },
           {
+            "name": "release",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["upcoming", "released", "undated"]
+            },
+            "description": "Only games that are still to come, already out, or without a date. A coming year alone counts as undated."
+          },
+          {
             "name": "favorite",
             "in": "query",
             "required": false,
@@ -1832,6 +1842,10 @@
             "type": "integer",
             "minimum": 0
           },
+          "wishlist": {
+            "type": "integer",
+            "minimum": 0
+          },
           "statuses": {
             "type": "object",
             "additionalProperties": false,
@@ -1860,7 +1874,7 @@
             "required": ["backlog", "playing", "paused", "completed", "dropped"]
           }
         },
-        "required": ["total", "statuses"]
+        "required": ["total", "wishlist", "statuses"]
       },
       "LibraryStats": {
         "type": "object",

@@ -264,25 +264,26 @@ WHERE e.user_id = $1
   AND ($2::text IS NULL OR e.status = $2)
   AND ($3::text IS NULL OR e.ownership = $3)
   AND ($4::uuid IS NULL OR e.platform_id = $4)
-  AND (NOT $5::boolean OR e.favorite)
-  AND (NOT $6::boolean OR e.ownership <> 'wishlist')
-  AND g.title ILIKE ALL($7::text[])
-  AND ($8::uuid IS NULL OR CASE $9::text
-       WHEN 'title' THEN (lower(left(g.title, 32)), e.id) > (lower($10::text), $8::uuid)
+  AND ($5::text IS NULL OR release_state(g.release_date, g.release_precision) = $5)
+  AND (NOT $6::boolean OR e.favorite)
+  AND (NOT $7::boolean OR e.ownership <> 'wishlist')
+  AND g.title ILIKE ALL($8::text[])
+  AND ($9::uuid IS NULL OR CASE $10::text
+       WHEN 'title' THEN (lower(left(g.title, 32)), e.id) > (lower($11::text), $9::uuid)
        WHEN 'release' THEN (release_order(g.release_date, g.release_precision), e.id)
-            > (release_order($11::date, $12::text), $8::uuid)
-       WHEN 'oldest' THEN (e.created_at, e.id) > ($13::timestamptz, $8::uuid)
-       WHEN 'status_changed' THEN (coalesce(e.status_changed_at, 'epoch'), e.id) < ($13::timestamptz, $8::uuid)
-       ELSE (e.created_at, e.id) < ($13::timestamptz, $8::uuid)
+            > (release_order($12::date, $13::text), $9::uuid)
+       WHEN 'oldest' THEN (e.created_at, e.id) > ($14::timestamptz, $9::uuid)
+       WHEN 'status_changed' THEN (coalesce(e.status_changed_at, 'epoch'), e.id) < ($14::timestamptz, $9::uuid)
+       ELSE (e.created_at, e.id) < ($14::timestamptz, $9::uuid)
        END)
-ORDER BY CASE WHEN $9 = 'title' THEN lower(left(g.title, 32)) END,
-         CASE WHEN $9 = 'release' THEN release_order(g.release_date, g.release_precision) END,
-         CASE WHEN $9 = 'oldest' THEN e.created_at END,
-         CASE $9 WHEN 'newest' THEN e.created_at
+ORDER BY CASE WHEN $10 = 'title' THEN lower(left(g.title, 32)) END,
+         CASE WHEN $10 = 'release' THEN release_order(g.release_date, g.release_precision) END,
+         CASE WHEN $10 = 'oldest' THEN e.created_at END,
+         CASE $10 WHEN 'newest' THEN e.created_at
                     WHEN 'status_changed' THEN coalesce(e.status_changed_at, 'epoch') END DESC,
-         CASE WHEN $9 IN ('title', 'release', 'oldest') THEN e.id END,
+         CASE WHEN $10 IN ('title', 'release', 'oldest') THEN e.id END,
          e.id DESC
-LIMIT $14
+LIMIT $15
 `
 
 type ListEntriesParams struct {
@@ -290,6 +291,7 @@ type ListEntriesParams struct {
 	Status         *string
 	Ownership      *string
 	PlatformID     *string
+	ReleaseState   *string
 	FavoritesOnly  bool
 	PlayableOnly   bool
 	TitlePatterns  []string
@@ -331,6 +333,7 @@ func (q *Queries) ListEntries(ctx context.Context, arg ListEntriesParams) ([]Lis
 		arg.Status,
 		arg.Ownership,
 		arg.PlatformID,
+		arg.ReleaseState,
 		arg.FavoritesOnly,
 		arg.PlayableOnly,
 		arg.TitlePatterns,
@@ -752,12 +755,16 @@ func (q *Queries) RatingCounts(ctx context.Context, userID string) ([]RatingCoun
 }
 
 const statusCounts = `-- name: StatusCounts :many
-SELECT status, count(*) AS games FROM library_entries WHERE user_id = $1 GROUP BY status
+SELECT status, count(*) AS games, count(*) FILTER (WHERE ownership = 'wishlist') AS wished
+FROM library_entries
+WHERE user_id = $1
+GROUP BY status
 `
 
 type StatusCountsRow struct {
 	Status string
 	Games  int64
+	Wished int64
 }
 
 func (q *Queries) StatusCounts(ctx context.Context, userID string) ([]StatusCountsRow, error) {
@@ -769,7 +776,7 @@ func (q *Queries) StatusCounts(ctx context.Context, userID string) ([]StatusCoun
 	var items []StatusCountsRow
 	for rows.Next() {
 		var i StatusCountsRow
-		if err := rows.Scan(&i.Status, &i.Games); err != nil {
+		if err := rows.Scan(&i.Status, &i.Games, &i.Wished); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

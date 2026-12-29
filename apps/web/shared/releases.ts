@@ -4,7 +4,8 @@ import type { LibraryEntryView } from "./library";
 
 type Release = components["schemas"]["Release"];
 /** Whether a game is out; one with a vague date only once its month, quarter or year is over. */
-export const isReleased = ({ date }: Release, now: Date) => date <= dayKey(now);
+export const isReleased = ({ date, precision }: Release, now: Date) =>
+  precision === "day" ? date <= dayKey(now) : date < dayKey(now);
 /**
  * Writes a release date as exactly as it is known, such as „4. März“, „März 2027“, „1. Quartal 2027“
  * or „2027“. A day of the current year goes without the year.

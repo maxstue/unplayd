@@ -202,6 +202,9 @@ func TestReleaseIsAsExactAsKnown(t *testing.T) {
 			var want *catalog.Release
 			if tc.want != "" {
 				want = &catalog.Release{Date: time.Date(2027, 3, 31, 0, 0, 0, 0, time.UTC), Precision: tc.want}
+				if tc.name == "unknown format" {
+					want.Date = time.Date(2027, 12, 31, 0, 0, 0, 0, time.UTC)
+				}
 			}
 			if !reflect.DeepEqual(games[0].Release, want) {
 				t.Fatalf("release = %+v, want %+v", games[0].Release, want)

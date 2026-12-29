@@ -403,7 +403,7 @@ func (g igdbGame) release() *catalog.Release {
 	if slices.Contains(formats, toBeDetermined) {
 		return nil
 	}
-	return &catalog.Release{Date: date, Precision: catalog.PrecisionYear}
+	return &catalog.Release{Date: time.Date(date.Year(), time.December, 31, 0, 0, 0, 0, time.UTC), Precision: catalog.PrecisionYear}
 }
 
 // changedAt returns when the game or one of its release dates last changed, or

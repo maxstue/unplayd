@@ -8,7 +8,7 @@ import {
   type LibraryStats,
   type PlayStatus,
 } from "#shared/library";
-import { countEvenings, evenings, eveningsBy, mostPlayed } from "#shared/timeline";
+import { countPlayedDays, playedDays, playedDaysBy, mostPlayed } from "#shared/timeline";
 definePageMeta({ middleware: "auth" });
 useHead({ title: "Statistik · Unplayd" });
 const route = useRoute();
@@ -80,11 +80,11 @@ const averageRating = computed(() => {
     : "";
 });
 const yearSummary = computed(() => {
-  const count = countEvenings(events.value ?? []);
-  return count ? `${capitalize(evenings(count))} gespielt.` : "";
+  const count = countPlayedDays(events.value ?? []);
+  return count ? `${capitalize(playedDays(count))}.` : "";
 });
 const months = computed(() =>
-  eveningsBy(events.value ?? [], 12, (date) => date.getMonth()).map((count, month) => {
+  playedDaysBy(events.value ?? [], 12, (date) => date.getMonth()).map((count, month) => {
     const date = new Date(year.value, month, 1);
     return {
       label: date.toLocaleDateString("de", { month: "short" }).slice(0, 3),
@@ -94,7 +94,7 @@ const months = computed(() =>
   }),
 );
 const weekdays = computed(() =>
-  eveningsBy(events.value ?? [], 7, (date) => (date.getDay() + 6) % 7).map((count, day) => {
+  playedDaysBy(events.value ?? [], 7, (date) => (date.getDay() + 6) % 7).map((count, day) => {
     // 1 January 2024 was a Monday.
     const date = new Date(2024, 0, 1 + day);
     return {
@@ -167,8 +167,8 @@ const favorites = computed(() => mostPlayed(events.value ?? [], 5));
       <p v-else-if="!yearSummary" class="mt-1 text-muted-foreground">
         {{
           year === thisYear
-            ? "Noch kein Abend eingetragen. Trag auf der Übersicht ein, was du gespielt hast."
-            : "Aus diesem Jahr gibt es keine Abende."
+            ? "Noch keine gespielten Tage. Trag auf der Übersicht ein, was du gespielt hast."
+            : "Aus diesem Jahr gibt es keine gespielten Tage."
         }}
       </p>
       <template v-else>
@@ -177,11 +177,11 @@ const favorites = computed(() => mostPlayed(events.value ?? [], 5));
           class="mt-6 grid grid-cols-[minmax(0,12fr)_minmax(0,7fr)] gap-x-[clamp(2rem,6vw,5rem)] gap-y-12 max-tablet:grid-cols-1"
         >
           <section aria-labelledby="stats-months">
-            <h3 id="stats-months">Abende im Monat</h3>
+            <h3 id="stats-months">Gespielte Tage pro Monat</h3>
             <ColumnChart :columns="months" />
           </section>
           <section aria-labelledby="stats-weekdays">
-            <h3 id="stats-weekdays">Abende nach Wochentag</h3>
+            <h3 id="stats-weekdays">Gespielte Tage nach Wochentag</h3>
             <ColumnChart :columns="weekdays" />
           </section>
         </div>
@@ -200,7 +200,9 @@ const favorites = computed(() => mostPlayed(events.value ?? [], 5));
                   class="transition-transform duration-250 can-hover:group-hover/cover:-translate-y-1.5"
                 />
                 <strong class="mt-2 block font-strong wrap-anywhere">{{ game.title }}</strong>
-                <span class="text-sm text-muted-foreground">{{ capitalize(evenings(count)) }}</span>
+                <span class="text-sm text-muted-foreground">{{
+                  capitalize(playedDays(count))
+                }}</span>
               </NuxtLink>
             </li>
           </ol>

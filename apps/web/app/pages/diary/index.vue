@@ -1,16 +1,16 @@
 <script setup lang="ts">
 import { capitalize, inWords } from "#shared/dates";
-import { countEvenings, evenings, groupRuns } from "#shared/timeline";
+import { countPlayedDays, playedDays, groupRuns } from "#shared/timeline";
 definePageMeta({ middleware: "auth" });
 useHead({ title: "Tagebuch · Unplayd" });
 const route = useRoute();
 const { events, failed, refresh, remove, now, year, thisYear } = useYearTimeline();
 const finished = computed(() => (events.value ?? []).filter(({ kind }) => kind === "completed"));
 const summary = computed(() => {
-  const count = countEvenings(events.value ?? []);
+  const count = countPlayedDays(events.value ?? []);
   const games =
     finished.value.length === 1 ? "ein Spiel" : `${inWords(finished.value.length)} Spiele`;
-  return [`${capitalize(evenings(count))} gespielt`, finished.value.length && `${games} geschafft`]
+  return [capitalize(playedDays(count)), finished.value.length && `${games} geschafft`]
     .filter(Boolean)
     .join(", ");
 });
@@ -53,7 +53,7 @@ const monthName = (month: number) =>
       <p v-if="!events.length" class="state-message">
         <template v-if="year === thisYear"
           >Noch steht hier nichts. Trag auf der <NuxtLink to="/dashboard">Übersicht</NuxtLink> ein,
-          was du heute gespielt hast. Statuswechsel kommen von selbst dazu.</template
+          was du gespielt hast. Statuswechsel kommen von selbst dazu.</template
         ><template v-else>Aus diesem Jahr gibt es keine Einträge.</template>
       </p>
       <section
@@ -66,8 +66,8 @@ const monthName = (month: number) =>
           <h2 :id="`month-${month}`" class="scroll-mt-4 text-heading tracking-[-0.045em]">
             {{ monthName(month) }}
           </h2>
-          <span v-if="countEvenings(items)" class="text-stage-foreground">{{
-            evenings(countEvenings(items))
+          <span v-if="countPlayedDays(items)" class="text-stage-foreground">{{
+            playedDays(countPlayedDays(items))
           }}</span>
         </div>
         <ul>

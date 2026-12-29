@@ -268,16 +268,16 @@ function filter(key: "status" | "platformId" | "favorite" | "release" | "sort", 
       class="flex flex-wrap gap-x-6 max-phone:justify-between max-phone:gap-x-2"
     >
       <NuxtLink
-        v-for="tab in tabs"
-        :key="tab.label"
-        :to="tab.to"
+        v-for="item in tabs"
+        :key="item.label"
+        :to="item.to"
         class="page-tab max-phone:text-base"
-        :aria-current="tab.current ? 'page' : undefined"
-        >{{ tab.label }}
+        :aria-current="item.current ? 'page' : undefined"
+        >{{ item.label }}
         <span
-          v-if="tab.count !== undefined"
+          v-if="item.count !== undefined"
           class="text-sm font-normal tracking-normal max-phone:sr-only"
-          >{{ tab.count }}</span
+          >{{ item.count }}</span
         ></NuxtLink
       >
     </nav>

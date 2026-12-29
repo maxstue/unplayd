@@ -80,6 +80,19 @@ const entry = computed<LibraryEntryView | null>({
     writtenEntry.value = value;
   },
 });
+// The page is kept, so discarding edits on leaving has to reset their form.
+const reviewKey = ref(0);
+function discard() {
+  reviewKey.value++;
+  settle(true);
+}
+useReturn(async () => {
+  void timeline.refresh();
+  await refresh();
+  if (!entryBusy.value) {
+    writtenEntry.value = undefined;
+  }
+});
 // Start after hydration: the days of a timeline depend on the browser's time zone.
 const now = ref<Date>();
 onMounted(() => {
@@ -390,7 +403,7 @@ useCommands(() => {
         </p>
       </div>
     </header>
-    <output v-if="status === 'idle' || status === 'pending'" class="state-message">
+    <output v-if="!detail && (status === 'idle' || status === 'pending')" class="state-message">
       Spieldetails werden geladen …
     </output>
     <div v-else-if="error" role="alert" class="state-message">
@@ -488,6 +501,7 @@ useCommands(() => {
         <PersonalReview
           v-if="canWritePersonal"
           ref="review"
+          :key="reviewKey"
           :rating="entry?.rating ?? null"
           :note="entry?.note ?? null"
           :disabled="entryBusy || saving"
@@ -509,6 +523,6 @@ useCommands(() => {
       </button>
     </template>
     <RemoveGameDialog :entry="removeTarget" @cancel="cancelRemove()" @confirm="remove()" />
-    <UnsavedNoteDialog :open="asking" @stay="settle(false)" @leave="settle(true)" />
+    <UnsavedNoteDialog :open="asking" @stay="settle(false)" @leave="discard()" />
   </section>
 </template>

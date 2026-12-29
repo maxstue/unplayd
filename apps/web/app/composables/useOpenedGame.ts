@@ -3,8 +3,6 @@ export interface OpenedGame {
   id: string;
   title: string;
   coverUrl: string | null;
-  /** The cover that was opened, among all on the page; none when opened by its title. */
-  cover?: string;
 }
 
 /**

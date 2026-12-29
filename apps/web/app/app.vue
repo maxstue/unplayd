@@ -21,11 +21,18 @@ const section = computed(() => {
 });
 // Tells screen readers about a new page, which loads without the browser announcing it.
 const { message: pageAnnouncement } = useRouteAnnouncer();
-// Lists stay as they were while a game is open, so its cover can travel back to its place. They hold
+// Pages stay as they were while a game is open, so its cover can travel back to its place. They hold
 // the user's games, so signing out drops them.
-const keptPages = computed(() => ({
-  include: signedIn.value ? ["dashboard", "library", "[chart]", "index", "stats"] : [],
-}));
+const pagesWithGames = [
+  "dashboard",
+  "library",
+  "[chart]",
+  "next-game",
+  "index",
+  "stats",
+  "[gameId]",
+];
+const keptPages = computed(() => ({ include: signedIn.value ? pagesWithGames : [], max: 10 }));
 const knownEntries = useKnownEntries();
 const knownFavorites = useKnownFavorites();
 const diaryNotes = useDiaryNotes();

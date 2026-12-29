@@ -16,6 +16,8 @@ Object.assign(globalThis, {
   useId: vue.useId,
   onBeforeUnmount: vue.onBeforeUnmount,
   useOpenedGame: () => vue.ref(null),
+  useTravellingCover: () => ({ game: vue.ref(null), covers: vue.ref({}) }),
+  onDeactivated: vue.onDeactivated,
   useGameSearch,
   useGameSuggestions,
 });

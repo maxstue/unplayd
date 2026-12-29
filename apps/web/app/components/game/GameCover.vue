@@ -27,18 +27,31 @@ const fallbacks: Record<Variant, string> = {
 };
 const root = useTemplateRef<HTMLElement>("root");
 const openedGame = useOpenedGame();
-// A page may show a game twice, and a name used twice cancels the whole view transition. So among
-// the covers inside links only the one opened last has its name, on the way there and back.
-const cover = useId();
+const { game: travelling, covers } = useTravellingCover();
+// The cover on a game's own page is never inside a link and always has the name. Elsewhere only the
+// cover the game was opened from has it, and only while that game opens or closes.
+const id = useId();
 const linked = ref(true);
-const named = computed(() => !linked.value || openedGame.value?.cover === cover);
+const named = computed(
+  () =>
+    !linked.value ||
+    (!!props.travels && travelling.value === props.travels && covers.value[props.travels] === id),
+);
 onMounted(() => {
-  const link = root.value?.closest("a");
-  linked.value = !!link;
-  link?.addEventListener("click", ({ metaKey, ctrlKey, shiftKey, altKey }) => {
+  // `data-game` surrounds a cover and all links that open its game.
+  const area = root.value?.closest<HTMLElement>("[data-game]") ?? root.value?.closest("a");
+  linked.value = !!area;
+  area?.addEventListener("click", ({ target, metaKey, ctrlKey, shiftKey, altKey }) => {
+    const { travels } = props;
+    const link = (target as Element).closest("a")?.getAttribute("href");
     // With a modifier key the game opens in a new tab or window and this page stays.
-    if (props.travels && !(metaKey || ctrlKey || shiftKey || altKey)) {
-      openedGame.value = { id: props.travels, title: props.title, coverUrl: props.src, cover };
+    if (
+      travels &&
+      link?.startsWith(`/games/${travels}`) &&
+      !(metaKey || ctrlKey || shiftKey || altKey)
+    ) {
+      covers.value[travels] = id;
+      openedGame.value = { id: travels, title: props.title, coverUrl: props.src };
     }
   });
 });

@@ -6,7 +6,7 @@ import { onActivated, onDeactivated } from "vue";
  *
  * @param callback - Runs on every return.
  */
-export function useReturn(callback: () => void) {
+export function useReturn(callback: () => unknown) {
   let left = false;
   onDeactivated(() => {
     left = true;

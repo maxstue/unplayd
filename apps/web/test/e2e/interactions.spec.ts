@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { test } from "./hydrated-test";
 
 const knight = "10000000-0000-4000-8000-000000000001";
@@ -1229,6 +1229,147 @@ test("a list of new games loads on while scrolling and keeps the place", async (
   await page.getByRole("link", { name: "Zurück zu „Neu erschienen“" }).click();
   await expect(games).toHaveCount(30);
   await expect(last).toBeInViewport();
+});
+
+/** Records for each page change whether the cover of a game flew from one page to the other. */
+async function recordFlights(page: Page) {
+  await page.addInitScript(() => {
+    const flights: string[] = [];
+    Object.assign(window, { flights });
+    const start = document.startViewTransition.bind(document);
+    document.startViewTransition = (update) => {
+      const transition = start(update);
+      void transition.ready.then(() => {
+        const parts = document
+          .getAnimations()
+          .map(({ effect }) => (effect as KeyframeEffect).pseudoElement ?? "");
+        const flown = parts
+          .map((part) => /-old\((cover-.+)\)/.exec(part)?.[1])
+          .filter((name) => name && parts.includes(`::view-transition-new(${name})`));
+        flights.push([...new Set(flown)].join(" "));
+      });
+      return transition;
+    };
+  });
+  return () => page.evaluate(() => (window as unknown as { flights: string[] }).flights);
+}
+
+const flightsFrom: {
+  from: string;
+  url: string;
+  open: (page: Page) => Locator;
+  prepare?: (page: Page) => Promise<unknown>;
+  playing?: boolean;
+}[] = [
+  {
+    from: "the current game",
+    url: "/dashboard",
+    playing: true,
+    open: (page) => page.getByRole("link", { name: "Hollow Knight öffnen" }),
+  },
+  {
+    from: "the search results",
+    url: "/dashboard?query=Hollow",
+    open: (page) =>
+      page
+        .getByRole("listitem")
+        .getByRole("link", { name: /Hollow Knight/ })
+        .first(),
+  },
+  {
+    from: "the library",
+    url: "/library",
+    open: (page) => page.getByRole("link", { name: /Hollow Knight/ }).first(),
+  },
+  {
+    from: "a list of games",
+    url: "/charts/recent",
+    open: (page) => page.getByRole("link", { name: /Neuheit 5/ }),
+  },
+  {
+    from: "a title in the diary",
+    url: "/diary",
+    playing: true,
+    open: (page) => page.getByRole("main").getByRole("link", { name: "Hollow Knight" }).first(),
+  },
+  {
+    from: "the statistics",
+    url: "/diary/stats",
+    playing: true,
+    open: (page) => page.getByRole("link", { name: /^Hollow Knight/ }),
+  },
+  {
+    from: "the waiting games",
+    url: "/next-game",
+    open: (page) => page.getByRole("listitem").getByRole("link", { name: /Hollow Knight/ }),
+  },
+  {
+    from: "the drawn game",
+    url: "/next-game",
+    prepare: (page) => page.getByRole("button", { name: "Würfeln", exact: true }).click(),
+    open: (page) => page.getByRole("link", { name: "Spieldetails" }),
+  },
+];
+for (const { from, url, open, prepare, playing } of flightsFrom) {
+  test(`the cover flies from ${from} to its page and back`, async ({ page, request }) => {
+    await request.post(`${fixture}/config`, { data: { showCharts: true } });
+    if (playing) {
+      await startKnight(request);
+    }
+    const flights = await recordFlights(page);
+    await page.goto(url);
+    await prepare?.(page);
+    const game = /games\/([^?]+)/.exec((await open(page).getAttribute("href")) ?? "")?.[1];
+    await open(page).click();
+    await expect.poll(flights).toEqual([`cover-${game}`]);
+    await expect(page.getByRole("heading", { name: "Deine Bewertung" })).toBeVisible();
+    await page.getByRole("link", { name: /^Zurück/ }).click();
+    await expect.poll(flights).toEqual([`cover-${game}`, `cover-${game}`]);
+    await expect(open(page)).toBeVisible();
+    // The browser's own buttons take the same way.
+    await page.goForward();
+    await expect.poll(async () => (await flights()).at(2)).toBe(`cover-${game}`);
+    await page.goBack();
+    await expect.poll(async () => (await flights()).at(3)).toBe(`cover-${game}`);
+  });
+}
+
+test("the cover of a related game flies there and back", async ({ page }) => {
+  const flights = await recordFlights(page);
+  await page.goto("/library");
+  await page
+    .getByRole("link", { name: /Hollow Knight/ })
+    .first()
+    .click();
+  const related = page
+    .getByRole("region", { name: /Editionen/ })
+    .getByRole("link")
+    .first();
+  const id = /games\/([^?]+)/.exec((await related.getAttribute("href")) ?? "")?.[1];
+  await related.click();
+  await expect.poll(async () => (await flights()).at(1)).toBe(`cover-${id}`);
+  await page.goBack();
+  await expect.poll(async () => (await flights()).at(2)).toBe(`cover-${id}`);
+  await page.goBack();
+  await expect.poll(async () => (await flights()).at(3)).toBe(`cover-${knight}`);
+});
+
+test("a discarded note is gone when the user comes back to the game", async ({ page }) => {
+  await page.goto("/library");
+  await page
+    .getByRole("link", { name: /Hollow Knight/ })
+    .first()
+    .click();
+  const note = page.getByRole("textbox", { name: "Persönliche Notiz" });
+  await note.fill("Entwurf");
+  await page.getByRole("link", { name: "Zurück zur Bibliothek" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /verwerfen|verlassen/i })
+    .click();
+  await expect(page).toHaveURL(/\/library$/);
+  await page.goForward();
+  await expect(note).toHaveValue("");
 });
 
 test("the opened cover travels to the game page and back to its place", async ({

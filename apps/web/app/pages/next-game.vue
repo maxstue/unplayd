@@ -4,10 +4,12 @@ import {
   libraryFilters,
   ownershipLabels,
   platformLabel,
+  type LibraryEntryView,
   type LibraryPageView,
   type LibraryPlatforms,
   type NextGameView,
 } from "#shared/library";
+import type { GameDetailView } from "#shared/catalog";
 import { inWords } from "#shared/dates";
 import { waiting } from "#shared/timeline";
 import type { NextGameTransport } from "~/composables/useNextGame";
@@ -67,6 +69,28 @@ const { data: backlog, refresh: refreshBacklog } = useLazyFetch<LibraryPageView>
     limit: 24,
     platformId: platformId.value,
   })),
+});
+useReturn(async () => {
+  void refreshPlatforms();
+  void refreshBacklog();
+  const drawn = entry.value;
+  if (!drawn) {
+    return;
+  }
+  const detail = await $fetch<GameDetailView>(`/api/games/${drawn.gameId}`).catch(() => null);
+  if (detail && entry.value === drawn) {
+    const { game, libraryEntry } = detail;
+    // Its page may have changed it; a game that is no longer up for playing makes room for the die.
+    entry.value =
+      libraryEntry && ["backlog", "playing", "completed"].includes(libraryEntry.status)
+        ? { ...libraryEntry, game }
+        : undefined;
+  }
+});
+// The entrance of a drawn game plays once, not again on return.
+const seen = ref<LibraryEntryView | null>();
+onDeactivated(() => {
+  seen.value = entry.value;
 });
 // What was finished while the drawn game waited.
 const { events: since } = useTimeline(
@@ -276,12 +300,14 @@ async function startGame() {
         <article
           v-else-if="entry"
           :key="entry.gameId"
-          class="relative grid grid-cols-[minmax(9rem,15rem)_minmax(0,1fr)] items-center gap-[clamp(1.125rem,3vw,2.5rem)] aria-busy:opacity-45 motion-safe:animate-reveal-game motion-safe:transition-opacity motion-safe:duration-200 max-phablet:grid-cols-[6.5rem_minmax(0,1fr)] max-phablet:items-start max-phablet:gap-4"
+          class="relative grid grid-cols-[minmax(9rem,15rem)_minmax(0,1fr)] items-center gap-[clamp(1.125rem,3vw,2.5rem)] aria-busy:opacity-45 motion-safe:transition-opacity motion-safe:duration-200 max-phablet:grid-cols-[6.5rem_minmax(0,1fr)] max-phablet:items-start max-phablet:gap-4"
+          data-game
+          :class="{ 'motion-safe:animate-reveal-game': entry.gameId !== seen?.gameId }"
           :aria-busy="drawing || starting || completing"
           aria-labelledby="next-game-title"
         >
           <span
-            v-if="started"
+            v-if="started && !(entry.gameId === seen?.gameId && seen.status === 'playing')"
             class="pointer-events-none absolute top-[45%] left-1/2 hidden motion-safe:block"
             aria-hidden="true"
           >
@@ -292,7 +318,12 @@ async function startGame() {
               :style="{ '--piece': piece }"
             />
           </span>
-          <GameCover :src="entry.game.coverUrl" :title="entry.game.title" variant="hero" />
+          <GameCover
+            :src="entry.game.coverUrl"
+            :title="entry.game.title"
+            variant="hero"
+            :travels="entry.gameId"
+          />
           <div class="*:not-first:mt-3">
             <p class="text-sm text-stage-foreground">
               {{ completed ? "Abgeschlossen" : started ? "Jetzt aktiv" : "Der Würfel sagt" }}

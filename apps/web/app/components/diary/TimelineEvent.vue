@@ -28,6 +28,7 @@ const dayName = computed(() =>
 
 <template>
   <li
+    :data-game="withinGame ? undefined : ''"
     class="group/event hairline relative grid gap-x-[clamp(0.75rem,2vw,1.5rem)] py-4"
     :class="[
       withinGame

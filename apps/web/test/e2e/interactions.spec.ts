@@ -1745,7 +1745,11 @@ async function underlinePath(page: Page, open: () => Promise<unknown>) {
     follow();
   });
   await open();
-  await page.waitForTimeout(700);
+  await page.waitForFunction(() => {
+    const { path } = window as unknown as { path: number[] };
+    const rest = path.at(-1);
+    return rest !== path[0] && path.slice(-10).every((left) => left === rest);
+  });
   return page.evaluate(() => (window as unknown as { path: number[] }).path);
 }
 

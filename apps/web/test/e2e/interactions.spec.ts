@@ -1800,3 +1800,63 @@ for (const [from, url, tab] of [
       .toBe(1);
   });
 }
+
+test("returning to the next-game shelf restores its horizontal position", async ({ page }) => {
+  await page.route(
+    /\/api\/library\?.*[?&]sort=oldest|\/api\/library\?sort=oldest/,
+    async (route) => {
+      const response = await route.fetch();
+      const list = await response.json();
+      const item = list.items[0];
+      const others = Array.from({ length: 24 }, (_, index) => {
+        const id = `other-${index}`;
+        return { ...item, gameId: id, game: { ...item.game, id, title: id } };
+      });
+      await route.fulfill({ response, json: { ...list, items: [...others, item] } });
+    },
+  );
+  await page.goto("/dashboard");
+  await page
+    .getByRole("navigation", { name: "Hauptnavigation" })
+    .getByText("Nächstes Spiel")
+    .click();
+  const shelf = page.getByRole("region", { name: "So lange warten sie" }).locator("ul");
+  const cover = shelf.locator(`a[href^="/games/${knight}?"]`);
+  await cover.scrollIntoViewIfNeeded();
+  const left = await shelf.evaluate((element) => element.scrollLeft);
+  expect(left).toBeGreaterThan(0);
+  await cover.click();
+  await page.getByRole("link", { name: "Zurück zur Spielauswahl" }).click();
+  await expect.poll(() => shelf.evaluate((element) => element.scrollLeft)).toBe(left);
+  await expect(cover).toBeInViewport();
+});
+
+test("the top-level navigation keeps live content clickable during its slide", async ({ page }) => {
+  await page.addInitScript(() => {
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (...args) {
+      const animation = animate.apply(this, args);
+      if (this.matches("main")) {
+        animation.pause();
+        animation.currentTime = 0;
+      }
+      return animation;
+    };
+  });
+  await page.goto("/dashboard");
+  const tabs = page.getByRole("navigation", { name: "Hauptnavigation" });
+  await tabs.getByText("Bibliothek").click();
+  const main = page.locator("main");
+  await expect(main).not.toHaveCSS("transform", "none");
+  await expect(main).toHaveCSS("opacity", "1");
+  const input = main.locator("input").first();
+  await input.click();
+  await expect(input).toBeFocused();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    await page.evaluate(() => innerWidth),
+  );
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await tabs.getByText("Tagebuch").click();
+  await expect(page).toHaveURL(/\/diary$/);
+  await expect(main).toHaveCSS("transform", "none");
+});

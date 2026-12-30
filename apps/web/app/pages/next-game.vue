@@ -70,7 +70,15 @@ const { data: backlog, refresh: refreshBacklog } = useLazyFetch<LibraryPageView>
     platformId: platformId.value,
   })),
 });
+const backlogShelf = useTemplateRef<HTMLElement>("backlogShelf");
+let shelfLeft = 0;
+onBeforeRouteLeave(() => {
+  shelfLeft = backlogShelf.value?.scrollLeft ?? 0;
+});
 useReturn(async () => {
+  if (backlogShelf.value) {
+    backlogShelf.value.scrollLeft = shelfLeft;
+  }
   void refreshPlatforms();
   void refreshBacklog();
   const drawn = entry.value;
@@ -393,7 +401,7 @@ async function startGame() {
       <p class="mb-4 text-stage-foreground">
         Links wartet am längsten. Die Chance ist für alle gleich.
       </p>
-      <ul class="relative -mx-4 -mt-1.5 flex overflow-x-auto px-4 pt-1.5 pb-2">
+      <ul ref="backlogShelf" class="relative -mx-4 -mt-1.5 flex overflow-x-auto px-4 pt-1.5 pb-2">
         <li v-for="item in backlog.items" :key="item.gameId" class="w-26 flex-none max-phone:w-22">
           <NuxtLink
             :to="{ path: `/games/${item.gameId}`, query: { returnTo: route.fullPath } }"

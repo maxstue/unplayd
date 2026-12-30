@@ -119,11 +119,12 @@ watch(userId, (current, previous) => {
     </header>
     <main
       id="main-content"
-      ref="main"
       class="page-width flex-1 pt-6 pb-16 [view-transition-name:page] focus:outline-none max-tablet:pt-3 max-tablet:pb-10"
       tabindex="-1"
     >
-      <NuxtPage :keepalive="keptPages" />
+      <div ref="navigationContent" data-navigation-content>
+        <NuxtPage :keepalive="keptPages" />
+      </div>
     </main>
     <footer class="py-6 text-sm text-muted-foreground">
       <div class="page-width flex items-center justify-between gap-4">

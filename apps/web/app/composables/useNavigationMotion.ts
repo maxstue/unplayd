@@ -1,6 +1,6 @@
 /** Move the live page and the desktop underline in tab order. */
 export function useNavigationMotion(index: () => number) {
-  const main = useTemplateRef<HTMLElement>("main");
+  const navigationContent = useTemplateRef<HTMLElement>("navigationContent");
   const tabs = useTemplateRef<HTMLElement>("tabs");
   watch(index, async (to, from, onCleanup) => {
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -12,10 +12,15 @@ export function useNavigationMotion(index: () => number) {
     const oldLine = tabs.value?.querySelector("[data-indicator]")?.getBoundingClientRect();
     await nextTick();
     const easing = "cubic-bezier(0.2, 0.8, 0.2, 1)";
-    const content = main.value;
+    const content = navigationContent.value;
     if (content) {
+      const offset = to > from ? 8 : -8;
+      // Opposite margins move the content without resizing it or re-anchoring the page backdrop.
       const slide = content.animate(
-        [{ transform: `translateX(${to > from ? 8 : -8}px)` }, { transform: "none" }],
+        [
+          { marginLeft: `${offset}px`, marginRight: `${-offset}px` },
+          { marginLeft: "0px", marginRight: "0px" },
+        ],
         {
           duration: 180,
           easing,

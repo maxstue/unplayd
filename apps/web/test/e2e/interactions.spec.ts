@@ -1836,7 +1836,7 @@ test("the top-level navigation keeps live content clickable during its slide", a
     const animate = Element.prototype.animate;
     Element.prototype.animate = function (...args) {
       const animation = animate.apply(this, args);
-      if (this.matches("main")) {
+      if (this.matches("[data-navigation-content]")) {
         animation.pause();
         animation.currentTime = 0;
       }
@@ -1847,7 +1847,21 @@ test("the top-level navigation keeps live content clickable during its slide", a
   const tabs = page.getByRole("navigation", { name: "Hauptnavigation" });
   await tabs.getByText("Bibliothek").click();
   const main = page.locator("main");
-  await expect(main).not.toHaveCSS("transform", "none");
+  const content = main.locator("[data-navigation-content]");
+  await expect(content).toHaveCSS("margin-left", "8px");
+  const stage = main.locator("[data-stage]");
+  await expect(stage).toHaveCount(1);
+  expect(
+    await stage.evaluate((element) => {
+      const shell = element.closest("[data-tab-bar]")!.getBoundingClientRect();
+      const backdrop = element.getBoundingClientRect();
+      return {
+        top: backdrop.top - shell.top,
+        left: backdrop.left - shell.left,
+        width: backdrop.width - shell.width,
+      };
+    }),
+  ).toEqual({ top: 0, left: 0, width: 0 });
   await expect(main).toHaveCSS("opacity", "1");
   const input = main.locator("input").first();
   await input.click();
@@ -1858,5 +1872,5 @@ test("the top-level navigation keeps live content clickable during its slide", a
   await page.emulateMedia({ reducedMotion: "reduce" });
   await tabs.getByText("Tagebuch").click();
   await expect(page).toHaveURL(/\/diary$/);
-  await expect(main).toHaveCSS("transform", "none");
+  await expect(content).toHaveCSS("margin-left", "0px");
 });

@@ -6,5 +6,7 @@ export const mainSections = [
 ] as const;
 
 export function mainSectionIndex(path: string) {
-  return mainSections.findIndex((section) => section.path === path);
+  const [first] = path.match(/^\/[^/?#]*/) ?? [];
+  const sectionPath = first === "/charts" ? "/dashboard" : first === "/lists" ? "/library" : first;
+  return mainSections.findIndex((section) => section.path === sectionPath);
 }

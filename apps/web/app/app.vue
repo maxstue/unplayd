@@ -12,11 +12,7 @@ const section = computed(() => {
   const path = route.path.startsWith("/games/")
     ? (libraryReturnPath(route.query.returnTo) ?? "/dashboard")
     : route.path;
-  const [first] = path.match(/^\/[^/?#]*/) ?? [];
-  if (first === "/charts") {
-    return "/dashboard";
-  }
-  return first === "/lists" ? "/library" : first;
+  return mainSections[mainSectionIndex(path)]?.path;
 });
 useNavigationMotion(() => mainSectionIndex(route.path));
 // Tells screen readers about a new page, which loads without the browser announcing it.

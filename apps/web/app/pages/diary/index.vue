@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { clearLeavingItem, freezeLeavingItem } from "~/utils/item-motion";
 import { capitalize, inWords } from "#shared/dates";
 import { countPlayedDays, playedDays, groupRuns } from "#shared/timeline";
 definePageMeta({ middleware: "auth", viewTransition: { types: tabChange } });
@@ -50,36 +51,53 @@ const monthName = (month: number) =>
     <output v-else-if="!events || !now" class="state-message">Tagebuch wird geladen …</output>
     <template v-else>
       <YearShelf class="mt-8" :year="year" :events="events" :now="now" />
-      <p v-if="!events.length" class="state-message">
-        <template v-if="year === thisYear"
-          >Noch steht hier nichts. Trag auf der <NuxtLink to="/dashboard">Übersicht</NuxtLink> ein,
-          was du gespielt hast. Statuswechsel kommen von selbst dazu.</template
-        ><template v-else>Aus diesem Jahr gibt es keine Einträge.</template>
-      </p>
-      <section
-        v-for="{ key: month, items } in months"
-        :key="month"
-        class="pt-12"
-        :aria-labelledby="`month-${month}`"
+      <TransitionGroup
+        tag="div"
+        name="list-item"
+        class="relative"
+        @before-leave="freezeLeavingItem"
+        @after-leave="clearLeavingItem"
+        @leave-cancelled="clearLeavingItem"
       >
-        <div class="mb-2 flex items-baseline gap-3.5">
-          <h2 :id="`month-${month}`" class="scroll-mt-4 text-heading tracking-[-0.045em]">
-            {{ monthName(month) }}
-          </h2>
-          <span v-if="countPlayedDays(items)" class="text-stage-foreground">{{
-            playedDays(countPlayedDays(items))
-          }}</span>
-        </div>
-        <ul>
-          <TimelineEvent
-            v-for="event in items"
-            :key="event.id"
-            :event="event"
-            :return-to="route.fullPath"
-            @remove="remove(event)"
-          />
-        </ul>
-      </section>
+        <p v-if="!events.length" key="empty" class="state-message">
+          <template v-if="year === thisYear"
+            >Noch steht hier nichts. Trag auf der
+            <NuxtLink to="/dashboard">Übersicht</NuxtLink> ein, was du gespielt hast. Statuswechsel
+            kommen von selbst dazu.</template
+          ><template v-else>Aus diesem Jahr gibt es keine Einträge.</template>
+        </p>
+        <section
+          v-for="{ key: month, items } in months"
+          :key="month"
+          class="pt-12"
+          :aria-labelledby="`month-${month}`"
+        >
+          <div class="mb-2 flex items-baseline gap-3.5">
+            <h2 :id="`month-${month}`" class="scroll-mt-4 text-heading tracking-[-0.045em]">
+              {{ monthName(month) }}
+            </h2>
+            <span v-if="countPlayedDays(items)" class="text-stage-foreground">{{
+              playedDays(countPlayedDays(items))
+            }}</span>
+          </div>
+          <TransitionGroup
+            tag="ul"
+            name="list-item"
+            class="relative"
+            @before-leave="freezeLeavingItem"
+            @after-leave="clearLeavingItem"
+            @leave-cancelled="clearLeavingItem"
+          >
+            <TimelineEvent
+              v-for="event in items"
+              :key="event.id"
+              :event="event"
+              :return-to="route.fullPath"
+              @remove="remove(event)"
+            />
+          </TransitionGroup>
+        </section>
+      </TransitionGroup>
     </template>
   </div>
 </template>

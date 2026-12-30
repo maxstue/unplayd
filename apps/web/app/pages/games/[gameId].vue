@@ -288,6 +288,8 @@ function cancelRemove() {
   removeButton.value?.focus();
 }
 
+const libraryDetails = useTemplateRef<HTMLDivElement>("libraryDetails");
+
 async function remove() {
   removeTarget.value = null;
   // A pending personal-data write would recreate the entry after the DELETE.
@@ -301,8 +303,16 @@ async function remove() {
     knownFavorites.value[id] = false;
     reviewError.value = "";
     notify.success(`${quotedTitle()} wurde entfernt.`, toastKey);
+    const panel = libraryDetails.value;
+    const before = panel?.getBoundingClientRect().height;
     entry.value = null;
     await nextTick();
+    if (panel && before !== undefined && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      panel.animate(
+        [{ height: `${before}px` }, { height: `${panel.getBoundingClientRect().height}px` }],
+        { duration: 200, easing: "ease" },
+      );
+    }
     titleHeading.value?.focus({ preventScroll: true });
   } catch {
     notify.error(
@@ -430,72 +440,80 @@ useCommands(() => {
       <p v-if="!detail.game.isActive" class="notice mt-6">
         Dieses Spiel ist im Katalog nicht mehr aktiv und kann nicht hinzugefügt werden.
       </p>
-      <h2 v-if="!entry && canWritePersonal" class="mt-8 -mb-4">Zu deiner Bibliothek hinzufügen</h2>
-      <div v-if="canWritePersonal" class="mt-8 flex flex-wrap items-center gap-3">
-        <StatusPicker
-          :status="entry ? statusOf(entry) : undefined"
-          :disabled="statusSaving || removing"
-          @change="changeStatus($event)"
-        />
-        <FavoriteButton
-          class="button-secondary inline-flex items-center gap-2"
-          :active="!!entry?.favorite"
-          :title="detail.game.title"
-          label="Favorit"
-          :disabled="entryBusy"
-          @toggle="toggleFavorite()"
-        />
-        <LogPlayed
-          v-if="entry?.status === 'playing'"
-          :entry="entry"
-          :disabled="timeline.saving.value || entryBusy"
-          :log="timeline.log"
-        />
-        <AddToList v-if="detail.game.isActive" ref="addToList" :game="detail.game" />
-        <p v-if="!entry" class="basis-full text-compact text-muted-foreground">
-          Wähl, wo das Spiel stehen soll. Favorit, Bewertung und Notiz setzen es auf die
-          Wunschliste.
-        </p>
-      </div>
-      <OwnershipFields
-        v-if="entry"
-        class="mt-5 max-w-lg"
-        :ownership="entry.ownership"
-        :platform-id="entry.platform?.id ?? ''"
-        :platforms="platformChoices"
-        :disabled="entryBusy"
-        @ownership="changeOwnership({ ownership: $event })"
-        @platform="changeOwnership({ platformId: $event || null })"
-      />
-      <div class="mt-12 grid grid-cols-2 items-start gap-x-14 gap-y-12 max-stage:grid-cols-1">
-        <template v-if="entry">
-          <div v-if="timeline.failed.value" role="alert">
-            <h2>Verlauf</h2>
-            <p class="mt-1 mb-3 text-muted-foreground">Der Verlauf konnte nicht geladen werden.</p>
-            <button type="button" class="button-secondary" @click="timeline.refresh()">
-              Erneut versuchen
-            </button>
-          </div>
-          <GameTimeline
-            v-else-if="timeline.events.value && now"
-            :entry="entry"
-            :events="timeline.events.value"
-            :now="now"
-            @remove="timeline.remove($event)"
+      <div ref="libraryDetails" class="flow-root">
+        <Transition name="membership">
+          <h2 v-if="!entry && canWritePersonal" class="mt-8 -mb-4">
+            Zu deiner Bibliothek hinzufügen
+          </h2>
+        </Transition>
+        <div v-if="canWritePersonal" class="mt-8 flex flex-wrap items-center gap-3">
+          <StatusPicker
+            :status="entry ? statusOf(entry) : undefined"
+            :disabled="statusSaving || removing"
+            @change="changeStatus($event)"
           />
-          <output v-else class="text-muted-foreground">Verlauf wird geladen …</output>
-        </template>
-        <PersonalReview
-          v-if="canWritePersonal"
-          ref="review"
-          :key="reviewKey"
-          :rating="entry?.rating ?? null"
-          :note="entry?.note ?? null"
+          <FavoriteButton
+            class="button-secondary inline-flex items-center gap-2"
+            :active="!!entry?.favorite"
+            :title="detail.game.title"
+            label="Favorit"
+            :disabled="entryBusy"
+            @toggle="toggleFavorite()"
+          />
+          <LogPlayed
+            v-if="entry?.status === 'playing'"
+            :entry="entry"
+            :disabled="timeline.saving.value || entryBusy"
+            :log="timeline.log"
+          />
+          <AddToList v-if="detail.game.isActive" ref="addToList" :game="detail.game" />
+          <p v-if="!entry" class="basis-full text-compact text-muted-foreground">
+            Wähl, wo das Spiel stehen soll. Favorit, Bewertung und Notiz setzen es auf die
+            Wunschliste.
+          </p>
+        </div>
+        <OwnershipFields
+          v-if="entry"
+          class="mt-5 max-w-lg"
+          :ownership="entry.ownership"
+          :platform-id="entry.platform?.id ?? ''"
+          :platforms="platformChoices"
           :disabled="entryBusy"
-          :error="reviewError"
-          @rate="rate($event)"
-          @note="saveNote($event)"
+          @ownership="changeOwnership({ ownership: $event })"
+          @platform="changeOwnership({ platformId: $event || null })"
         />
+        <div class="mt-12 grid grid-cols-2 items-start gap-x-14 gap-y-12 max-stage:grid-cols-1">
+          <template v-if="entry">
+            <div v-if="timeline.failed.value" role="alert">
+              <h2>Verlauf</h2>
+              <p class="mt-1 mb-3 text-muted-foreground">
+                Der Verlauf konnte nicht geladen werden.
+              </p>
+              <button type="button" class="button-secondary" @click="timeline.refresh()">
+                Erneut versuchen
+              </button>
+            </div>
+            <GameTimeline
+              v-else-if="timeline.events.value && now"
+              :entry="entry"
+              :events="timeline.events.value"
+              :now="now"
+              @remove="timeline.remove($event)"
+            />
+            <output v-else class="text-muted-foreground">Verlauf wird geladen …</output>
+          </template>
+          <PersonalReview
+            v-if="canWritePersonal"
+            ref="review"
+            :key="reviewKey"
+            :rating="entry?.rating ?? null"
+            :note="entry?.note ?? null"
+            :disabled="entryBusy"
+            :error="reviewError"
+            @rate="rate($event)"
+            @note="saveNote($event)"
+          />
+        </div>
       </div>
       <RelatedGames :groups="detail.children" :return-to="returnTo ?? undefined" />
       <button

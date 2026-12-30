@@ -5,6 +5,7 @@ import { eventLabels, type LibraryEventView } from "#shared/timeline";
 const props = defineProps<{ event: LibraryEventView; withinGame?: boolean; returnTo?: string }>();
 const emit = defineEmits<{ remove: [] }>();
 const asking = ref(false);
+const row = useTemplateRef<HTMLLIElement>("row");
 const large = computed(() => !props.withinGame && props.event.kind === "completed");
 const date = computed(() => new Date(props.event.occurredAt));
 const rating = computed(() =>
@@ -15,7 +16,10 @@ const rating = computed(() =>
 function remove() {
   asking.value = false;
   // The entry disappears and its button with it.
-  document.getElementById("main-content")?.focus({ preventScroll: true });
+  const next = row.value?.nextElementSibling?.querySelector<HTMLElement>("[data-remove-event]");
+  const previous =
+    row.value?.previousElementSibling?.querySelector<HTMLElement>("[data-remove-event]");
+  (next ?? previous ?? document.getElementById("main-content"))?.focus({ preventScroll: true });
   emit("remove");
 }
 const dayName = computed(() =>
@@ -28,6 +32,7 @@ const dayName = computed(() =>
 
 <template>
   <li
+    ref="row"
     :data-game="withinGame ? undefined : ''"
     class="group/event hairline relative grid gap-x-[clamp(0.75rem,2vw,1.5rem)] py-4"
     :class="[
@@ -84,6 +89,7 @@ const dayName = computed(() =>
       </div>
     </div>
     <button
+      data-remove-event
       type="button"
       class="button-ghost absolute top-2 right-0 grid min-w-11 place-items-center p-0 text-muted-foreground can-hover:group-[:not(:hover,:focus-within)]/event:opacity-0"
       :aria-label="`Eintrag löschen: ${event.game.title}, ${eventLabels[event.kind]}, ${date.toLocaleDateString('de')}`"
@@ -91,16 +97,18 @@ const dayName = computed(() =>
     >
       <AppIcon name="trash" />
     </button>
-    <RemoveDialog
-      v-if="asking"
-      :game="event.game"
-      heading="Eintrag löschen?"
-      action="Eintrag löschen"
-      @cancel="asking = false"
-      @confirm="remove()"
-      >„{{ eventLabels[event.kind] }}“ vom
-      {{ date.toLocaleDateString("de", { day: "numeric", month: "long", year: "numeric" }) }} wird
-      endgültig aus deinem Tagebuch gelöscht. Das Spiel bleibt in deiner Bibliothek.</RemoveDialog
-    >
+    <Transition name="dialog-motion">
+      <RemoveDialog
+        v-if="asking"
+        :game="event.game"
+        heading="Eintrag löschen?"
+        action="Eintrag löschen"
+        @cancel="asking = false"
+        @confirm="remove()"
+        >„{{ eventLabels[event.kind] }}“ vom
+        {{ date.toLocaleDateString("de", { day: "numeric", month: "long", year: "numeric" }) }} wird
+        endgültig aus deinem Tagebuch gelöscht. Das Spiel bleibt in deiner Bibliothek.</RemoveDialog
+      >
+    </Transition>
   </li>
 </template>

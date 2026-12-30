@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { clearLeavingItem, freezeLeavingItem } from "~/utils/item-motion";
 import {
   withStatus,
   type GameStatus,
@@ -113,7 +114,7 @@ function retry() {
   void playing.refresh();
   void paused.refresh();
 }
-const heading = useTemplateRef<HTMLHeadingElement>("heading");
+const games = useTemplateRef<HTMLElement>("games");
 async function changeStatus(entry: LibraryEntryView, status: GameStatus) {
   moving.value = { ...withStatus(entry, status), statusChangedAt: new Date().toISOString() };
   try {
@@ -126,14 +127,15 @@ async function changeStatus(entry: LibraryEntryView, status: GameStatus) {
   }
   await nextTick();
   // The game has moved and its buttons with it, so focus returns to the top.
-  if (!document.activeElement || document.activeElement === document.body) {
-    heading.value?.focus({ preventScroll: true });
+  const active = document.activeElement;
+  if (!active || active === document.body || active.closest("[inert]")) {
+    games.value?.querySelector<HTMLElement>("h1:not([inert] h1)")?.focus({ preventScroll: true });
   }
 }
 </script>
 
 <template>
-  <div class="grid gap-12 *:min-w-0">
+  <div ref="games" class="grid gap-12 *:min-w-0">
     <PageBackground :loading="loading" :src="(current ?? resting[0])?.game.coverUrl" />
     <template v-if="loading">
       <h1 class="sr-only">Übersicht</h1>
@@ -145,9 +147,14 @@ async function changeStatus(entry: LibraryEntryView, status: GameStatus) {
       <button type="button" class="mt-4" @click="retry()">Erneut versuchen</button>
     </div>
     <template v-else>
-      <div
-        class="grid items-start gap-x-14 gap-y-10 *:min-w-0"
+      <TransitionGroup
+        tag="div"
+        name="list-item"
+        class="relative grid items-start gap-x-14 gap-y-10 *:min-w-0"
         :class="{ 'stage:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]': others.length }"
+        @before-leave="freezeLeavingItem"
+        @after-leave="clearLeavingItem"
+        @leave-cancelled="clearLeavingItem"
       >
         <section
           v-if="current"
@@ -166,7 +173,7 @@ async function changeStatus(entry: LibraryEntryView, status: GameStatus) {
               :travels="current.gameId"
           /></NuxtLink>
           <div>
-            <h1 ref="heading" class="text-heading wrap-anywhere focus:outline-none" tabindex="-1">
+            <h1 class="text-heading wrap-anywhere focus:outline-none" tabindex="-1">
               {{ current.game.title }}
             </h1>
             <p class="mt-2 text-stage-foreground">{{ standing(current) }}</p>
@@ -190,9 +197,8 @@ async function changeStatus(entry: LibraryEntryView, status: GameStatus) {
             <LogPlayed :entry="current" :disabled="busy" :log="timeline.log" />
           </div>
         </section>
-        <header v-else class="grid justify-items-start gap-5 tablet:pt-10">
+        <header v-else key="no-current-game" class="grid justify-items-start gap-5 tablet:pt-10">
           <h1
-            ref="heading"
             class="text-title leading-[0.94] tracking-[-0.055em] focus:outline-none"
             tabindex="-1"
           >
@@ -213,7 +219,7 @@ async function changeStatus(entry: LibraryEntryView, status: GameStatus) {
           >
         </header>
 
-        <section v-if="others.length" aria-labelledby="others-title">
+        <section v-if="others.length" key="other-games" aria-labelledby="others-title">
           <div class="mb-2 flex min-h-11 items-center justify-between gap-4">
             <h2 id="others-title" class="text-lg">
               {{ current ? "Auch angefangen" : "Pausiert" }}
@@ -226,7 +232,14 @@ async function changeStatus(entry: LibraryEntryView, status: GameStatus) {
               }}<AppIcon name="forward"
             /></NuxtLink>
           </div>
-          <ul>
+          <TransitionGroup
+            tag="ul"
+            name="list-item"
+            class="relative"
+            @before-leave="freezeLeavingItem"
+            @after-leave="clearLeavingItem"
+            @leave-cancelled="clearLeavingItem"
+          >
             <LibraryEntryRow
               v-for="entry in others.slice(0, maxOthers)"
               :key="entry.gameId"
@@ -234,9 +247,9 @@ async function changeStatus(entry: LibraryEntryView, status: GameStatus) {
               :meta="standing(entry)"
               return-to="/dashboard"
             />
-          </ul>
+          </TransitionGroup>
         </section>
-      </div>
+      </TransitionGroup>
 
       <div v-if="timeline.failed.value" role="alert" class="text-stage-foreground">
         <p>Dein Tagebuch konnte nicht geladen werden. Die Angaben oben sind unvollständig.</p>
@@ -244,16 +257,25 @@ async function changeStatus(entry: LibraryEntryView, status: GameStatus) {
           Erneut versuchen
         </button>
       </div>
-      <section v-if="lastYear" aria-labelledby="last-year-title">
-        <h2 id="last-year-title" class="mb-3 text-lg">Vor einem Jahr um diese Zeit</h2>
-        <ul>
-          <TimelineEvent
-            :event="lastYear"
-            return-to="/dashboard"
-            @remove="timeline.remove(lastYear)"
-          />
-        </ul>
-      </section>
+      <TransitionGroup
+        tag="div"
+        name="list-item"
+        class="relative empty:hidden"
+        @before-leave="freezeLeavingItem"
+        @after-leave="clearLeavingItem"
+        @leave-cancelled="clearLeavingItem"
+      >
+        <section v-if="lastYear" :key="lastYear.id" aria-labelledby="last-year-title">
+          <h2 id="last-year-title" class="mb-3 text-lg">Vor einem Jahr um diese Zeit</h2>
+          <ul>
+            <TimelineEvent
+              :event="lastYear"
+              return-to="/dashboard"
+              @remove="timeline.remove(lastYear)"
+            />
+          </ul>
+        </section>
+      </TransitionGroup>
     </template>
     <WishlistRow />
     <GameCharts />

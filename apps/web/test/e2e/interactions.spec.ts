@@ -1562,26 +1562,100 @@ test("a diary entry is only deleted after confirming it in the dialog", async ({
   page,
   request,
 }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   await startKnight(request);
   await page.goto("/diary");
   const entries = page.getByRole("main").getByRole("listitem");
   await expect(entries).toHaveCount(1);
+  await page.locator("section[aria-labelledby^='month-']").evaluate((month) => {
+    month.addEventListener("transitionrun", (event) => {
+      if (
+        event.target === month &&
+        event instanceof TransitionEvent &&
+        event.propertyName === "opacity"
+      ) {
+        document.documentElement.dataset.diaryTransition = "started";
+      }
+    });
+  });
   await entries.hover();
   await entries.getByRole("button", { name: /^Eintrag löschen/ }).click();
   const dialog = page.getByRole("dialog", { name: "Eintrag löschen?" });
+  await expect(dialog).toHaveCSS("opacity", "1");
+  await dialog.evaluate((element) => {
+    element.addEventListener("transitionrun", (event) => {
+      if (
+        event instanceof TransitionEvent &&
+        event.propertyName === "opacity" &&
+        !element.hasAttribute("open")
+      ) {
+        document.documentElement.dataset.deleteDialogTransition = "started";
+      }
+    });
+  });
   await dialog.getByRole("button", { name: "Abbrechen" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-delete-dialog-transition", "started");
   await expect(dialog).toBeHidden();
   await expect(entries).toHaveCount(1);
   await expect(entries.getByRole("button", { name: /^Eintrag löschen/ })).toBeFocused();
   await entries.getByRole("button", { name: /^Eintrag löschen/ }).click();
   await dialog.getByRole("button", { name: "Eintrag löschen" }).click();
   await expect(toast(page, "Eintrag gelöscht.")).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("data-diary-transition", "started");
   await expect(entries).toHaveCount(0);
   await expect(page.getByRole("main")).toBeFocused();
   await page.reload();
   await expect(page.getByText("Noch steht hier nichts.")).toBeVisible();
   // Deleting the entry leaves the game as it is.
   expect((await knightEntry(request))?.status).toBe("playing");
+});
+
+test("library settings animate out and return focus to their trigger", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/library");
+  for (const name of ["Filter", "Anzeige"] as const) {
+    const trigger = page.getByRole("button", { name, exact: true });
+    await openSettings(page, name);
+    const panel = page.getByRole("dialog", { name, exact: true });
+    await panel.evaluate((element) => {
+      element.addEventListener("animationstart", (event) => {
+        if (
+          event instanceof AnimationEvent &&
+          event.animationName.startsWith("toolbar-popover-out")
+        ) {
+          document.documentElement.dataset.closedSettings =
+            element.getAttribute("aria-label") ?? "";
+        }
+      });
+    });
+    await page.keyboard.press("Escape");
+    await expect(page.locator("html")).toHaveAttribute("data-closed-settings", name);
+    await expect(panel).toBeHidden();
+    await expect(trigger).toBeFocused();
+  }
+});
+
+test("a failed deletion restores the last diary entry under reduced motion", async ({
+  page,
+  request,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await startKnight(request);
+  await page.route("**/api/library/events/*", (route) => route.fulfill({ status: 503 }));
+  await page.goto("/diary");
+  const entries = page.getByRole("main").getByRole("listitem");
+  const remove = entries.getByRole("button", { name: /^Eintrag löschen/ });
+  await remove.focus();
+  await remove.press("Enter");
+  await page
+    .getByRole("dialog", { name: "Eintrag löschen?" })
+    .getByRole("button", { name: "Eintrag löschen" })
+    .press("Enter");
+  await expect(
+    toast(page, "Der Eintrag konnte nicht gelöscht werden. Bitte versuche es erneut."),
+  ).toBeVisible();
+  await expect(entries).toHaveCount(1);
+  await expect(page.getByRole("main")).toBeFocused();
 });
 
 test("a game started from the next-game draw can be completed right away", async ({

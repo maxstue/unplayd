@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { clearLeavingItem, freezeLeavingItem } from "~/utils/item-motion";
 import {
   libraryFilters,
   playedStatuses,
@@ -89,23 +90,6 @@ async function remove(id: string) {
   }
   await nextTick();
   heading.value?.focus({ preventScroll: true });
-}
-function freezeLeavingCard(element: Element) {
-  const card = element as HTMLElement;
-  const { width, height } = card.getBoundingClientRect();
-  // Keep the leaving card in place while the keyed survivors move into its slot.
-  Object.assign(card.style, {
-    width: `${width}px`,
-    height: `${height}px`,
-    left: `${card.offsetLeft}px`,
-    top: `${card.offsetTop}px`,
-  });
-}
-function clearLeavingCard(element: Element) {
-  const card = element as HTMLElement;
-  for (const property of ["width", "height", "left", "top"]) {
-    card.style.removeProperty(property);
-  }
 }
 async function changeStatus(id: string, status: GameStatus) {
   if (await mutate(id, { status })) {
@@ -423,15 +407,11 @@ function filter(key: "status" | "platformId" | "favorite" | "release" | "sort", 
           <TransitionGroup
             tag="ul"
             class="shelf-grid relative"
-            move-class="motion-safe:[transition:transform_200ms_ease,scale_200ms_ease,opacity_160ms_ease]"
-            enter-active-class="motion-safe:[transition:transform_200ms_ease,scale_200ms_ease,opacity_160ms_ease]"
-            leave-active-class="pointer-events-none absolute motion-safe:[transition:transform_200ms_ease,scale_200ms_ease,opacity_160ms_ease]"
-            enter-from-class="scale-97 opacity-0"
-            leave-to-class="scale-97 opacity-0"
+            name="list-item"
             :aria-busy="!!pending || refreshing"
-            @before-leave="freezeLeavingCard"
-            @after-leave="clearLeavingCard"
-            @leave-cancelled="clearLeavingCard"
+            @before-leave="freezeLeavingItem"
+            @after-leave="clearLeavingItem"
+            @leave-cancelled="clearLeavingItem"
           >
             <li v-for="entry in shelf.items" :key="entry.gameId">
               <LibraryEntryCard

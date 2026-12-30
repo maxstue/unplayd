@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { clearLeavingItem, freezeLeavingItem } from "~/utils/item-motion";
 import type { LibraryEntryView } from "#shared/library";
 import { capitalize, daysBetween, duration } from "#shared/dates";
 import {
@@ -25,15 +26,23 @@ const steps = computed(() => {
   ].toSorted((a, b) => b.at.getTime() - a.at.getTime());
   const unplayed = props.entry.ownership === "wishlist" ? "auf der Wunschliste" : "im Backlog";
   const waits = ["backlog", "paused"].includes(props.entry.status);
-  return moments.map(({ event, at: from }, index) => {
+  return moments.flatMap(({ event, at: from }, index) => {
     const until = moments[index - 1]?.at ?? (waits ? props.now : undefined);
     const gap = until && daysBetween(from, until) >= noticeableDays;
     const inBacklog = !event || event.kind === "backlog";
-    const length = gap ? capitalize(duration(from, until)) : "";
-    return {
-      event,
-      gap: length && `${length} ${inBacklog ? unplayed : "Pause"}${index ? "" : ", bis heute"}`,
-    };
+    const key = event?.id ?? "added";
+    const moment = { key, event, gap: "" };
+    if (!gap) {
+      return [moment];
+    }
+    return [
+      {
+        key: `gap-${key}`,
+        event: null,
+        gap: `${capitalize(duration(from, until))} ${inBacklog ? unplayed : "Pause"}${index ? "" : ", bis heute"}`,
+      },
+      moment,
+    ];
   });
 });
 const count = computed(() => countPlayedDays(props.events));
@@ -56,15 +65,27 @@ const summary = computed(() => {
   <section aria-labelledby="timeline-title">
     <h2 id="timeline-title">Verlauf</h2>
     <p v-if="summary" class="mt-1 mb-3 text-muted-foreground">{{ summary }}</p>
-    <ol>
-      <template v-for="{ event, gap } in steps" :key="event?.id ?? 'added'">
+    <TransitionGroup
+      tag="ol"
+      name="list-item"
+      class="relative"
+      @before-leave="freezeLeavingItem"
+      @after-leave="clearLeavingItem"
+      @leave-cancelled="clearLeavingItem"
+    >
+      <template v-for="{ event, gap, key } in steps" :key="key">
         <li
           v-if="gap"
           class="ml-4 border-l-2 border-dashed border-border-strong py-5 pl-[clamp(3.75rem,6vw,5.75rem)] text-sm text-muted-foreground"
         >
           {{ gap }}
         </li>
-        <TimelineEvent v-if="event" :event="event" within-game @remove="emit('remove', event)" />
+        <TimelineEvent
+          v-else-if="event"
+          :event="event"
+          within-game
+          @remove="emit('remove', event)"
+        />
         <li
           v-else
           class="hairline grid grid-cols-[clamp(4rem,7vw,5.25rem)_minmax(0,1fr)] gap-x-[clamp(0.75rem,2vw,1.5rem)] py-4"
@@ -80,6 +101,6 @@ const summary = computed(() => {
           <p class="font-strong">Hinzugefügt</p>
         </li>
       </template>
-    </ol>
+    </TransitionGroup>
   </section>
 </template>

@@ -52,7 +52,7 @@ func run(ctx context.Context, args []string) error {
 		flush, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		if err := shutdownTelemetry(flush); err != nil {
-			logger.Warn("telemetry flush failed", "error", err.Error())
+			logger.Warn("telemetry flush failed", telemetry.ErrorType(err))
 		}
 	}()
 	return serve(ctx, cfg, logger)
@@ -83,7 +83,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 			func(err error) bool { return errors.Is(err, igdb.ErrRejected) },
 			func(err error) bool { return errors.Is(err, igdb.ErrCredentials) }, logger)
 		if err != nil {
-			logger.Error("refresh worker failed", "error", err.Error())
+			logger.Error("refresh worker failed", telemetry.ErrorType(err))
 		}
 	}()
 

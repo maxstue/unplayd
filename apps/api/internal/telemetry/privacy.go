@@ -44,7 +44,7 @@ func publicAttributes(attributes []attribute.KeyValue) []attribute.KeyValue {
 	cleaned := make([]attribute.KeyValue, 0, len(attributes))
 	for _, attr := range attributes {
 		switch attr.Key {
-		case "url.query", "user_agent.original", "exception.message", "exception.stacktrace":
+		case "url.query", "user_agent.original", "client.address", "network.peer.address", "exception.message", "exception.stacktrace":
 			continue
 		case "url.full":
 			address, _, _ := strings.Cut(attr.Value.AsString(), "?")

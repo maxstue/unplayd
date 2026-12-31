@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/maxstue/unplayd/apps/api/internal/catalog/catalogdb"
+	"github.com/maxstue/unplayd/apps/api/internal/telemetry"
 )
 
 // Chart is one of the provider's lists of notable games.
@@ -130,7 +131,7 @@ func (s *Service) refreshCharts(ctx context.Context) (pending bool, err error) {
 	}
 	pending = errors.Is(providerErr, ErrRefreshPending)
 	if providerErr != nil && !pending {
-		s.logger.WarnContext(ctx, "charts answered without provider refresh", "error", providerErr.Error())
+		s.logger.WarnContext(ctx, "charts answered without provider refresh", telemetry.ErrorType(providerErr))
 	}
 	return pending, nil
 }

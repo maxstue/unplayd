@@ -525,7 +525,7 @@ func (c *Client) post(ctx context.Context, endpoint, operation, query string) ([
 	case ctx.Err() != nil:
 		logger.InfoContext(ctx, providerCallMessage, append(attrs, "outcome", "cancelled")...)
 	default:
-		logger.WarnContext(ctx, providerCallMessage, append(attrs, "outcome", callOutcome(err), "error", err.Error())...)
+		logger.WarnContext(ctx, providerCallMessage, append(attrs, "outcome", callOutcome(err))...)
 	}
 	return body, err
 }

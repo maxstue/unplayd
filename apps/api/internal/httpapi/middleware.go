@@ -13,6 +13,7 @@ import (
 
 	"github.com/maxstue/unplayd/apps/api/internal/auth"
 	"github.com/maxstue/unplayd/apps/api/internal/requestid"
+	"github.com/maxstue/unplayd/apps/api/internal/telemetry"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 )
@@ -101,7 +102,7 @@ func withRecovery(logger *slog.Logger, next http.Handler) http.Handler {
 				panic(reason)
 			}
 			// Logging here keeps the panicking frames in the reported stack trace.
-			logger.ErrorContext(r.Context(), "request panicked", "error", fmt.Sprint(reason))
+			logger.ErrorContext(r.Context(), "request panicked", "panicType", fmt.Sprintf("%T", reason))
 			if recorder.status != 0 {
 				panic(http.ErrAbortHandler)
 			}
@@ -171,11 +172,11 @@ func withAuth(authenticate Authenticate, logger *slog.Logger, next http.Handler)
 			w.WriteHeader(http.StatusNoContent)
 			return
 		case errors.Is(err, auth.ErrUnauthorized):
-			logger.DebugContext(r.Context(), "session token rejected", "reason", err.Error())
+			logger.DebugContext(r.Context(), "session token rejected")
 			writeError(w, r, http.StatusUnauthorized, "unauthorized", "Unauthorized")
 			return
 		case err != nil:
-			logger.ErrorContext(r.Context(), "user resolution failed", "error", err.Error())
+			logger.ErrorContext(r.Context(), "user resolution failed", telemetry.ErrorType(err))
 			writeError(w, r, http.StatusServiceUnavailable, "unavailable", "Service unavailable")
 			return
 		}

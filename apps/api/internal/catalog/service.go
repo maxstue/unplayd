@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/maxstue/unplayd/apps/api/internal/telemetry"
 	"golang.org/x/sync/singleflight"
 )
 
@@ -104,7 +105,7 @@ func (s *Service) Search(ctx context.Context, request SearchRequest) (SearchPage
 		if len(hits) == 0 {
 			return SearchPage{}, fmt.Errorf("%w: %w", ErrUnavailable, providerErr)
 		}
-		s.logger.WarnContext(ctx, "search answered from stored games without provider refresh", "error", providerErr.Error())
+		s.logger.WarnContext(ctx, "search answered from stored games without provider refresh", telemetry.ErrorType(providerErr))
 	}
 	page := SearchPage{Hits: hits, RefreshPending: errors.Is(providerErr, ErrRefreshPending)}
 	if next != nil {
@@ -144,7 +145,7 @@ func (s *Service) QueueChecks(ctx context.Context, ids ...string) {
 		return
 	}
 	if err := s.store.queueChecks(ctx, ids); err != nil {
-		s.logger.WarnContext(ctx, "refresh check not queued", "error", err.Error())
+		s.logger.WarnContext(ctx, "refresh check not queued", telemetry.ErrorType(err))
 	}
 }
 
@@ -269,7 +270,7 @@ func (s *Service) run(ctx context.Context, work providerRefresh) error {
 	}
 	s.mu.Unlock()
 	if !stopped {
-		s.logger.WarnContext(ctx, "provider refresh failed", "error", err.Error(), "cooldown", s.policy.Cooldown.String())
+		s.logger.WarnContext(ctx, "provider refresh failed", telemetry.ErrorType(err), "cooldown", s.policy.Cooldown.String())
 	}
 	return err
 }

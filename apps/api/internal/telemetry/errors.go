@@ -24,7 +24,7 @@ const (
 // to PostHog error tracking, and a function that flushes pending reports.
 //
 // Reports hold the message, the stack trace and the request and trace IDs.
-// Attributes, including error texts, stay in the logs.
+// Log attributes are available through the log export.
 func newErrorTracker(key, host string) (slog.Handler, func() error, error) {
 	if host == "" {
 		host = defaultPostHogHost
@@ -54,8 +54,7 @@ func errorProperties(ctx context.Context, _ slog.Record) posthog.Properties {
 	return properties
 }
 
-// errorDescription repeats the log message, a constant of this service. The "error" attribute can
-// quote user input and stays in the logs, where the request and trace IDs find it.
+// errorDescription uses the service's fixed log message. Request and trace IDs link it to the logs.
 type errorDescription struct{}
 
 func (errorDescription) ExtractDescription(record slog.Record) string {

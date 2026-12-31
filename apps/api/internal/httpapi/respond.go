@@ -10,6 +10,7 @@ import (
 	"github.com/maxstue/unplayd/apps/api/internal/catalog"
 	"github.com/maxstue/unplayd/apps/api/internal/library"
 	"github.com/maxstue/unplayd/apps/api/internal/requestid"
+	"github.com/maxstue/unplayd/apps/api/internal/telemetry"
 )
 
 func writeJSON(w http.ResponseWriter, status int, body any) {
@@ -32,7 +33,7 @@ func (a api) fail(w http.ResponseWriter, r *http.Request, err error) {
 		w.Header().Set("Retry-After", "1")
 		writeError(w, r, http.StatusServiceUnavailable, "unavailable", "Search results are still loading.")
 	case errors.Is(err, catalog.ErrUnavailable):
-		a.logger.WarnContext(r.Context(), "catalog request unavailable", "error", err.Error())
+		a.logger.WarnContext(r.Context(), "catalog request unavailable", telemetry.ErrorType(err))
 		writeError(w, r, http.StatusServiceUnavailable, "unavailable", "The game provider is unavailable. Try again later.")
 	case errors.Is(err, catalog.ErrInvalidRequest):
 		writeError(w, r, http.StatusBadRequest, "invalid_request", publicMessage(err, catalog.ErrInvalidRequest))
@@ -53,7 +54,7 @@ func (a api) fail(w http.ResponseWriter, r *http.Request, err error) {
 		a.logger.InfoContext(r.Context(), "request canceled by the caller")
 		writeError(w, r, http.StatusServiceUnavailable, "unavailable", "The request was canceled.")
 	default:
-		a.logger.ErrorContext(r.Context(), "request failed", "error", err.Error())
+		a.logger.ErrorContext(r.Context(), "request failed", telemetry.ErrorType(err))
 		writeError(w, r, http.StatusInternalServerError, "internal_error", "Internal error.")
 	}
 }

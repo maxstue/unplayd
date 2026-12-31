@@ -93,11 +93,11 @@ func TestRequestLogsCarryRequestIDWithoutCredentials(t *testing.T) {
 			t.Fatalf("log entry without request ID: %v", entry)
 		}
 	}
-	if entries[0]["error"] != "database down" || entries[1]["status"] != float64(500) || entries[1]["path"] != "/games" || entries[1]["msg"] != "GET /games 500" {
+	if entries[0]["errorType"] != "*errors.errorString" || entries[1]["status"] != float64(500) || entries[1]["path"] != "/games" || entries[1]["msg"] != "GET /games 500" {
 		t.Fatalf("log entries = %v", entries)
 	}
-	if strings.Contains(logs.String(), testToken) || strings.Contains(logs.String(), "zelda") {
-		t.Fatal("logs contain credentials or query strings")
+	if strings.Contains(logs.String(), testToken) || strings.Contains(logs.String(), "zelda") || strings.Contains(logs.String(), "database down") {
+		t.Fatal("logs contain credentials, query strings, or raw error details")
 	}
 }
 
@@ -116,7 +116,7 @@ func TestPanicsAreLoggedAndAnsweredWithoutDetails(t *testing.T) {
 	if strings.Contains(response.Body.String(), "nil map write") {
 		t.Fatal("response leaks the panic")
 	}
-	if !strings.Contains(logs.String(), `"level":"ERROR","msg":"request panicked","error":"nil map write"`) {
+	if !strings.Contains(logs.String(), `"level":"ERROR","msg":"request panicked","panicType":"string"`) || strings.Contains(logs.String(), "nil map write") {
 		t.Fatalf("logs = %s", logs.String())
 	}
 }

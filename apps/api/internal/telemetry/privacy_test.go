@@ -11,6 +11,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/maxstue/unplayd/apps/api/internal/requestid"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"go.opentelemetry.io/otel/attribute"
@@ -44,7 +45,7 @@ func TestTelemetryExportFiltersSpansAndKeepsLogDetails(t *testing.T) {
 		span := trace.SpanFromContext(ctx)
 		span.RecordError(errors.New("private message"))
 		span.SetStatus(codes.Error, "private status")
-		logger.With("reason", "private reason").WarnContext(ctx, "call failed", "error", "private error", "status", 503)
+		logger.WarnContext(ctx, "call failed", ErrorType(&pgconn.PgError{Code: "23505", Detail: "private database value"}), "status", 503)
 		call, err := http.NewRequestWithContext(ctx, http.MethodGet, upstream.URL+"/outgoing?q=private", nil)
 		if err != nil {
 			t.Error(err)
@@ -58,6 +59,8 @@ func TestTelemetryExportFiltersSpansAndKeepsLogDetails(t *testing.T) {
 		_ = response.Body.Close()
 	}), "http.server")
 	request := httptest.NewRequest(http.MethodGet, "/games?query=private", nil)
+	request.RemoteAddr = "192.0.2.15:8080"
+	request.Header.Set("X-Forwarded-For", "192.0.2.16")
 	request.Header.Set("User-Agent", "private agent")
 	request.Header.Set("Authorization", "Bearer private-token")
 	handler.ServeHTTP(httptest.NewRecorder(), request)
@@ -75,12 +78,15 @@ func TestTelemetryExportFiltersSpansAndKeepsLogDetails(t *testing.T) {
 				t.Errorf("%s misses %q", path, text)
 			}
 		}
-		if strings.Contains(body, "private") {
+		if strings.Contains(body, "private") || strings.Contains(body, "192.0.2.") {
 			t.Errorf("%s holds private text: %q", path, body)
 		}
 	}
 	for destination, body := range map[string]string{"stdout": stdout.String(), "/v1/logs": exports["/v1/logs"]} {
-		for _, text := range []string{"call failed", "request-1", "status", "private error", "private reason"} {
+		if strings.Contains(body, "private database value") {
+			t.Errorf("%s holds raw database details", destination)
+		}
+		for _, text := range []string{"call failed", "request-1", "status", "sqlState", "23505"} {
 			if !strings.Contains(body, text) {
 				t.Errorf("%s misses %q", destination, text)
 			}

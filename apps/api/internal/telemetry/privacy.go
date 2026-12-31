@@ -2,18 +2,13 @@ package telemetry
 
 import (
 	"context"
-	"log/slog"
 	"strings"
 
 	"go.opentelemetry.io/otel/attribute"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 )
 
-// Exports leave the process, so they carry no text that can hold user input: no query strings, no
-// error messages, no request headers. The full text stays in the JSON logs on stdout, which share
-// the request and trace IDs with the exports.
-
-// privateSpanExporter removes private values from spans before it passes them on.
+// privateSpanExporter removes query strings, user agents and error text from spans before export.
 type privateSpanExporter struct{ sdktrace.SpanExporter }
 
 func (e privateSpanExporter) ExportSpans(ctx context.Context, spans []sdktrace.ReadOnlySpan) error {
@@ -63,36 +58,4 @@ func publicAttributes(attributes []attribute.KeyValue) []attribute.KeyValue {
 		cleaned = append(cleaned, attr)
 	}
 	return cleaned
-}
-
-// privateLogHandler drops the attributes that hold error messages.
-type privateLogHandler struct{ slog.Handler }
-
-func (h privateLogHandler) Handle(ctx context.Context, record slog.Record) error {
-	cleaned := slog.NewRecord(record.Time, record.Level, record.Message, record.PC)
-	record.Attrs(func(attr slog.Attr) bool {
-		if !holdsErrorText(attr) {
-			cleaned.AddAttrs(attr)
-		}
-		return true
-	})
-	return h.Handler.Handle(ctx, cleaned)
-}
-
-func (h privateLogHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
-	cleaned := make([]slog.Attr, 0, len(attrs))
-	for _, attr := range attrs {
-		if !holdsErrorText(attr) {
-			cleaned = append(cleaned, attr)
-		}
-	}
-	return privateLogHandler{h.Handler.WithAttrs(cleaned)}
-}
-
-func (h privateLogHandler) WithGroup(name string) slog.Handler {
-	return privateLogHandler{h.Handler.WithGroup(name)}
-}
-
-func holdsErrorText(attr slog.Attr) bool {
-	return attr.Key == "error" || attr.Key == "reason"
 }

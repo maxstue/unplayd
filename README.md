@@ -64,9 +64,9 @@ Der Browser sendet Ereignisse nur an die eigene Domain (`/ingest/e/`); der Nuxt-
   - `unplayd.library.status_changes`: Statuswechsel nach neuem `status`
   - `unplayd.library.evenings_logged`: Tagebucheinträge, mit `note` (mit Notiz)
   - `unplayd.lists.created` und `unplayd.lists.shared`: angelegte und per Link freigegebene Listen
-- **Railway-Logs** bleiben der Rückfall. Nur dort stehen die Fehlertexte der API.
+- **Railway-Logs** erfassen stdout und stderr der Dienste. Logs, Traces und Metriken aus dem OTLP-Export gehen direkt an den konfigurierten PostHog-Endpunkt.
 
-PostHog bekommt keine Fehlertexte, Query-Strings, Header, Bodies, Notizen, Tokens oder die geheimen Adressen geteilter Listen. In Error Tracking steht deshalb statt der Fehlermeldung der Fehlertyp (Web) oder die feste Log-Meldung (API).
+In PostHog Error Tracking steht der Fehlertyp (Web) oder die feste Log-Meldung (API). Traces lassen Query-Strings und Fehlertexte weg. Die Telemetrie maskiert die geheimen IDs in Freigabelinks. Aktiviere in PostHog unter **Settings → Logs** die Option **Scrub PII in Logs at ingestion**. PostHog maskiert damit bekannte sensible Muster in den eingehenden Logs vor dem Speichern.
 
 ### Kosten
 

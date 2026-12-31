@@ -29,7 +29,7 @@ import (
 //   - PostHog error tracking receives error logs. It is off unless POSTHOG_PROJECT_TOKEN
 //     is set; POSTHOG_HOST replaces the EU region.
 //
-// Exports hold no query strings, headers or error messages; stdout keeps the messages.
+// Logs on stdout and over OTLP include error details. Span exports strip query strings and error text.
 func Setup(ctx context.Context, stdout io.Writer, getenv func(string) string) (logger *slog.Logger, shutdown func(context.Context) error, err error) {
 	handlers := []slog.Handler{slog.NewJSONHandler(stdout, nil)}
 	var stops []func(context.Context) error
@@ -90,5 +90,5 @@ func newExporter(ctx context.Context, getenv func(string) string) (slog.Handler,
 	shutdown := func(ctx context.Context) error {
 		return errors.Join(tracerProvider.Shutdown(ctx), meterProvider.Shutdown(ctx), loggerProvider.Shutdown(ctx))
 	}
-	return privateLogHandler{exported}, shutdown, nil
+	return exported, shutdown, nil
 }

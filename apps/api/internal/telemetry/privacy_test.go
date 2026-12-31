@@ -18,7 +18,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-func TestExportsHoldNoPrivateText(t *testing.T) {
+func TestTelemetryExportFiltersSpansAndKeepsLogDetails(t *testing.T) {
 	var mu sync.Mutex
 	exports := map[string]string{}
 	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
@@ -67,7 +67,6 @@ func TestExportsHoldNoPrivateText(t *testing.T) {
 
 	for path, want := range map[string][]string{
 		"/v1/traces":  {"/games", "/outgoing", "exception"},
-		"/v1/logs":    {"call failed", "request-1", "status"},
 		"/v1/metrics": {"http.server.request.duration", "http.client.request.duration"},
 	} {
 		body := exports[path]
@@ -80,8 +79,12 @@ func TestExportsHoldNoPrivateText(t *testing.T) {
 			t.Errorf("%s holds private text: %q", path, body)
 		}
 	}
-	if logs := stdout.String(); !strings.Contains(logs, "private error") {
-		t.Errorf("stdout = %s, want the full error text", logs)
+	for destination, body := range map[string]string{"stdout": stdout.String(), "/v1/logs": exports["/v1/logs"]} {
+		for _, text := range []string{"call failed", "request-1", "status", "private error", "private reason"} {
+			if !strings.Contains(body, text) {
+				t.Errorf("%s misses %q", destination, text)
+			}
+		}
 	}
 }
 

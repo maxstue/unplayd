@@ -44,7 +44,7 @@ Ohne die folgenden Variablen verlässt nichts die Anwendung. Lokal startet `vp r
 
 Railway baut Web mit [Railpack](https://railpack.com) aus GitHub, ohne Dockerfile. `POSTHOG_PERSONAL_API_KEY` ist ein persönlicher PostHog-Schlüssel, der nur `error_tracking:write` darf. Schlägt der Upload fehl, bricht der Build ab und die alte Version bleibt online.
 
-Der Browser sendet Ereignisse nur an die eigene Domain (`/ingest/e/`); der Nuxt-Server leitet sie ohne Cookies weiter. Es gibt keine Analytics-Cookies, keinen Browser-Speicher und keine Personenprofile. Suchbegriffe, Notizen und Seitentitel werden nicht übertragen. Im PostHog-Projekt muss „Cookieless server hash mode“ eingeschaltet sein, sonst verwirft PostHog die Browser-Ereignisse.
+Der Browser sendet Ereignisse nur an die eigene Domain (`/ingest/e/`); der Nuxt-Server leitet sie ohne Cookies weiter. Erst nach Zustimmung lädt der Browser PostHog. Fehlerdiagnose und Nutzungsstatistik sind separat widerrufbar. Nur die Auswahl liegt unter `unplayd-consent-v1` im lokalen Speicher. PostHog ignoriert im Modus `cookieless_mode: "always"` die SDK-Methoden für Opt-in und Opt-out. Daher prüft die App die Auswahl zusätzlich vor dem Versand in `before_send`. Es gibt keine Analytics-Cookies und keine Personenprofile. Suchbegriffe, Notizen und Seitentitel werden nicht übertragen. Im PostHog-Projekt muss „Cookieless server hash mode“ eingeschaltet sein, sonst verwirft PostHog die Browser-Ereignisse.
 
 ### Einrichtung
 

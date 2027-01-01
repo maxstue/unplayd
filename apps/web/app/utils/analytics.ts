@@ -51,7 +51,7 @@ export function analyticsConfig(origin: string): Partial<PostHogConfig> {
     ui_host: "https://eu.posthog.com",
     cookieless_mode: "always",
     person_profiles: "never",
-    capture_pageview: "history_change",
+    capture_pageview: false,
     capture_pageleave: false,
     autocapture: false,
     rageclick: false,

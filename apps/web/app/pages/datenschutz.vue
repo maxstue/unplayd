@@ -94,24 +94,38 @@ useSeoMeta({
 
     <section>
       <h2>PostHog für Fehlerdiagnose und Nutzungsstatistik</h2>
-      <h3>Fehlerdiagnose</h3>
+      <h3>Serverbetrieb</h3>
       <p>
-        Wir nutzen PostHog Cloud in der EU, um Fehler zu finden und die Leistung der Anwendung zu
-        messen. Dafür übermitteln wir technische Logs, Fehlertypen, fest im Programm hinterlegte
-        Fehlermeldungen oder allgemeine Kurzbeschreibungen, Stacktraces, Statuscodes, Laufzeiten,
-        Metriken und Kennungen zum Zuordnen zusammengehöriger Anfragen. Bei Browserfehlern erfassen
-        wir auch das Seitenmuster, die Fehlerquelle und ob der Browser eine Netzwerkverbindung
-        meldet. Unser berechtigtes Interesse ist ein stabiler Dienst (Art. 6 Abs. 1 lit. f DSGVO).
+        Um Unplayd stabil zu betreiben, nutzen wir PostHog Cloud in der EU für technische
+        Server-Logs, Fehlerberichte, Stacktraces, Statuscodes, Laufzeiten, Metriken und Kennungen
+        für zusammengehörige Anfragen. Dazu gehören auch zusammengefasste Zähler für Funktionen wie
+        das Hinzufügen von Spielen. Diese Verarbeitung läuft unabhängig von deiner Browserauswahl
+        (Art. 6 Abs. 1 lit. f DSGVO).
       </p>
-      <h3>Cookielose Nutzungsstatistik</h3>
+      <h3>Freiwillige Browserdaten</h3>
       <p>
-        PostHog zählt Seitenaufrufe und ausgewählte Aktionen, etwa wie oft die Suche genutzt wird.
-        Unser Server leitet dazu die IP-Adresse und den User-Agent an PostHog weiter. PostHog
-        erzeugt daraus zusammen mit weiteren technischen Angaben eine täglich wechselnde
-        Besucherkennung. Wir verknüpfen sie nicht mit deinem Unplayd-Konto. Die Statistik verwendet
-        keine Analyse-Cookies, keinen Browser-Speicher und keine Sitzungsaufzeichnungen. Unser
-        berechtigtes Interesse ist, die Nutzung der Funktionen zu verstehen und Unplayd zu
-        verbessern (Art. 6 Abs. 1 lit. f DSGVO).
+        Nur mit deiner jeweiligen Einwilligung (Art. 6 Abs. 1 lit. a DSGVO) sendet dein Browser
+        Daten für einen oder beide Zwecke an PostHog Cloud in der EU.
+      </p>
+      <p>
+        <strong>Fehlerdiagnose.</strong> Um Browserfehler nachzuvollziehen, erfassen wir Fehlertyp,
+        feste Meldungen oder allgemeine Kurzbeschreibungen, Stacktrace, Seitenmuster, Fehlerquelle
+        und den gemeldeten Online-Status.
+      </p>
+      <p>
+        <strong>Nutzungsstatistik.</strong> Um Funktionen zu verbessern, zählen wir Seitenaufrufe
+        und ausgewählte Aktionen, etwa die Nutzung der Suche.
+      </p>
+      <p>
+        Bei beiden Zwecken leitet unser Server die IP-Adresse und den User-Agent an PostHog weiter.
+        PostHog bildet mit weiteren technischen Angaben eine täglich wechselnde Besucherkennung. Wir
+        verknüpfen sie nicht mit deinem Konto und nutzen keine Analyse-Cookies oder
+        Sitzungsaufzeichnungen.
+      </p>
+      <p>
+        Deine Auswahl speichern wir in diesem Browser, bis du sie änderst oder die Website-Daten
+        löschst. Unter „Datenschutzeinstellungen“ im Seitenfuß kannst du jede Einwilligung jederzeit
+        für die Zukunft widerrufen. Die bisherige Verarbeitung bleibt davon unberührt.
       </p>
       <p>
         Logs und Traces haben bei PostHog standardmäßig eine Aufbewahrungsfrist von 14 Tagen. Für

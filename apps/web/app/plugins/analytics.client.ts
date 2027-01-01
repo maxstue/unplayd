@@ -1,8 +1,8 @@
 import { diagnosticProperties } from "#shared/exceptions";
-import { analyticsConfig, type Track } from "../utils/analytics";
+import { analyticsConfig, removePrivateText, type Track } from "../utils/analytics";
 
 /**
- * Loads PostHog after hydration and reports uncaught browser errors. Without a project token
+ * Loads PostHog after consent and reports uncaught browser errors. Without a project token
  * nothing is loaded or sent. Failures to load it stay silent: the app works without analytics.
  */
 export default defineNuxtPlugin((nuxtApp) => {
@@ -10,17 +10,56 @@ export default defineNuxtPlugin((nuxtApp) => {
   if (!key) {
     return { provide: { track: (() => {}) as Track } };
   }
-  const loaded = new Promise<void>((resolve) => onNuxtReady(() => resolve()))
-    .then(() => import("posthog-js/no-external"))
-    .then(({ default: posthog }) => posthog.init(key, analyticsConfig(location.origin)));
-  loaded.catch(() => {});
-  // Events and errors from before PostHog has loaded wait for it.
+  const { consent, restore } = useConsent();
+  restore();
+  window.addEventListener("storage", restore);
+  async function load() {
+    const { default: posthog } = await import("posthog-js/no-external");
+    if (!consent.value?.statistics && !consent.value?.diagnostics) {
+      loaded = undefined;
+      return;
+    }
+    return posthog.init(key, {
+      ...analyticsConfig(location.origin),
+      request_batching: false,
+      before_send(event) {
+        const allowed =
+          event?.event === "$exception" ? consent.value?.diagnostics : consent.value?.statistics;
+        return allowed ? removePrivateText(event) : null;
+      },
+    });
+  }
+  let loaded: ReturnType<typeof load> | undefined;
+  watch(
+    consent,
+    (choice, previous) => {
+      if (!choice?.statistics && !choice?.diagnostics) {
+        return;
+      }
+      loaded ??= load().catch(() => undefined);
+      if (choice.statistics && !previous?.statistics) {
+        void loaded.then((client) => client?.capture("$pageview"));
+      }
+    },
+    { immediate: true, flush: "sync" },
+  );
   const router = useRouter();
+  router.afterEach((to, from, failure) => {
+    if (failure || !from.matched.length || to.fullPath === from.fullPath) {
+      return;
+    }
+    if (consent.value?.statistics) {
+      void loaded?.then((client) => client?.capture("$pageview"));
+    }
+  });
   const report = (error: unknown, errorSource: "vue" | "browser" | "promise") => {
+    if (!consent.value?.diagnostics) {
+      return;
+    }
     const route = router.currentRoute.value.matched.at(-1)?.path;
     loaded
-      .then((posthog) =>
-        posthog.captureException(error, {
+      ?.then((posthog) =>
+        posthog?.captureException(error, {
           service: "web",
           errorSource,
           ...diagnosticProperties(error),
@@ -34,7 +73,9 @@ export default defineNuxtPlugin((nuxtApp) => {
   window.addEventListener("error", (event) => report(event.error ?? event.message, "browser"));
   window.addEventListener("unhandledrejection", (event) => report(event.reason, "promise"));
   const track: Track = (name, properties) => {
-    loaded.then((posthog) => posthog.capture(name, properties)).catch(() => {});
+    if (consent.value?.statistics) {
+      void loaded?.then((posthog) => posthog?.capture(name, properties));
+    }
   };
   return { provide: { track } };
 });

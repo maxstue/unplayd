@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { libraryReturnPath } from "#shared/library";
 import { sharedListPath } from "#shared/lists";
+const posthogEnabled = Boolean(useRuntimeConfig().public.posthogKey);
 const { userId } = useAuth();
 const route = useRoute();
 const isAuthPage = computed(() => /^\/sign-(in|up)\/?$/.test(route.path));
@@ -133,6 +134,7 @@ watch(userId, (current, previous) => {
           <a href="https://www.igdb.com/" target="_blank" rel="noopener noreferrer">IGDB</a></span
         >
         <NuxtLink to="/datenschutz" class="hover:text-foreground">Datenschutz</NuxtLink>
+        <ClientOnly><ConsentBanner v-if="posthogEnabled" /></ClientOnly>
         <!-- Touch devices rarely have a keyboard. -->
         <button
           v-if="signedIn"

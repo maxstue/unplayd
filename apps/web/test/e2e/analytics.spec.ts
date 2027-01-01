@@ -18,21 +18,17 @@ async function captureEvents(page: Page) {
     const raw = request.postDataBuffer()!;
     const body = raw[0] === 0x1f && raw[1] === 0x8b ? gunzipSync(raw) : raw;
     const parsed = JSON.parse(body.toString("utf8"));
-    events.push(...parsed.batch);
+    events.push(...(parsed.batch ?? [parsed]));
     await route.fulfill({ status: 200 });
   });
   return events;
 }
 
-test("records events without search terms, cookies or browser storage", async ({
+test("records only consented events without search terms or analytics storage", async ({
   page,
   context,
 }) => {
-  // posthog-js ignores automated browsers.
-  await page.addInitScript(() => {
-    Object.defineProperty(navigator, "webdriver", { get: () => false });
-    Object.defineProperty(navigator, "userAgentData", { get: () => undefined });
-  });
+  await enableToken(page);
   const events = await captureEvents(page);
   const foreign: string[] = [];
   page.on("request", (request) => {
@@ -40,18 +36,9 @@ test("records events without search terms, cookies or browser storage", async ({
       foreign.push(request.url());
     }
   });
-  // The token is runtime configuration in the page; the shared test server runs without one.
-  await page.route(`${origin}/dashboard?query=*`, async (route) => {
-    const response = await route.fetch();
-    const html = await response.text();
-    expect(html).toContain('posthogKey:""');
-    await route.fulfill({
-      response,
-      body: html.replace('posthogKey:""', 'posthogKey:"phc_test"'),
-    });
-  });
   await page.goto("/dashboard?query=Hollow");
   await expect(page.getByRole("heading", { name: /Suchergebnisse/ })).toBeVisible();
+  await page.getByRole("button", { name: "Alle erlauben" }).click();
   await page.evaluate(() => {
     setTimeout(() => {
       throw new Error(
@@ -62,10 +49,10 @@ test("records events without search terms, cookies or browser storage", async ({
   const names = () => events.map((event) => event.event);
   await expect
     .poll(names, { timeout: 15_000 })
-    .toEqual(expect.arrayContaining(["$pageview", "search_performed", "$exception"]));
+    .toEqual(expect.arrayContaining(["$pageview", "$exception"]));
 
-  // A search counts once, and nothing is sent twice.
-  expect(names().filter((name) => name === "search_performed")).toHaveLength(1);
+  // Never replay a search from before consent.
+  expect(names().filter((name) => name === "search_performed")).toHaveLength(0);
   expect(JSON.stringify(events)).not.toContain("Hollow");
   const exception = events.find((event) => event.event === "$exception");
   expect(exception?.properties).toMatchObject({
@@ -90,4 +77,68 @@ test("loads and sends nothing without a project token", async ({ page }) => {
   await expect(page.getByRole("heading", { name: /Suchergebnisse/ })).toBeVisible();
   await page.waitForLoadState("networkidle");
   expect(events).toEqual([]);
+});
+
+async function enableToken(page: Page) {
+  // posthog-js ignores automated browsers.
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "webdriver", { get: () => false });
+    Object.defineProperty(navigator, "userAgentData", { get: () => undefined });
+  });
+  // The token is runtime configuration in the page; the shared test server runs without one.
+  await page.route(`${origin}/dashboard?query=*`, async (route) => {
+    const response = await route.fetch();
+    const html = await response.text();
+    expect(html).toContain('posthogKey:""');
+    await route.fulfill({
+      response,
+      body: html.replace('posthogKey:""', 'posthogKey:"phc_test"'),
+    });
+  });
+}
+
+test("diagnostics work independently and can be withdrawn", async ({ page }) => {
+  await enableToken(page);
+  const events = await captureEvents(page);
+  const fail = () =>
+    page.evaluate(() => {
+      setTimeout(() => {
+        throw new Error("private");
+      });
+    });
+  const settings = page.getByRole("button", { name: "Datenschutzeinstellungen" });
+  await page.goto("/dashboard?query=Hollow");
+  await page.getByRole("checkbox", { name: /Fehlerdiagnose/ }).check();
+  await page.getByRole("button", { name: "Auswahl speichern" }).click();
+  await fail();
+  await expect.poll(() => events.map((e) => e.event)).toEqual(["$exception"]);
+  await settings.click();
+  await page.getByRole("button", { name: "Nur notwendige" }).click();
+  await fail();
+  await page.waitForLoadState("networkidle");
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByRole("button", { name: "Alle erlauben" })).toHaveCount(0);
+  expect(events).toHaveLength(1);
+});
+
+test("statistics alone exclude errors and persist across reloads", async ({ page }) => {
+  await enableToken(page);
+  const events = await captureEvents(page);
+  await page.goto("/dashboard?query=Hollow");
+  await page.waitForLoadState("networkidle");
+  expect(events).toEqual([]);
+  await page.getByRole("checkbox", { name: /Nutzungsstatistik/ }).check();
+  await page.getByRole("button", { name: "Auswahl speichern" }).click();
+  await expect.poll(() => events.length).toBe(1);
+  await page.evaluate(() => {
+    setTimeout(() => {
+      throw new Error("private");
+    });
+  });
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+  expect(events.filter((e) => e.event === "$pageview")).toHaveLength(2);
+  expect(events.some((e) => e.event === "$exception")).toBe(false);
+  expect(events.some((e) => e.event === "search_performed")).toBe(true);
 });

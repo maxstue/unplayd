@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { clearLeavingItem, freezeLeavingItem } from "~/utils/item-motion";
 import { capitalize, inWords } from "#shared/dates";
 import { countPlayedDays, playedDays, groupRuns } from "#shared/timeline";
 definePageMeta({ middleware: "auth", viewTransition: { types: tabChange } });
@@ -51,14 +50,7 @@ const monthName = (month: number) =>
     <output v-else-if="!events || !now" class="state-message">Tagebuch wird geladen …</output>
     <template v-else>
       <YearShelf class="mt-8" :year="year" :events="events" :now="now" />
-      <TransitionGroup
-        tag="div"
-        name="list-item"
-        class="relative"
-        @before-leave="freezeLeavingItem"
-        @after-leave="clearLeavingItem"
-        @leave-cancelled="clearLeavingItem"
-      >
+      <MotionList tag="div">
         <p v-if="!events.length" key="empty" class="state-message">
           <template v-if="year === thisYear"
             >Noch steht hier nichts. Trag auf der
@@ -80,14 +72,7 @@ const monthName = (month: number) =>
               playedDays(countPlayedDays(items))
             }}</span>
           </div>
-          <TransitionGroup
-            tag="ul"
-            name="list-item"
-            class="relative"
-            @before-leave="freezeLeavingItem"
-            @after-leave="clearLeavingItem"
-            @leave-cancelled="clearLeavingItem"
-          >
+          <MotionList tag="ul">
             <TimelineEvent
               v-for="event in items"
               :key="event.id"
@@ -95,9 +80,9 @@ const monthName = (month: number) =>
               :return-to="route.fullPath"
               @remove="remove(event)"
             />
-          </TransitionGroup>
+          </MotionList>
         </section>
-      </TransitionGroup>
+      </MotionList>
     </template>
   </div>
 </template>

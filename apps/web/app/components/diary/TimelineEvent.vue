@@ -16,10 +16,15 @@ const rating = computed(() =>
 function remove() {
   asking.value = false;
   // The entry disappears and its button with it.
-  const next = row.value?.nextElementSibling?.querySelector<HTMLElement>("[data-remove-event]");
-  const previous =
-    row.value?.previousElementSibling?.querySelector<HTMLElement>("[data-remove-event]");
-  (next ?? previous ?? document.getElementById("main-content"))?.focus({ preventScroll: true });
+  const item = row.value;
+  const siblings = Array.from(item?.parentElement?.children ?? []);
+  const index = item ? siblings.indexOf(item) : -1;
+  const neighbors = [...siblings.slice(index + 1), ...siblings.slice(0, index).reverse()];
+  const next = neighbors
+    .filter((element) => !element.hasAttribute("inert"))
+    .map((element) => element.querySelector<HTMLElement>("[data-remove-event]"))
+    .find(Boolean);
+  (next ?? document.getElementById("main-content"))?.focus({ preventScroll: true });
   emit("remove");
 }
 const dayName = computed(() =>

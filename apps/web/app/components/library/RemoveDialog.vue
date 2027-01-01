@@ -28,6 +28,7 @@ function cancel() {
   <dialog
     ref="dialog"
     class="dialog"
+    data-action-dialog
     :aria-labelledby="`${id}-title`"
     :aria-describedby="`${id}-description`"
     @cancel.prevent="cancel()"

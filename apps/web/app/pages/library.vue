@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { clearLeavingItem, freezeLeavingItem } from "~/utils/item-motion";
 import {
   libraryFilters,
   playedStatuses,
@@ -379,13 +378,14 @@ function filter(key: "status" | "platformId" | "favorite" | "release" | "sort", 
       leave-active-class="hidden"
     >
       <!-- Dimmed only when the next games take a moment. -->
-      <div
+      <MotionList
         v-if="page"
         :key="listed.status && tabOf(listed.status)"
         :class="{ 'opacity-50 transition-opacity delay-300 duration-200': outdated && refreshing }"
       >
         <div
           v-if="!page.items.length && (outdated || (!pending && !refreshing))"
+          key="empty-library"
           class="state-message"
         >
           <h2 class="wrap-anywhere">{{ emptyState.title }}</h2>
@@ -404,15 +404,7 @@ function filter(key: "status" | "platformId" | "favorite" | "release" | "sort", 
               shelfHint(shelf.items.length)
             }}</span>
           </div>
-          <TransitionGroup
-            tag="ul"
-            class="shelf-grid relative"
-            name="list-item"
-            :aria-busy="!!pending || refreshing"
-            @before-leave="freezeLeavingItem"
-            @after-leave="clearLeavingItem"
-            @leave-cancelled="clearLeavingItem"
-          >
+          <MotionList tag="ul" class="shelf-grid relative" :aria-busy="!!pending || refreshing">
             <li v-for="entry in shelf.items" :key="entry.gameId">
               <LibraryEntryCard
                 :entry="entry"
@@ -425,9 +417,13 @@ function filter(key: "status" | "platformId" | "favorite" | "release" | "sort", 
                 @remove="removeTarget = entry"
               />
             </li>
-          </TransitionGroup>
+          </MotionList>
         </section>
-        <nav class="mt-8 flex flex-wrap items-center gap-4" aria-label="Bibliotheksseiten">
+        <nav
+          key="pagination"
+          class="mt-8 flex flex-wrap items-center gap-4"
+          aria-label="Bibliotheksseiten"
+        >
           <NuxtLink
             v-if="filters.cursor"
             class="flex min-h-11 items-center font-medium no-underline"
@@ -440,7 +436,7 @@ function filter(key: "status" | "platformId" | "favorite" | "release" | "sort", 
             >Nächste Seite</NuxtLink
           >
         </nav>
-      </div>
+      </MotionList>
     </Transition>
     <RemoveGameDialog
       :entry="removeTarget"

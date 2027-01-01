@@ -736,6 +736,7 @@ html:active-view-transition-type(change-tab) {
   }
   .list-item-leave-active {
     position: absolute;
+    margin: 0;
     pointer-events: none;
   }
   .list-item-enter-from,
@@ -749,7 +750,7 @@ html:active-view-transition-type(change-tab) {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .dialog {
+  [data-action-dialog] {
     opacity: 0;
     scale: 0.97;
     transition:
@@ -758,40 +759,33 @@ html:active-view-transition-type(change-tab) {
       display 200ms allow-discrete,
       overlay 200ms allow-discrete;
   }
-  .dialog[open] {
+  [data-action-dialog][open] {
     display: block;
     opacity: 1;
     scale: 1;
   }
-  .dialog:not([open]) {
+  [data-action-dialog]:not([open]) {
     display: none;
     pointer-events: none;
   }
-  .dialog::backdrop {
+  [data-action-dialog]::backdrop {
     opacity: 0;
     transition:
       opacity 200ms ease,
       display 200ms allow-discrete,
       overlay 200ms allow-discrete;
   }
-  .dialog[open]::backdrop {
+  [data-action-dialog][open]::backdrop {
     opacity: 1;
   }
   @starting-style {
-    .dialog[open],
-    .dialog[open]::backdrop {
+    [data-action-dialog][open],
+    [data-action-dialog][open]::backdrop {
       opacity: 0;
     }
-    .dialog[open] {
+    [data-action-dialog][open] {
       scale: 0.97;
     }
-  }
-
-  .membership-enter-active {
-    transition: opacity 200ms ease;
-  }
-  .membership-enter-from {
-    opacity: 0;
   }
 }
 

@@ -34,7 +34,6 @@ onDeactivated(() => {
         :aria-label="label"
         data-toolbar-popover
         class="z-40 grid w-72 max-w-[calc(100vw-2rem)] gap-4 rounded-lg border border-border bg-popover p-4 text-popover-foreground shadow-popover outline-none"
-        @open-auto-focus.prevent="($event.target as HTMLElement).focus()"
       >
         <slot />
       </PopoverContent>

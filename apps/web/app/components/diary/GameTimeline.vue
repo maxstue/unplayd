@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { clearLeavingItem, freezeLeavingItem } from "~/utils/item-motion";
 import type { LibraryEntryView } from "#shared/library";
 import { capitalize, daysBetween, duration } from "#shared/dates";
 import {
@@ -65,14 +64,7 @@ const summary = computed(() => {
   <section aria-labelledby="timeline-title">
     <h2 id="timeline-title">Verlauf</h2>
     <p v-if="summary" class="mt-1 mb-3 text-muted-foreground">{{ summary }}</p>
-    <TransitionGroup
-      tag="ol"
-      name="list-item"
-      class="relative"
-      @before-leave="freezeLeavingItem"
-      @after-leave="clearLeavingItem"
-      @leave-cancelled="clearLeavingItem"
-    >
+    <MotionList tag="ol">
       <template v-for="{ event, gap, key } in steps" :key="key">
         <li
           v-if="gap"
@@ -101,6 +93,6 @@ const summary = computed(() => {
           <p class="font-strong">Hinzugefügt</p>
         </li>
       </template>
-    </TransitionGroup>
+    </MotionList>
   </section>
 </template>

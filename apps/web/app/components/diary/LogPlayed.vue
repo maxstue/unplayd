@@ -67,6 +67,7 @@ async function save() {
     <dialog
       ref="dialog"
       class="dialog"
+      data-action-dialog
       :aria-labelledby="`${id}-title`"
       @keydown.esc.prevent="dialog?.close()"
       @pointerdown="pressedBackdrop = $event.target === dialog"

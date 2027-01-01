@@ -265,6 +265,12 @@ watch(step, async () => {
       <output v-if="notice" class="mt-2 text-compact/relaxed text-muted-foreground">{{
         notice
       }}</output>
+      <p v-if="mode === 'sign-up' && step === 'credentials'" class="text-sm text-muted-foreground">
+        Wie wir deine Daten bei der Registrierung verarbeiten, steht in der
+        <NuxtLink to="/datenschutz" class="underline underline-offset-4"
+          >Datenschutzerklärung</NuxtLink
+        >.
+      </p>
       <button class="w-full text-md" type="submit" :disabled="!ready">{{ buttonLabel }}</button>
       <button
         v-if="canResend"

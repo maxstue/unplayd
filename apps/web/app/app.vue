@@ -127,16 +127,17 @@ watch(userId, (current, previous) => {
       <NuxtPage :keepalive="keptPages" />
     </main>
     <footer class="py-6 text-sm text-muted-foreground">
-      <div class="page-width flex items-center justify-between gap-4">
+      <div class="page-width flex flex-wrap items-center gap-x-6 gap-y-2">
         <span
           >Spieldaten von
           <a href="https://www.igdb.com/" target="_blank" rel="noopener noreferrer">IGDB</a></span
         >
+        <NuxtLink to="/datenschutz" class="hover:text-foreground">Datenschutz</NuxtLink>
         <!-- Touch devices rarely have a keyboard. -->
         <button
           v-if="signedIn"
           type="button"
-          class="button-link hidden text-muted-foreground can-hover:block"
+          class="button-link ml-auto hidden text-muted-foreground can-hover:block"
           @click="commandMenu?.openShortcuts()"
         >
           Tastenkürzel

@@ -1800,3 +1800,101 @@ for (const [from, url, tab] of [
       .toBe(1);
   });
 }
+
+test("returning to the next-game shelf restores its horizontal position", async ({ page }) => {
+  await page.route(
+    /\/api\/library\?.*[?&]sort=oldest|\/api\/library\?sort=oldest/,
+    async (route) => {
+      const response = await route.fetch();
+      const list = await response.json();
+      const item = list.items[0];
+      const others = Array.from({ length: 24 }, (_, index) => {
+        const id = `other-${index}`;
+        return { ...item, gameId: id, game: { ...item.game, id, title: id } };
+      });
+      await route.fulfill({ response, json: { ...list, items: [...others, item] } });
+    },
+  );
+  await page.goto("/dashboard");
+  await page
+    .getByRole("navigation", { name: "Hauptnavigation" })
+    .getByText("Nächstes Spiel")
+    .click();
+  const shelf = page.getByRole("region", { name: "So lange warten sie" }).locator("ul");
+  const cover = shelf.locator(`a[href^="/games/${knight}?"]`);
+  await cover.scrollIntoViewIfNeeded();
+  const left = await shelf.evaluate((element) => element.scrollLeft);
+  expect(left).toBeGreaterThan(0);
+  await cover.click();
+  await page.getByRole("link", { name: "Zurück zur Spielauswahl" }).click();
+  await expect.poll(() => shelf.evaluate((element) => element.scrollLeft)).toBe(left);
+  await expect(cover).toBeInViewport();
+});
+
+for (const [from, offset] of [
+  ["/dashboard", 8],
+  ["/dashboard/", 8],
+  ["/diary/stats", -8],
+] as const) {
+  test(`main navigation from ${from} stays interactive while the content slides`, async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      const start = document.startViewTransition.bind(document);
+      let nativeTransitions = 0;
+      document.startViewTransition = (update) => {
+        nativeTransitions++;
+        return start(update);
+      };
+      Object.assign(window, { countNativeTransitions: () => nativeTransitions });
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (...args) {
+        const animation = animate.apply(this, args);
+        if (this.matches("[data-navigation-content]")) {
+          animation.pause();
+          animation.currentTime = 0;
+        }
+        return animation;
+      };
+    });
+    await page.goto(from);
+    const nativeTransitions = () =>
+      page.evaluate(() =>
+        (window as unknown as { countNativeTransitions: () => number }).countNativeTransitions(),
+      );
+    const before = await nativeTransitions();
+    const tabs = page.getByRole("navigation", { name: "Hauptnavigation" });
+    await tabs.getByText("Bibliothek").click();
+    const main = page.locator("main");
+    const content = main.locator("[data-navigation-content]");
+    await expect(content).toHaveCSS("margin-left", `${offset}px`);
+    const stage = main.locator("[data-stage]");
+    await expect(stage).toHaveCount(1);
+    expect(
+      await stage.evaluate((element) => {
+        const shell = element.closest("[data-tab-bar]")!.getBoundingClientRect();
+        const backdrop = element.getBoundingClientRect();
+        return {
+          top: backdrop.top - shell.top,
+          left: backdrop.left - shell.left,
+          width: backdrop.width - shell.width,
+        };
+      }),
+    ).toEqual({ top: 0, left: 0, width: 0 });
+    await expect(main).toHaveCSS("opacity", "1");
+    const input = main.locator("input").first();
+    await input.click();
+    await expect(input).toBeFocused();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+      await page.evaluate(() => innerWidth),
+    );
+    await tabs.getByText("Tagebuch").click();
+    await expect(page).toHaveURL(/\/diary$/);
+    await expect(content).toHaveCSS("margin-left", "8px");
+    expect(await nativeTransitions()).toBe(before);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await tabs.getByText("Übersicht").click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await expect(content).toHaveCSS("margin-left", "0px");
+  });
+}

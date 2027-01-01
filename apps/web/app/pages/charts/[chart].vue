@@ -57,7 +57,10 @@ onBeforeUnmount(() => observer?.disconnect());
 
 <template>
   <section aria-labelledby="chart-title" :aria-busy="loading">
-    <PageBackground :loading="loading && !items.length" :src="items[0]?.game.coverUrl" />
+    <PageBackground
+      :loading="!items.length && !complete && !failed"
+      :src="items[0]?.game.coverUrl"
+    />
     <NuxtLink
       to="/dashboard"
       class="mb-4 inline-flex min-h-11 items-center text-sm text-stage-foreground"

@@ -1,28 +1,20 @@
 <script setup lang="ts">
 import { libraryReturnPath } from "#shared/library";
 import { sharedListPath } from "#shared/lists";
+import { mainSectionIndex, mainSections } from "./utils/main-sections";
 const { userId } = useAuth();
 const route = useRoute();
 const isAuthPage = computed(() => /^\/sign-(in|up)\/?$/.test(route.path));
 const signedIn = computed(() => Boolean(userId.value));
-const sections = [
-  { path: "/dashboard", label: "Übersicht", icon: "home" },
-  { path: "/library", label: "Bibliothek", icon: "shelf" },
-  { path: "/next-game", label: "Nächstes Spiel", icon: "die" },
-  { path: "/diary", label: "Tagebuch", icon: "diary" },
-] as const;
 // A game page belongs to the section it was opened from; the overview holds the search and the
 // lists of notable games.
 const section = computed(() => {
   const path = route.path.startsWith("/games/")
     ? (libraryReturnPath(route.query.returnTo) ?? "/dashboard")
     : route.path;
-  const [first] = path.match(/^\/[^/?#]*/) ?? [];
-  if (first === "/charts") {
-    return "/dashboard";
-  }
-  return first === "/lists" ? "/library" : first;
+  return mainSections[mainSectionIndex(path)]?.path;
 });
+useNavigationMotion(() => mainSectionIndex(route.path));
 // Tells screen readers about a new page, which loads without the browser announcing it.
 const { message: pageAnnouncement } = useRouteAnnouncer();
 // Pages stay as they were while a game is open, so its cover can travel back to its place. They hold
@@ -62,7 +54,7 @@ watch(userId, (current, previous) => {
 
 <template>
   <div
-    class="group/shell relative isolate flex min-h-dvh flex-col max-tablet:data-tab-bar:pb-[calc(64px+env(safe-area-inset-bottom))]"
+    class="group/shell relative isolate flex min-h-dvh flex-col overflow-x-clip max-tablet:data-tab-bar:pb-[calc(64px+env(safe-area-inset-bottom))]"
     :data-tab-bar="signedIn ? '' : undefined"
   >
     <a class="fixed -top-20 left-4 z-100 bg-card p-4 focus:top-4" href="#main-content"
@@ -82,11 +74,12 @@ watch(userId, (current, previous) => {
         <!-- On phones a tab bar: always visible and within thumb reach. -->
         <nav
           v-if="signedIn"
+          ref="tabs"
           aria-label="Hauptnavigation"
           class="app-tabs flex gap-1 max-tablet:fixed max-tablet:inset-x-0 max-tablet:bottom-0 max-tablet:z-40 max-tablet:gap-0 max-tablet:bg-background max-tablet:px-2 max-tablet:pb-[env(safe-area-inset-bottom)] max-tablet:[view-transition-name:tabs] tablet:mr-auto"
         >
           <NuxtLink
-            v-for="item in sections"
+            v-for="item in mainSections"
             :key="item.path"
             :to="item.path"
             class="group/tab relative flex min-h-11 items-center px-3 font-medium whitespace-nowrap text-stage-foreground no-underline hover:text-foreground aria-[current=page]:text-foreground max-tablet:min-h-16 max-tablet:flex-1 max-tablet:flex-col max-tablet:justify-center max-tablet:gap-1 max-tablet:px-0 max-tablet:text-[min(var(--text-2xs),3.4vw)] max-tablet:text-muted-foreground"
@@ -96,7 +89,8 @@ watch(userId, (current, previous) => {
               class="group-aria-[current=page]/tab:text-brand tablet:hidden" />{{ item.label
             }}<span
               v-if="section === item.path"
-              class="absolute inset-x-0 bottom-0 h-0.5 bg-brand max-tablet:hidden"
+              data-indicator
+              class="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 bg-brand max-tablet:hidden"
               aria-hidden="true"
           /></NuxtLink>
         </nav>
@@ -124,7 +118,9 @@ watch(userId, (current, previous) => {
       class="page-width flex-1 pt-6 pb-16 [view-transition-name:page] focus:outline-none max-tablet:pt-3 max-tablet:pb-10"
       tabindex="-1"
     >
-      <NuxtPage :keepalive="keptPages" />
+      <div ref="navigationContent" data-navigation-content>
+        <NuxtPage :keepalive="keptPages" />
+      </div>
     </main>
     <footer class="py-6 text-sm text-muted-foreground">
       <div class="page-width flex items-center justify-between gap-4">

@@ -113,7 +113,7 @@ function retry() {
   void playing.refresh();
   void paused.refresh();
 }
-const heading = useTemplateRef<HTMLHeadingElement>("heading");
+const games = useTemplateRef<HTMLElement>("games");
 async function changeStatus(entry: LibraryEntryView, status: GameStatus) {
   moving.value = { ...withStatus(entry, status), statusChangedAt: new Date().toISOString() };
   try {
@@ -126,136 +126,146 @@ async function changeStatus(entry: LibraryEntryView, status: GameStatus) {
   }
   await nextTick();
   // The game has moved and its buttons with it, so focus returns to the top.
-  if (!document.activeElement || document.activeElement === document.body) {
-    heading.value?.focus({ preventScroll: true });
+  const active = document.activeElement;
+  if (!active || active === document.body || active.closest("[inert]")) {
+    games.value?.querySelector<HTMLElement>("h1:not([inert] h1)")?.focus({ preventScroll: true });
   }
 }
 </script>
 
 <template>
-  <div class="grid gap-12 *:min-w-0">
+  <div ref="games" class="grid gap-12 *:min-w-0">
     <PageBackground :loading="loading" :src="(current ?? resting[0])?.game.coverUrl" />
-    <template v-if="loading">
-      <h1 class="sr-only">Übersicht</h1>
-      <output class="state-message">Spiele werden geladen …</output>
-    </template>
-    <div v-else-if="failed" role="alert" class="state-message">
-      <h1 class="mb-3 text-foreground">Übersicht nicht verfügbar</h1>
-      <p>Deine Spiele konnten nicht geladen werden.</p>
-      <button type="button" class="mt-4" @click="retry()">Erneut versuchen</button>
-    </div>
-    <template v-else>
-      <div
-        class="grid items-start gap-x-14 gap-y-10 *:min-w-0"
-        :class="{ 'stage:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]': others.length }"
-      >
-        <section
-          v-if="current"
-          :key="current.gameId"
-          aria-label="Aktuelles Spiel"
-          class="grid grid-cols-[clamp(min(5.5rem,28vw),14vw,11rem)_minmax(0,1fr)] items-center gap-x-[clamp(1rem,2.6vw,2rem)] gap-y-6"
+    <MotionList class="grid gap-12 *:min-w-0">
+      <div v-if="loading" key="loading">
+        <h1 class="sr-only">Übersicht</h1>
+        <output class="state-message">Spiele werden geladen …</output>
+      </div>
+      <div v-else-if="failed" key="error" role="alert" class="state-message">
+        <h1 class="mb-3 text-foreground">Übersicht nicht verfügbar</h1>
+        <p>Deine Spiele konnten nicht geladen werden.</p>
+        <button type="button" class="mt-4" @click="retry()">Erneut versuchen</button>
+      </div>
+      <template v-else>
+        <MotionList
+          key="started-games"
+          class="grid items-start gap-x-14 gap-y-10 *:min-w-0"
+          :class="{ 'stage:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]': others.length }"
         >
-          <NuxtLink
-            :to="{ path: `/games/${current.gameId}`, query: { returnTo: '/dashboard' } }"
-            class="transition-transform duration-250 can-hover:hover:-translate-y-1"
-            :aria-label="`${current.game.title} öffnen`"
-            ><GameCover
-              :src="current.game.coverUrl"
-              :title="current.game.title"
-              variant="hero"
-              :travels="current.gameId"
-          /></NuxtLink>
-          <div>
-            <h1 ref="heading" class="text-heading wrap-anywhere focus:outline-none" tabindex="-1">
-              {{ current.game.title }}
-            </h1>
-            <p class="mt-2 text-stage-foreground">{{ standing(current) }}</p>
-            <p v-if="note" class="mt-3 line-clamp-3 leading-snug wrap-anywhere">„{{ note }}“</p>
-          </div>
-          <!-- Status, favorite and diary as on the game's page; everything else stays there. -->
-          <div class="col-span-full flex flex-wrap items-center gap-3">
-            <StatusPicker
-              :status="current.status"
-              :disabled="busy"
-              @change="changeStatus(current, $event)"
-            />
-            <FavoriteButton
-              class="button-secondary inline-flex items-center gap-2"
-              :active="current.favorite"
-              :title="current.game.title"
-              label="Favorit"
-              :disabled="busy"
-              @toggle="playing.mutate(current.gameId, { favorite: !current.favorite })"
-            />
-            <LogPlayed :entry="current" :disabled="busy" :log="timeline.log" />
-          </div>
-        </section>
-        <header v-else class="grid justify-items-start gap-5 tablet:pt-10">
-          <h1
-            ref="heading"
-            class="text-title leading-[0.94] tracking-[-0.055em] focus:outline-none"
-            tabindex="-1"
+          <section
+            v-if="current"
+            :key="current.gameId"
+            aria-label="Aktuelles Spiel"
+            class="grid grid-cols-[clamp(min(5.5rem,28vw),14vw,11rem)_minmax(0,1fr)] items-center gap-x-[clamp(1rem,2.6vw,2rem)] gap-y-6"
           >
-            Gerade läuft nichts.
-          </h1>
-          <p class="text-lg text-stage-foreground">
-            {{
-              overview?.total === 0
-                ? "Such oben dein erstes Spiel und füge es hinzu."
-                : "Lass den Würfel ran oder nimm wieder auf, was noch liegt."
-            }}
-          </p>
-          <NuxtLink
-            v-if="overview?.total !== 0"
-            to="/next-game"
-            class="button inline-flex items-center gap-2"
-            ><AppIcon name="die" />Nächstes Spiel würfeln</NuxtLink
-          >
-        </header>
-
-        <section v-if="others.length" aria-labelledby="others-title">
-          <div class="mb-2 flex min-h-11 items-center justify-between gap-4">
-            <h2 id="others-title" class="text-lg">
-              {{ current ? "Auch angefangen" : "Pausiert" }}
-            </h2>
             <NuxtLink
-              v-if="firstHidden"
-              :to="{ path: '/library', query: { status: firstHidden.status } }"
-              class="button button-ghost more-link flex-none"
-              >{{ isPaused(firstHidden) ? "Alle pausierten" : "Alle laufenden"
-              }}<AppIcon name="forward"
+              :to="{ path: `/games/${current.gameId}`, query: { returnTo: '/dashboard' } }"
+              class="transition-transform duration-250 can-hover:hover:-translate-y-1"
+              :aria-label="`${current.game.title} öffnen`"
+              ><GameCover
+                :src="current.game.coverUrl"
+                :title="current.game.title"
+                variant="hero"
+                :travels="current.gameId"
             /></NuxtLink>
-          </div>
+            <div>
+              <h1 class="text-heading wrap-anywhere focus:outline-none" tabindex="-1">
+                {{ current.game.title }}
+              </h1>
+              <p class="mt-2 text-stage-foreground">{{ standing(current) }}</p>
+              <p v-if="note" class="mt-3 line-clamp-3 leading-snug wrap-anywhere">„{{ note }}“</p>
+            </div>
+            <!-- Status, favorite and diary as on the game's page; everything else stays there. -->
+            <div class="col-span-full flex flex-wrap items-center gap-3">
+              <StatusPicker
+                :status="current.status"
+                :disabled="busy"
+                @change="changeStatus(current, $event)"
+              />
+              <FavoriteButton
+                class="button-secondary inline-flex items-center gap-2"
+                :active="current.favorite"
+                :title="current.game.title"
+                label="Favorit"
+                :disabled="busy"
+                @toggle="playing.mutate(current.gameId, { favorite: !current.favorite })"
+              />
+              <LogPlayed :entry="current" :disabled="busy" :log="timeline.log" />
+            </div>
+          </section>
+          <header v-else key="no-current-game" class="grid justify-items-start gap-5 tablet:pt-10">
+            <h1
+              class="text-title leading-[0.94] tracking-[-0.055em] focus:outline-none"
+              tabindex="-1"
+            >
+              Gerade läuft nichts.
+            </h1>
+            <p class="text-lg text-stage-foreground">
+              {{
+                overview?.total === 0
+                  ? "Such oben dein erstes Spiel und füge es hinzu."
+                  : "Lass den Würfel ran oder nimm wieder auf, was noch liegt."
+              }}
+            </p>
+            <NuxtLink
+              v-if="overview?.total !== 0"
+              to="/next-game"
+              class="button inline-flex items-center gap-2"
+              ><AppIcon name="die" />Nächstes Spiel würfeln</NuxtLink
+            >
+          </header>
+
+          <section v-if="others.length" key="other-games" aria-labelledby="others-title">
+            <div class="mb-2 flex min-h-11 items-center justify-between gap-4">
+              <h2 id="others-title" class="text-lg">
+                {{ current ? "Auch angefangen" : "Pausiert" }}
+              </h2>
+              <NuxtLink
+                v-if="firstHidden"
+                :to="{ path: '/library', query: { status: firstHidden.status } }"
+                class="button button-ghost more-link flex-none"
+                >{{ isPaused(firstHidden) ? "Alle pausierten" : "Alle laufenden"
+                }}<AppIcon name="forward"
+              /></NuxtLink>
+            </div>
+            <MotionList tag="ul">
+              <LibraryEntryRow
+                v-for="entry in others.slice(0, maxOthers)"
+                :key="entry.gameId"
+                :entry="entry"
+                :meta="standing(entry)"
+                return-to="/dashboard"
+              />
+            </MotionList>
+          </section>
+        </MotionList>
+
+        <div
+          v-if="timeline.failed.value"
+          key="timeline-error"
+          role="alert"
+          class="text-stage-foreground"
+        >
+          <p>Dein Tagebuch konnte nicht geladen werden. Die Angaben oben sind unvollständig.</p>
+          <button type="button" class="button-secondary mt-3" @click="timeline.refresh()">
+            Erneut versuchen
+          </button>
+        </div>
+        <section v-if="lastYear" :key="lastYear.id" aria-labelledby="last-year-title">
+          <h2 id="last-year-title" class="mb-3 text-lg">Vor einem Jahr um diese Zeit</h2>
           <ul>
-            <LibraryEntryRow
-              v-for="entry in others.slice(0, maxOthers)"
-              :key="entry.gameId"
-              :entry="entry"
-              :meta="standing(entry)"
+            <TimelineEvent
+              :event="lastYear"
               return-to="/dashboard"
+              @remove="timeline.remove(lastYear)"
             />
           </ul>
         </section>
+      </template>
+      <div key="discovery" class="grid gap-12 *:min-w-0 empty:hidden">
+        <WishlistRow />
+        <GameCharts />
       </div>
-
-      <div v-if="timeline.failed.value" role="alert" class="text-stage-foreground">
-        <p>Dein Tagebuch konnte nicht geladen werden. Die Angaben oben sind unvollständig.</p>
-        <button type="button" class="button-secondary mt-3" @click="timeline.refresh()">
-          Erneut versuchen
-        </button>
-      </div>
-      <section v-if="lastYear" aria-labelledby="last-year-title">
-        <h2 id="last-year-title" class="mb-3 text-lg">Vor einem Jahr um diese Zeit</h2>
-        <ul>
-          <TimelineEvent
-            :event="lastYear"
-            return-to="/dashboard"
-            @remove="timeline.remove(lastYear)"
-          />
-        </ul>
-      </section>
-    </template>
-    <WishlistRow />
-    <GameCharts />
+    </MotionList>
   </div>
 </template>

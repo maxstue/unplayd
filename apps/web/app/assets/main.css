@@ -724,3 +724,91 @@ html:active-view-transition-type(change-tab) {
     transform: translateY(1rem);
   }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .list-item-move,
+  .list-item-enter-active,
+  .list-item-leave-active {
+    transition:
+      transform 200ms ease,
+      scale 200ms ease,
+      opacity 200ms ease;
+  }
+  .list-item-leave-active {
+    position: absolute;
+    margin: 0;
+    pointer-events: none;
+  }
+  .list-item-enter-from,
+  .list-item-leave-to {
+    opacity: 0;
+  }
+  .shelf-grid > .list-item-enter-from,
+  .shelf-grid > .list-item-leave-to {
+    scale: 0.97;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-action-dialog] {
+    opacity: 0;
+    scale: 0.97;
+    transition:
+      opacity 200ms ease,
+      scale 200ms ease,
+      display 200ms allow-discrete,
+      overlay 200ms allow-discrete;
+  }
+  [data-action-dialog][open] {
+    display: block;
+    opacity: 1;
+    scale: 1;
+  }
+  [data-action-dialog]:not([open]) {
+    display: none;
+    pointer-events: none;
+  }
+  [data-action-dialog]::backdrop {
+    opacity: 0;
+    transition:
+      opacity 200ms ease,
+      display 200ms allow-discrete,
+      overlay 200ms allow-discrete;
+  }
+  [data-action-dialog][open]::backdrop {
+    opacity: 1;
+  }
+  @starting-style {
+    [data-action-dialog][open],
+    [data-action-dialog][open]::backdrop {
+      opacity: 0;
+    }
+    [data-action-dialog][open] {
+      scale: 0.97;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-toolbar-popover][data-state="open"] {
+    animation: toolbar-popover-in 200ms ease;
+  }
+  [data-toolbar-popover][data-state="closed"] {
+    animation: toolbar-popover-out 200ms ease;
+    pointer-events: none;
+  }
+}
+
+@keyframes toolbar-popover-in {
+  from {
+    opacity: 0;
+    scale: 0.97;
+  }
+}
+
+@keyframes toolbar-popover-out {
+  to {
+    opacity: 0;
+    scale: 0.97;
+  }
+}

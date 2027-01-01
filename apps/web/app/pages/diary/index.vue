@@ -50,36 +50,39 @@ const monthName = (month: number) =>
     <output v-else-if="!events || !now" class="state-message">Tagebuch wird geladen …</output>
     <template v-else>
       <YearShelf class="mt-8" :year="year" :events="events" :now="now" />
-      <p v-if="!events.length" class="state-message">
-        <template v-if="year === thisYear"
-          >Noch steht hier nichts. Trag auf der <NuxtLink to="/dashboard">Übersicht</NuxtLink> ein,
-          was du gespielt hast. Statuswechsel kommen von selbst dazu.</template
-        ><template v-else>Aus diesem Jahr gibt es keine Einträge.</template>
-      </p>
-      <section
-        v-for="{ key: month, items } in months"
-        :key="month"
-        class="pt-12"
-        :aria-labelledby="`month-${month}`"
-      >
-        <div class="mb-2 flex items-baseline gap-3.5">
-          <h2 :id="`month-${month}`" class="scroll-mt-4 text-heading tracking-[-0.045em]">
-            {{ monthName(month) }}
-          </h2>
-          <span v-if="countPlayedDays(items)" class="text-stage-foreground">{{
-            playedDays(countPlayedDays(items))
-          }}</span>
-        </div>
-        <ul>
-          <TimelineEvent
-            v-for="event in items"
-            :key="event.id"
-            :event="event"
-            :return-to="route.fullPath"
-            @remove="remove(event)"
-          />
-        </ul>
-      </section>
+      <MotionList tag="div">
+        <p v-if="!events.length" key="empty" class="state-message">
+          <template v-if="year === thisYear"
+            >Noch steht hier nichts. Trag auf der
+            <NuxtLink to="/dashboard">Übersicht</NuxtLink> ein, was du gespielt hast. Statuswechsel
+            kommen von selbst dazu.</template
+          ><template v-else>Aus diesem Jahr gibt es keine Einträge.</template>
+        </p>
+        <section
+          v-for="{ key: month, items } in months"
+          :key="month"
+          class="pt-12"
+          :aria-labelledby="`month-${month}`"
+        >
+          <div class="mb-2 flex items-baseline gap-3.5">
+            <h2 :id="`month-${month}`" class="scroll-mt-4 text-heading tracking-[-0.045em]">
+              {{ monthName(month) }}
+            </h2>
+            <span v-if="countPlayedDays(items)" class="text-stage-foreground">{{
+              playedDays(countPlayedDays(items))
+            }}</span>
+          </div>
+          <MotionList tag="ul">
+            <TimelineEvent
+              v-for="event in items"
+              :key="event.id"
+              :event="event"
+              :return-to="route.fullPath"
+              @remove="remove(event)"
+            />
+          </MotionList>
+        </section>
+      </MotionList>
     </template>
   </div>
 </template>

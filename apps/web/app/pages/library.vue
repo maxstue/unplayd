@@ -90,23 +90,6 @@ async function remove(id: string) {
   await nextTick();
   heading.value?.focus({ preventScroll: true });
 }
-function freezeLeavingCard(element: Element) {
-  const card = element as HTMLElement;
-  const { width, height } = card.getBoundingClientRect();
-  // Keep the leaving card in place while the keyed survivors move into its slot.
-  Object.assign(card.style, {
-    width: `${width}px`,
-    height: `${height}px`,
-    left: `${card.offsetLeft}px`,
-    top: `${card.offsetTop}px`,
-  });
-}
-function clearLeavingCard(element: Element) {
-  const card = element as HTMLElement;
-  for (const property of ["width", "height", "left", "top"]) {
-    card.style.removeProperty(property);
-  }
-}
 async function changeStatus(id: string, status: GameStatus) {
   if (await mutate(id, { status })) {
     void refreshOverview();
@@ -395,13 +378,14 @@ function filter(key: "status" | "platformId" | "favorite" | "release" | "sort", 
       leave-active-class="hidden"
     >
       <!-- Dimmed only when the next games take a moment. -->
-      <div
+      <MotionList
         v-if="page"
         :key="listed.status && tabOf(listed.status)"
         :class="{ 'opacity-50 transition-opacity delay-300 duration-200': outdated && refreshing }"
       >
         <div
           v-if="!page.items.length && (outdated || (!pending && !refreshing))"
+          key="empty-library"
           class="state-message"
         >
           <h2 class="wrap-anywhere">{{ emptyState.title }}</h2>
@@ -412,7 +396,7 @@ function filter(key: "status" | "platformId" | "favorite" | "release" | "sort", 
             >{{ emptyState.link }}</NuxtLink
           >
         </div>
-        <section v-for="shelf in shelves" :key="shelf.key" class="not-first:mt-9">
+        <section v-for="(shelf, index) in shelves" :key="shelf.key" :class="{ 'mt-9': index > 0 }">
           <div v-if="shelf.key" class="mb-3 flex items-baseline gap-3.5">
             <h2 class="text-heading tracking-[-0.045em]">{{ shelf.key }}</h2>
             <!-- Only a complete list can count a whole year. -->
@@ -420,19 +404,7 @@ function filter(key: "status" | "platformId" | "favorite" | "release" | "sort", 
               shelfHint(shelf.items.length)
             }}</span>
           </div>
-          <TransitionGroup
-            tag="ul"
-            class="shelf-grid relative"
-            move-class="motion-safe:[transition:transform_200ms_ease,scale_200ms_ease,opacity_160ms_ease]"
-            enter-active-class="motion-safe:[transition:transform_200ms_ease,scale_200ms_ease,opacity_160ms_ease]"
-            leave-active-class="pointer-events-none absolute motion-safe:[transition:transform_200ms_ease,scale_200ms_ease,opacity_160ms_ease]"
-            enter-from-class="scale-97 opacity-0"
-            leave-to-class="scale-97 opacity-0"
-            :aria-busy="!!pending || refreshing"
-            @before-leave="freezeLeavingCard"
-            @after-leave="clearLeavingCard"
-            @leave-cancelled="clearLeavingCard"
-          >
+          <MotionList tag="ul" class="shelf-grid" :aria-busy="!!pending || refreshing">
             <li v-for="entry in shelf.items" :key="entry.gameId">
               <LibraryEntryCard
                 :entry="entry"
@@ -445,9 +417,13 @@ function filter(key: "status" | "platformId" | "favorite" | "release" | "sort", 
                 @remove="removeTarget = entry"
               />
             </li>
-          </TransitionGroup>
+          </MotionList>
         </section>
-        <nav class="mt-8 flex flex-wrap items-center gap-4" aria-label="Bibliotheksseiten">
+        <nav
+          key="pagination"
+          class="mt-8 flex flex-wrap items-center gap-4"
+          aria-label="Bibliotheksseiten"
+        >
           <NuxtLink
             v-if="filters.cursor"
             class="flex min-h-11 items-center font-medium no-underline"
@@ -460,7 +436,7 @@ function filter(key: "status" | "platformId" | "favorite" | "release" | "sort", 
             >Nächste Seite</NuxtLink
           >
         </nav>
-      </div>
+      </MotionList>
     </Transition>
     <RemoveGameDialog
       :entry="removeTarget"

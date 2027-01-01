@@ -7,6 +7,7 @@ defineProps<{
   game: { title: string; coverUrl: string | null };
   heading: string;
   action: string;
+  animated?: boolean;
 }>();
 const emit = defineEmits<{ cancel: []; confirm: [] }>();
 const dialog = useTemplateRef<HTMLDialogElement>("dialog");
@@ -28,6 +29,7 @@ function cancel() {
   <dialog
     ref="dialog"
     class="dialog"
+    :data-action-dialog="animated ? '' : undefined"
     :aria-labelledby="`${id}-title`"
     :aria-describedby="`${id}-description`"
     @cancel.prevent="cancel()"

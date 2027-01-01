@@ -302,18 +302,16 @@ async function remove() {
     reviewError.value = "";
     notify.success(`${quotedTitle()} wurde entfernt.`, toastKey);
     entry.value = null;
-    await nextTick();
-    titleHeading.value?.focus({ preventScroll: true });
   } catch {
     notify.error(
       `${quotedTitle()}: Die Änderung konnte nicht gespeichert werden. Bitte versuche es erneut.`,
       toastKey,
     );
-    await nextTick();
-    removeButton.value?.focus();
   } finally {
     removing.value = false;
   }
+  await nextTick();
+  (entry.value ? removeButton.value : titleHeading.value)?.focus({ preventScroll: true });
 }
 
 const addToList = useTemplateRef<{ open: () => void }>("addToList");
@@ -430,45 +428,59 @@ useCommands(() => {
       <p v-if="!detail.game.isActive" class="notice mt-6">
         Dieses Spiel ist im Katalog nicht mehr aktiv und kann nicht hinzugefügt werden.
       </p>
-      <h2 v-if="!entry && canWritePersonal" class="mt-8 -mb-4">Zu deiner Bibliothek hinzufügen</h2>
-      <div v-if="canWritePersonal" class="mt-8 flex flex-wrap items-center gap-3">
-        <StatusPicker
-          :status="entry ? statusOf(entry) : undefined"
-          :disabled="statusSaving || removing"
-          @change="changeStatus($event)"
-        />
-        <FavoriteButton
-          class="button-secondary inline-flex items-center gap-2"
-          :active="!!entry?.favorite"
-          :title="detail.game.title"
-          label="Favorit"
+      <MotionList class="grid grid-cols-2 items-start gap-x-14 max-stage:grid-cols-1">
+        <MotionList
+          v-if="canWritePersonal"
+          key="actions"
+          class="col-span-full mt-8 flex flex-wrap items-center gap-3"
+        >
+          <h2 v-if="!entry" key="membership-heading" class="basis-full">
+            Zu deiner Bibliothek hinzufügen
+          </h2>
+          <StatusPicker
+            key="status"
+            :status="entry ? statusOf(entry) : undefined"
+            :disabled="statusSaving || removing"
+            @change="changeStatus($event)"
+          />
+          <FavoriteButton
+            key="favorite"
+            class="button-secondary inline-flex items-center gap-2"
+            :active="!!entry?.favorite"
+            :title="detail.game.title"
+            label="Favorit"
+            :disabled="entryBusy"
+            @toggle="toggleFavorite()"
+          />
+          <LogPlayed
+            v-if="entry?.status === 'playing'"
+            key="log"
+            :entry="entry"
+            :disabled="timeline.saving.value || entryBusy"
+            :log="timeline.log"
+          />
+          <AddToList v-if="detail.game.isActive" key="list" ref="addToList" :game="detail.game" />
+          <p
+            v-if="!entry"
+            key="membership-hint"
+            class="basis-full text-compact text-muted-foreground"
+          >
+            Wähl, wo das Spiel stehen soll. Favorit, Bewertung und Notiz setzen es auf die
+            Wunschliste.
+          </p>
+        </MotionList>
+        <OwnershipFields
+          v-if="entry"
+          key="ownership"
+          class="col-span-full mt-5 max-w-lg"
+          :ownership="entry.ownership"
+          :platform-id="entry.platform?.id ?? ''"
+          :platforms="platformChoices"
           :disabled="entryBusy"
-          @toggle="toggleFavorite()"
+          @ownership="changeOwnership({ ownership: $event })"
+          @platform="changeOwnership({ platformId: $event || null })"
         />
-        <LogPlayed
-          v-if="entry?.status === 'playing'"
-          :entry="entry"
-          :disabled="timeline.saving.value || entryBusy"
-          :log="timeline.log"
-        />
-        <AddToList v-if="detail.game.isActive" ref="addToList" :game="detail.game" />
-        <p v-if="!entry" class="basis-full text-compact text-muted-foreground">
-          Wähl, wo das Spiel stehen soll. Favorit, Bewertung und Notiz setzen es auf die
-          Wunschliste.
-        </p>
-      </div>
-      <OwnershipFields
-        v-if="entry"
-        class="mt-5 max-w-lg"
-        :ownership="entry.ownership"
-        :platform-id="entry.platform?.id ?? ''"
-        :platforms="platformChoices"
-        :disabled="entryBusy"
-        @ownership="changeOwnership({ ownership: $event })"
-        @platform="changeOwnership({ platformId: $event || null })"
-      />
-      <div class="mt-12 grid grid-cols-2 items-start gap-x-14 gap-y-12 max-stage:grid-cols-1">
-        <template v-if="entry">
+        <div v-if="entry" key="timeline" class="mt-12">
           <div v-if="timeline.failed.value" role="alert">
             <h2>Verlauf</h2>
             <p class="mt-1 mb-3 text-muted-foreground">Der Verlauf konnte nicht geladen werden.</p>
@@ -484,11 +496,12 @@ useCommands(() => {
             @remove="timeline.remove($event)"
           />
           <output v-else class="text-muted-foreground">Verlauf wird geladen …</output>
-        </template>
+        </div>
         <PersonalReview
           v-if="canWritePersonal"
           ref="review"
           :key="reviewKey"
+          class="mt-12"
           :rating="entry?.rating ?? null"
           :note="entry?.note ?? null"
           :disabled="entryBusy"
@@ -496,18 +509,24 @@ useCommands(() => {
           @rate="rate($event)"
           @note="saveNote($event)"
         />
-      </div>
-      <RelatedGames :groups="detail.children" :return-to="returnTo ?? undefined" />
-      <button
-        v-if="entry"
-        ref="removeButton"
-        type="button"
-        class="button-ghost mt-12 -ml-4 text-destructive"
-        :disabled="entryBusy"
-        @click="removeTarget = entry"
-      >
-        {{ removing ? "Wird entfernt …" : "Aus Bibliothek entfernen" }}
-      </button>
+        <RelatedGames
+          key="related"
+          class="col-span-full"
+          :groups="detail.children"
+          :return-to="returnTo ?? undefined"
+        />
+        <button
+          v-if="entry"
+          key="remove"
+          ref="removeButton"
+          type="button"
+          class="button-ghost col-span-full mt-12 -ml-4 justify-self-start text-destructive"
+          :disabled="entryBusy"
+          @click="removeTarget = entry"
+        >
+          {{ removing ? "Wird entfernt …" : "Aus Bibliothek entfernen" }}
+        </button>
+      </MotionList>
     </template>
     <RemoveGameDialog :entry="removeTarget" @cancel="cancelRemove()" @confirm="remove()" />
     <UnsavedNoteDialog :open="asking" @stay="settle(false)" @leave="discard()" />

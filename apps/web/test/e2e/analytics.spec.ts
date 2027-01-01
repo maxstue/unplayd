@@ -71,7 +71,7 @@ test("records events without search terms, cookies or browser storage", async ({
   expect(exception?.properties).toMatchObject({
     errorSource: "browser",
     route: "/dashboard",
-    $exception_list: [{ value: "A page module could not be loaded" }],
+    $exception_list: [{ value: "Unexpected error in /dashboard" }],
   });
   expect(JSON.stringify(events)).not.toContain("private-module");
   expect(events.every((event) => !("title" in event.properties))).toBe(true);

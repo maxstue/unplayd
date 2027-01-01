@@ -29,6 +29,7 @@ const knownRoutes = new Set([
   "/account",
   "/api/account",
   "/dashboard",
+  "/datenschutz",
   "/diary",
   "/diary/stats",
   "/games/{gameId}",

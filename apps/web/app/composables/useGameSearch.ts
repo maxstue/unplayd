@@ -1,3 +1,4 @@
+import { diagnosticError } from "#shared/exceptions";
 import { onScopeDispose, ref, shallowRef, watch, type Ref } from "vue";
 import type { CatalogPage, SearchHit } from "#shared/catalog";
 import { retryAfterSeconds } from "#shared/http";
@@ -36,7 +37,7 @@ async function fetchSearchPage(
   const retryUntil = Date.now() + searchRetryWindowMs;
   for (;;) {
     let delayMs = 1000;
-    let pendingError: unknown = new Error("Search refresh did not finish in time");
+    let pendingError: unknown = diagnosticError`Search refresh did not finish in time`;
     try {
       const page = await fetchPage(term, null, signal);
       if (!page.refreshPending) {

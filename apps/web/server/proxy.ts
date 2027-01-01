@@ -1,3 +1,4 @@
+import { diagnosticError } from "#shared/exceptions";
 import { setTimeout as pause } from "node:timers/promises";
 import {
   createError,
@@ -85,7 +86,7 @@ export function validateApiConfig(config: ApiConfig) {
   try {
     url = new URL(config.apiUrl);
   } catch {
-    throw new Error("NUXT_API_URL must be an HTTP(S) origin.");
+    throw diagnosticError`NUXT_API_URL must be an HTTP(S) origin.`;
   }
   if (
     !["http:", "https:"].includes(url.protocol) ||
@@ -95,11 +96,11 @@ export function validateApiConfig(config: ApiConfig) {
     url.search ||
     url.hash
   ) {
-    throw new Error("NUXT_API_URL must be an HTTP(S) origin without credentials, path or query.");
+    throw diagnosticError`NUXT_API_URL must be an HTTP(S) origin without credentials, path or query.`;
   }
   const timeoutMs = Number(config.apiTimeoutMs);
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 30_000) {
-    throw new Error("NUXT_API_TIMEOUT_MS must be an integer between 1 and 30000.");
+    throw diagnosticError`NUXT_API_TIMEOUT_MS must be an integer between 1 and 30000.`;
   }
   return { ...config, apiUrl: url.origin, apiTimeoutMs: timeoutMs };
 }

@@ -97,11 +97,11 @@ useSeoMeta({
       <h3>Fehlerdiagnose</h3>
       <p>
         Wir nutzen PostHog Cloud in der EU, um Fehler zu finden und die Leistung der Anwendung zu
-        messen. Dafür übermitteln wir technische Logs, Fehlertypen, standardisierte
-        Kurzbeschreibungen, Stacktraces, Statuscodes, Laufzeiten, Metriken und Kennungen zum
-        Zuordnen zusammengehöriger Anfragen. Bei Browserfehlern erfassen wir auch das Seitenmuster,
-        die Fehlerquelle und ob der Browser eine Netzwerkverbindung meldet. Unser berechtigtes
-        Interesse ist ein stabiler Dienst (Art. 6 Abs. 1 lit. f DSGVO).
+        messen. Dafür übermitteln wir technische Logs, Fehlertypen, fest im Programm hinterlegte
+        Fehlermeldungen oder allgemeine Kurzbeschreibungen, Stacktraces, Statuscodes, Laufzeiten,
+        Metriken und Kennungen zum Zuordnen zusammengehöriger Anfragen. Bei Browserfehlern erfassen
+        wir auch das Seitenmuster, die Fehlerquelle und ob der Browser eine Netzwerkverbindung
+        meldet. Unser berechtigtes Interesse ist ein stabiler Dienst (Art. 6 Abs. 1 lit. f DSGVO).
       </p>
       <h3>Cookielose Nutzungsstatistik</h3>
       <p>

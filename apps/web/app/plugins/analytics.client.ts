@@ -1,3 +1,4 @@
+import { diagnosticProperties } from "#shared/exceptions";
 import { analyticsConfig, type Track } from "../utils/analytics";
 
 /**
@@ -22,6 +23,7 @@ export default defineNuxtPlugin((nuxtApp) => {
         posthog.captureException(error, {
           service: "web",
           errorSource,
+          ...diagnosticProperties(error),
           route,
           online: navigator.onLine,
         }),

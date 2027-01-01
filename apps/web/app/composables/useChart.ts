@@ -1,3 +1,4 @@
+import { diagnosticError } from "#shared/exceptions";
 import { computed, onScopeDispose, ref, type Ref } from "vue";
 import type { GameChartPage } from "#shared/catalog";
 import { wait } from "../utils/wait";
@@ -49,7 +50,7 @@ export function useChart(
         return page;
       }
       if (attempt === chartRetry.attempts) {
-        throw new Error("Chart refresh did not finish in time");
+        throw diagnosticError`Chart refresh did not finish in time`;
       }
       await wait(chartRetry.delayMs, controller.signal);
     }

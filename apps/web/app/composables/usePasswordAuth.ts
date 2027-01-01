@@ -1,3 +1,4 @@
+import { diagnosticError } from "#shared/exceptions";
 import { computed, onScopeDispose, ref, shallowRef, watch, type Ref } from "vue";
 import type { useSignIn, useSignUp } from "@clerk/nuxt/composables";
 import { authErrorMessage } from "#shared/auth";
@@ -71,13 +72,13 @@ export function usePasswordAuth(
 
   function signIn() {
     if (!sdk.signIn.value) {
-      throw new Error("Authentication not ready");
+      throw diagnosticError`Authentication not ready`;
     }
     return sdk.signIn.value;
   }
   function signUp() {
     if (!sdk.signUp.value) {
-      throw new Error("Authentication not ready");
+      throw diagnosticError`Authentication not ready`;
     }
     return sdk.signUp.value;
   }

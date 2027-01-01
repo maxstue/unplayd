@@ -1,3 +1,4 @@
+import { diagnosticError, diagnosticProperties } from "../shared/exceptions";
 import { randomUUID } from "node:crypto";
 import { IncomingMessage, ServerResponse } from "node:http";
 import { Socket } from "node:net";
@@ -47,9 +48,7 @@ describe("browser events", () => {
     expect(cleaned?.properties).toMatchObject({
       $current_url: `${origin}/`,
       results: 3,
-      $exception_list: [
-        { type: "TypeError", value: "An operation received an incompatible value", stacktrace: {} },
-      ],
+      $exception_list: [{ type: "TypeError", value: "Unexpected error in web", stacktrace: {} }],
     });
     expect(removePrivateText(null)).toBeNull();
   });
@@ -59,8 +58,10 @@ describe("browser events", () => {
       uuid: randomUUID(),
       event: "$exception",
       properties: {
+        ...diagnosticProperties(diagnosticError`Chart refresh timed out`),
         $exception_values: ["private"],
         $exception_list: [
+          { type: "Error", value: "Chart refresh timed out" },
           { type: "TypeError", value: "Cannot read properties of undefined (reading 'private')" },
           {
             type: "Error",
@@ -70,8 +71,9 @@ describe("browser events", () => {
       },
     });
     expect(event?.properties?.$exception_values).toEqual([
-      "Tried to read a property of undefined",
-      "A page module could not be loaded",
+      "Chart refresh timed out",
+      "Unexpected error in web",
+      "Unexpected error in web",
     ]);
     expect(JSON.stringify(event)).not.toContain("private");
   });
@@ -146,15 +148,27 @@ describe("server errors", () => {
   });
 
   it("are sent without their message, with type, stack and trace", async () => {
-    const send = vi.fn(async () => Response.json({ status: 1 }));
+    const send = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ status: 1 }));
     const client = createClient("phc_test", { fetch: send, disableCompression: true });
     reportError(client, new TypeError("private text"), event);
     await client.shutdown();
-    const sent = JSON.stringify(send.mock.calls);
-    expect(sent).toContain("TypeError");
-    expect(sent).toContain("analytics.test.ts");
-    expect(sent).toContain("4bf92f3577b34da6a3ce929d0e0e4736");
-    expect(sent).not.toMatch(/"value\\*":\\*"private text/);
+    const { properties } = JSON.parse(String(send.mock.calls[0]?.[1]?.body)).batch[0];
+    expect(properties.$exception_list[0]).toMatchObject({
+      type: "TypeError",
+      value: "Unexpected error in server",
+    });
+    expect(JSON.stringify(properties.$exception_list[0].stacktrace)).toContain("analytics.test.ts");
+    expect(properties.traceId).toBe("4bf92f3577b34da6a3ce929d0e0e4736");
+  });
+
+  it("keeps a static diagnostic through the server SDK", async () => {
+    const send = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ status: 1 }));
+    const client = createClient("phc_test", { fetch: send, disableCompression: true });
+    reportError(client, diagnosticError`Invalid server configuration`, event);
+    await client.shutdown();
+    const { properties } = JSON.parse(String(send.mock.calls[0]?.[1]?.body)).batch[0];
+    expect(properties.$exception_list[0].value).toBe("Invalid server configuration");
+    expect(properties).not.toHaveProperty("diagnosticMessage");
   });
 
   it("are not reported when raised on purpose", () => {

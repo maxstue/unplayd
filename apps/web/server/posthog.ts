@@ -1,6 +1,6 @@
 import { getHeader, getRequestURL, isError, type H3Event } from "h3";
 import { PostHog, type PostHogOptions } from "posthog-node";
-import { describeExceptions } from "#shared/exceptions";
+import { describeExceptions, diagnosticProperties } from "#shared/exceptions";
 import { withoutShareId } from "#shared/lists";
 import { readLimited } from "./body";
 import { safeRequestId } from "./log";
@@ -95,9 +95,15 @@ export function reportError(
     requestId: safeRequestId(event.context.requestId),
     traceId: traceId(event),
   };
-  client.captureException(isError(error) && error.cause ? error.cause : error, {
+  const cause = isError(error) && error.cause ? error.cause : error;
+  client.captureException(cause, {
     distinctId: "web",
-    properties: { service: "web", errorSource: "server", ...request },
+    properties: {
+      service: "web",
+      errorSource: "server",
+      ...diagnosticProperties(cause),
+      ...request,
+    },
     options: { process_person_profile: false },
   });
 }

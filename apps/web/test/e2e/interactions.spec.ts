@@ -817,6 +817,9 @@ test("the detail page changes the status and removes a library game", async ({ p
   await expect(toast(page, "„Hollow Knight“: Abgeschlossen gespeichert.")).toBeVisible();
   expect((await knightEntry(request))?.status).toBe("completed");
 
+  await statusButton(page, "Läuft").click();
+  await expect(page.getByRole("button", { name: "Ins Tagebuch eintragen" })).toBeVisible();
+  await expect.poll(async () => (await knightEntry(request))?.status).toBe("playing");
   const remove = page.getByRole("button", { name: "Aus Bibliothek entfernen" });
   await remove.click();
   await page.getByRole("dialog").getByRole("button", { name: "Abbrechen" }).click();
@@ -840,6 +843,19 @@ test("the detail page changes the status and removes a library game", async ({ p
       }
     });
   });
+  const listAction = page.getByRole("button", { name: "Zu Liste hinzufügen" });
+  await listAction.evaluate((button) => {
+    const action = button.parentElement;
+    action?.addEventListener("transitionrun", (event) => {
+      if (
+        event.target === action &&
+        event instanceof TransitionEvent &&
+        event.propertyName === "transform"
+      ) {
+        button.setAttribute("data-moved", "true");
+      }
+    });
+  });
   await remove.click();
   await page.getByRole("button", { name: "Spiel entfernen", exact: true }).click();
   await expect(toast(page, "„Hollow Knight“ wurde entfernt.")).toBeVisible();
@@ -848,6 +864,7 @@ test("the detail page changes the status and removes a library game", async ({ p
   ).toBeVisible();
   await expect(page.getByRole("heading", { name: "Hollow Knight", exact: true })).toBeFocused();
   await expect(review).toHaveAttribute("data-moved", "true");
+  await expect(listAction).toHaveAttribute("data-moved", "true");
   expect(await knightEntry(request)).toBeUndefined();
 });
 
@@ -1728,6 +1745,51 @@ test("the last library shelf fades out with its card", async ({ page }) => {
   await page.getByRole("button", { name: "Spiel entfernen", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("data-shelf-exit", "started");
   await expect(page.getByRole("heading", { name: "Bibliothek", exact: true })).toBeFocused();
+});
+
+test("the next library year moves up without keeping its old spacing", async ({
+  page,
+  request,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const response = await request.get("http://127.0.0.1:9347/library", {
+    headers: { authorization: "Bearer alice" },
+  });
+  const {
+    items: [original],
+  } = (await response.json()) as import("../../shared/library").LibraryPageView;
+  expect(original).toBeDefined();
+  await page.route(/\/api\/library(?:\?|$)/, async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    const older = {
+      ...original!,
+      gameId: celeste,
+      createdAt: "2001-01-01T12:00:00Z",
+      game: { ...original!.game, id: celeste, title: "Celeste" },
+    };
+    await route.fulfill({ json: { ...body, items: [...body.items, older] } });
+  });
+  await page.goto("/library");
+  const oldShelf = page
+    .getByRole("heading", { name: "2001", exact: true })
+    .locator("..")
+    .locator("..");
+  await oldShelf.evaluate((element) => {
+    element.addEventListener("transitionrun", (event) => {
+      if (
+        event.target === element &&
+        event instanceof TransitionEvent &&
+        event.propertyName === "transform"
+      ) {
+        element.setAttribute("data-moved", "true");
+      }
+    });
+  });
+  await page.getByRole("button", { name: "Hollow Knight entfernen" }).click();
+  await page.getByRole("button", { name: "Spiel entfernen", exact: true }).click();
+  await expect(oldShelf).toHaveAttribute("data-moved", "true");
+  await expect(oldShelf).toHaveCSS("margin-top", "0px");
 });
 
 test("a failed deletion restores the last diary entry under reduced motion", async ({

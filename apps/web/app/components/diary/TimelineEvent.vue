@@ -105,6 +105,7 @@ const dayName = computed(() =>
     <Transition name="dialog-motion">
       <RemoveDialog
         v-if="asking"
+        animated
         :game="event.game"
         heading="Eintrag löschen?"
         action="Eintrag löschen"

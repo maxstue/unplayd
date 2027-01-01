@@ -396,7 +396,7 @@ function filter(key: "status" | "platformId" | "favorite" | "release" | "sort", 
             >{{ emptyState.link }}</NuxtLink
           >
         </div>
-        <section v-for="shelf in shelves" :key="shelf.key" class="not-first:mt-9">
+        <section v-for="(shelf, index) in shelves" :key="shelf.key" :class="{ 'mt-9': index > 0 }">
           <div v-if="shelf.key" class="mb-3 flex items-baseline gap-3.5">
             <h2 class="text-heading tracking-[-0.045em]">{{ shelf.key }}</h2>
             <!-- Only a complete list can count a whole year. -->
@@ -404,7 +404,7 @@ function filter(key: "status" | "platformId" | "favorite" | "release" | "sort", 
               shelfHint(shelf.items.length)
             }}</span>
           </div>
-          <MotionList tag="ul" class="shelf-grid relative" :aria-busy="!!pending || refreshing">
+          <MotionList tag="ul" class="shelf-grid" :aria-busy="!!pending || refreshing">
             <li v-for="entry in shelf.items" :key="entry.gameId">
               <LibraryEntryCard
                 :entry="entry"

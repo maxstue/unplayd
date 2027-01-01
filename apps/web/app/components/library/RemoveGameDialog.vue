@@ -8,6 +8,7 @@ const emit = defineEmits<{ cancel: []; confirm: [id: string] }>();
   <Transition name="dialog-motion">
     <RemoveDialog
       v-if="entry"
+      animated
       :game="entry.game"
       heading="Spiel entfernen?"
       action="Spiel entfernen"

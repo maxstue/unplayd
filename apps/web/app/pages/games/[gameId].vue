@@ -429,24 +429,22 @@ useCommands(() => {
         Dieses Spiel ist im Katalog nicht mehr aktiv und kann nicht hinzugefügt werden.
       </p>
       <MotionList class="grid grid-cols-2 items-start gap-x-14 max-stage:grid-cols-1">
-        <h2
-          v-if="!entry && canWritePersonal"
-          key="membership-heading"
-          class="col-span-full mt-8 -mb-4"
-        >
-          Zu deiner Bibliothek hinzufügen
-        </h2>
-        <div
+        <MotionList
           v-if="canWritePersonal"
           key="actions"
           class="col-span-full mt-8 flex flex-wrap items-center gap-3"
         >
+          <h2 v-if="!entry" key="membership-heading" class="basis-full">
+            Zu deiner Bibliothek hinzufügen
+          </h2>
           <StatusPicker
+            key="status"
             :status="entry ? statusOf(entry) : undefined"
             :disabled="statusSaving || removing"
             @change="changeStatus($event)"
           />
           <FavoriteButton
+            key="favorite"
             class="button-secondary inline-flex items-center gap-2"
             :active="!!entry?.favorite"
             :title="detail.game.title"
@@ -456,16 +454,21 @@ useCommands(() => {
           />
           <LogPlayed
             v-if="entry?.status === 'playing'"
+            key="log"
             :entry="entry"
             :disabled="timeline.saving.value || entryBusy"
             :log="timeline.log"
           />
-          <AddToList v-if="detail.game.isActive" ref="addToList" :game="detail.game" />
-          <p v-if="!entry" class="basis-full text-compact text-muted-foreground">
+          <AddToList v-if="detail.game.isActive" key="list" ref="addToList" :game="detail.game" />
+          <p
+            v-if="!entry"
+            key="membership-hint"
+            class="basis-full text-compact text-muted-foreground"
+          >
             Wähl, wo das Spiel stehen soll. Favorit, Bewertung und Notiz setzen es auf die
             Wunschliste.
           </p>
-        </div>
+        </MotionList>
         <OwnershipFields
           v-if="entry"
           key="ownership"

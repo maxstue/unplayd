@@ -14,12 +14,23 @@ export default defineNuxtPlugin((nuxtApp) => {
     .then(({ default: posthog }) => posthog.init(key, analyticsConfig(location.origin)));
   loaded.catch(() => {});
   // Events and errors from before PostHog has loaded wait for it.
-  const report = (error: unknown) => {
-    loaded.then((posthog) => posthog.captureException(error)).catch(() => {});
+  const router = useRouter();
+  const report = (error: unknown, errorSource: "vue" | "browser" | "promise") => {
+    const route = router.currentRoute.value.matched.at(-1)?.path;
+    loaded
+      .then((posthog) =>
+        posthog.captureException(error, {
+          service: "web",
+          errorSource,
+          route,
+          online: navigator.onLine,
+        }),
+      )
+      .catch(() => {});
   };
-  nuxtApp.hook("vue:error", report);
-  window.addEventListener("error", (event) => report(event.error ?? event.message));
-  window.addEventListener("unhandledrejection", (event) => report(event.reason));
+  nuxtApp.hook("vue:error", (error) => report(error, "vue"));
+  window.addEventListener("error", (event) => report(event.error ?? event.message, "browser"));
+  window.addEventListener("unhandledrejection", (event) => report(event.reason, "promise"));
   const track: Track = (name, properties) => {
     loaded.then((posthog) => posthog.capture(name, properties)).catch(() => {});
   };

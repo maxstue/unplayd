@@ -54,7 +54,9 @@ test("records events without search terms, cookies or browser storage", async ({
   await expect(page.getByRole("heading", { name: /Suchergebnisse/ })).toBeVisible();
   await page.evaluate(() => {
     setTimeout(() => {
-      throw new Error("browser failure");
+      throw new Error(
+        "Failed to fetch dynamically imported module: https://example.com/private-module",
+      );
     });
   });
   const names = () => events.map((event) => event.event);
@@ -65,7 +67,13 @@ test("records events without search terms, cookies or browser storage", async ({
   // A search counts once, and nothing is sent twice.
   expect(names().filter((name) => name === "search_performed")).toHaveLength(1);
   expect(JSON.stringify(events)).not.toContain("Hollow");
-  expect(JSON.stringify(events)).not.toContain('"value":"browser failure"');
+  const exception = events.find((event) => event.event === "$exception");
+  expect(exception?.properties).toMatchObject({
+    errorSource: "browser",
+    route: "/dashboard",
+    $exception_list: [{ value: "A page module could not be loaded" }],
+  });
+  expect(JSON.stringify(events)).not.toContain("private-module");
   expect(events.every((event) => !("title" in event.properties))).toBe(true);
   expect(foreign).toEqual([]);
   expect((await context.cookies()).map((cookie) => cookie.name)).toEqual(["fixture-user"]);

@@ -47,9 +47,33 @@ describe("browser events", () => {
     expect(cleaned?.properties).toMatchObject({
       $current_url: `${origin}/`,
       results: 3,
-      $exception_list: [{ type: "TypeError", value: "TypeError", stacktrace: {} }],
+      $exception_list: [
+        { type: "TypeError", value: "An operation received an incompatible value", stacktrace: {} },
+      ],
     });
     expect(removePrivateText(null)).toBeNull();
+  });
+
+  it("describes chained exceptions without copying property names or URLs", () => {
+    const event = removePrivateText({
+      uuid: randomUUID(),
+      event: "$exception",
+      properties: {
+        $exception_values: ["private"],
+        $exception_list: [
+          { type: "TypeError", value: "Cannot read properties of undefined (reading 'private')" },
+          {
+            type: "Error",
+            value: "Failed to fetch dynamically imported module: https://example.com/private",
+          },
+        ],
+      },
+    });
+    expect(event?.properties?.$exception_values).toEqual([
+      "Tried to read a property of undefined",
+      "A page module could not be loaded",
+    ]);
+    expect(JSON.stringify(event)).not.toContain("private");
   });
 
   it("are configured without cookies, profiles, recordings or automatic capture", () => {
@@ -111,6 +135,7 @@ describe("server errors", () => {
       distinctId: "web",
       properties: {
         service: "web",
+        errorSource: "server",
         method: "GET",
         path: "/api/games",
         requestId: "request_test",

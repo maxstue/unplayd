@@ -1,5 +1,5 @@
 import type { CaptureResult, PostHogConfig } from "posthog-js";
-import { removeExceptionMessages } from "#shared/exceptions";
+import { describeExceptions } from "#shared/exceptions";
 import type { GameStatus } from "#shared/library";
 import { withoutShareId } from "#shared/lists";
 
@@ -27,7 +27,7 @@ const withoutQuery = (url: string) => url.split(/[?#]/, 1)[0] ?? url;
  */
 export function removePrivateText(event: CaptureResult | null) {
   if (event) {
-    removeExceptionMessages(event.properties);
+    describeExceptions(event.properties);
     for (const properties of [event.properties, event.$set, event.$set_once]) {
       for (const [name, value] of Object.entries(properties ?? {})) {
         if (typeof value === "string" && /^(?:https?:\/)?\//.test(value)) {

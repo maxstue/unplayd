@@ -1,6 +1,6 @@
 import { getHeader, getRequestURL, isError, type H3Event } from "h3";
 import { PostHog, type PostHogOptions } from "posthog-node";
-import { removeExceptionMessages } from "#shared/exceptions";
+import { describeExceptions } from "#shared/exceptions";
 import { withoutShareId } from "#shared/lists";
 import { readLimited } from "./body";
 import { safeRequestId } from "./log";
@@ -55,7 +55,7 @@ export async function relayEvents(event: H3Event, key: string, fetcher = globalT
 }
 
 /**
- * Creates the client for error reports. It sends no exception messages.
+ * Creates the client for error reports. It sends fixed diagnostic descriptions.
  *
  * @param key - Project token.
  * @param options - Optional client settings, used in tests.
@@ -65,7 +65,7 @@ export function createClient(key: string, options: PostHogOptions = {}) {
     host: posthogHost,
     flushAt: 1,
     beforeSend(event) {
-      removeExceptionMessages(event?.properties);
+      describeExceptions(event?.properties);
       return event;
     },
     ...options,
@@ -97,7 +97,7 @@ export function reportError(
   };
   client.captureException(isError(error) && error.cause ? error.cause : error, {
     distinctId: "web",
-    properties: { service: "web", ...request },
+    properties: { service: "web", errorSource: "server", ...request },
     options: { process_person_profile: false },
   });
 }

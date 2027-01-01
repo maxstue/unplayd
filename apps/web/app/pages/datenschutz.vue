@@ -103,6 +103,10 @@ useSeoMeta({
         das Hinzufügen von Spielen. Diese Verarbeitung läuft unabhängig von deiner Browserauswahl
         (Art. 6 Abs. 1 lit. f DSGVO).
       </p>
+      <p>
+        Zur Fehlersuche können Berichte auch Programmversion, Betriebsumgebung, Dateinamen und
+        Zeilennummern sowie technische Datenbank- und Netzwerkfehlercodes enthalten.
+      </p>
       <h3>Freiwillige Browserdaten</h3>
       <p>
         Nur mit deiner jeweiligen Einwilligung (Art. 6 Abs. 1 lit. a DSGVO) sendet dein Browser
@@ -124,14 +128,15 @@ useSeoMeta({
         Sitzungsaufzeichnungen.
       </p>
       <p>
-        Deine Auswahl speichern wir in diesem Browser, bis du sie änderst oder die Website-Daten
-        löschst. Im Konto oder oben auf dieser Seite kannst du jede Einwilligung jederzeit für die
-        Zukunft widerrufen. Die bisherige Verarbeitung bleibt davon unberührt.
+        Deine Auswahl und den Zeitpunkt der letzten Entscheidung speichern wir in diesem Browser,
+        bis du sie änderst oder die Website-Daten löschst. Im Konto oder oben auf dieser Seite
+        kannst du jede Einwilligung jederzeit für die Zukunft widerrufen. Die bisherige Verarbeitung
+        bleibt davon unberührt.
       </p>
       <p>
-        Logs und Traces haben bei PostHog standardmäßig eine Aufbewahrungsfrist von 14 Tagen. Für
-        Fehlerberichte, Nutzungsereignisse und Metriken gelten die jeweiligen Aufbewahrungsfristen
-        des Dienstes und des verwendeten Tarifs.
+        Für PostHog-Ereignisse wie Seitenaufrufe und Fehlerereignisse gilt eine Frist von 24
+        Monaten. PostHog speichert Logs standardmäßig 14 Tage. Für Traces und Metriken gelten die
+        Aufbewahrungsfristen des verwendeten Tarifs.
       </p>
       <p>
         <a href="https://posthog.com/privacy">Datenschutzerklärung von PostHog</a>

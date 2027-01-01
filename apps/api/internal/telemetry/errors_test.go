@@ -13,6 +13,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/maxstue/unplayd/apps/api/internal/requestid"
 	"go.opentelemetry.io/otel/trace"
 )
@@ -51,7 +52,7 @@ func TestErrorLogsAreReportedToPostHog(t *testing.T) {
 	defer server.Close()
 
 	var stdout bytes.Buffer
-	env := map[string]string{"POSTHOG_PROJECT_TOKEN": "phc_test", "POSTHOG_HOST": server.URL}
+	env := map[string]string{"POSTHOG_PROJECT_TOKEN": "phc_test", "POSTHOG_HOST": server.URL, "RAILWAY_GIT_COMMIT_SHA": "testcommit"}
 	logger, shutdown, err := Setup(t.Context(), &stdout, func(name string) string { return env[name] })
 	if err != nil {
 		t.Fatal(err)
@@ -59,7 +60,7 @@ func TestErrorLogsAreReportedToPostHog(t *testing.T) {
 	logger.WarnContext(t.Context(), "only logged")
 	ctx := trace.ContextWithSpanContext(requestid.With(context.Background(), "request-1"),
 		trace.NewSpanContext(trace.SpanContextConfig{TraceID: trace.TraceID{1}, SpanID: trace.SpanID{1}}))
-	logger.ErrorContext(ctx, "request failed", "error", "private text", "query", "private text")
+	logger.ErrorContext(ctx, "request failed", ErrorType(&pgconn.PgError{Code: "23505", ConstraintName: "games_unique", Detail: "private text"}), "error", "private text", "query", "private text")
 	if err := shutdown(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -69,6 +70,9 @@ func TestErrorLogsAreReportedToPostHog(t *testing.T) {
 	}
 	if len(bodies) != 1 {
 		t.Fatalf("requests = %d, want 1", len(bodies))
+	}
+	if !strings.Contains(bodies[0], "games_unique") || !strings.Contains(bodies[0], "testcommit") {
+		t.Fatal("missing error metadata")
 	}
 	if strings.Contains(bodies[0], "private text") {
 		t.Fatal("report contains a log attribute")

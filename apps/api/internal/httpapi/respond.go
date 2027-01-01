@@ -11,6 +11,7 @@ import (
 	"github.com/maxstue/unplayd/apps/api/internal/library"
 	"github.com/maxstue/unplayd/apps/api/internal/requestid"
 	"github.com/maxstue/unplayd/apps/api/internal/telemetry"
+	"go.opentelemetry.io/otel/trace"
 )
 
 func writeJSON(w http.ResponseWriter, status int, body any) {
@@ -54,7 +55,8 @@ func (a api) fail(w http.ResponseWriter, r *http.Request, err error) {
 		a.logger.InfoContext(r.Context(), "request canceled by the caller")
 		writeError(w, r, http.StatusServiceUnavailable, "unavailable", "The request was canceled.")
 	default:
-		a.logger.ErrorContext(r.Context(), "request failed", telemetry.ErrorType(err))
+		trace.SpanFromContext(r.Context()).RecordError(err, trace.WithStackTrace(true))
+		a.logger.ErrorContext(r.Context(), "request failed", telemetry.ErrorType(err), "status", http.StatusInternalServerError)
 		writeError(w, r, http.StatusInternalServerError, "internal_error", "Internal error.")
 	}
 }

@@ -8,6 +8,7 @@ import (
 
 	"github.com/maxstue/unplayd/apps/api/internal/requestid"
 	"github.com/posthog/posthog-go"
+	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 )
 
@@ -25,7 +26,7 @@ const (
 //
 // Reports hold the message, the stack trace and the request and trace IDs.
 // Log attributes are available through the log export.
-func newErrorTracker(key, host string) (slog.Handler, func() error, error) {
+func newErrorTracker(key, host string, deployment []attribute.KeyValue) (slog.Handler, func() error, error) {
 	if host == "" {
 		host = defaultPostHogHost
 	}
@@ -38,12 +39,18 @@ func newErrorTracker(key, host string) (slog.Handler, func() error, error) {
 		posthog.WithSkip(loggingFrames),
 		posthog.WithDistinctIDFn(func(context.Context, slog.Record) string { return errorSource }),
 		posthog.WithDescriptionExtractor(errorDescription{}),
-		posthog.WithPropertiesFn(errorProperties),
+		posthog.WithPropertiesFn(func(ctx context.Context, record slog.Record) posthog.Properties {
+			props := errorProperties(ctx, record)
+			for _, attr := range deployment {
+				props.Set(string(attr.Key), attr.Value.AsString())
+			}
+			return props
+		}),
 	)
 	return handler, client.Close, nil
 }
 
-func errorProperties(ctx context.Context, _ slog.Record) posthog.Properties {
+func errorProperties(ctx context.Context, record slog.Record) posthog.Properties {
 	properties := posthog.NewProperties().Set("$process_person_profile", false).Set("service", errorSource)
 	if id := requestid.From(ctx); id != "" {
 		properties.Set("requestId", id)
@@ -51,6 +58,19 @@ func errorProperties(ctx context.Context, _ slog.Record) posthog.Properties {
 	if span := trace.SpanContextFromContext(ctx); span.HasTraceID() {
 		properties.Set("traceId", span.TraceID().String())
 	}
+	record.Attrs(func(attr slog.Attr) bool {
+		fields := []slog.Attr{attr}
+		if attr.Key == "" && attr.Value.Kind() == slog.KindGroup {
+			fields = attr.Value.Group()
+		}
+		for _, field := range fields {
+			switch field.Key {
+			case "errorType", "panicType", "sqlState", "constraint", "table", "operation", "timeout", "status":
+				properties.Set(field.Key, field.Value.Any())
+			}
+		}
+		return true
+	})
 	return properties
 }
 

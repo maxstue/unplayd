@@ -24,7 +24,14 @@ export function describeExceptions(properties: Record<string, unknown> | undefin
   const location = properties.route ?? properties.errorSource ?? "web";
   for (const exception of exceptions) {
     if (!message || exception.value !== message) {
-      exception.value = `Unexpected error in ${location}`;
+      // JS property names can be user input. Keep only the engine's fixed prefix.
+      const reason =
+        typeof exception.value === "string"
+          ? /^(?:Cannot (?:read|set) properties of (?:undefined|null)|Failed to fetch dynamically imported module|Maximum call stack size exceeded|Failed to fetch)\b/.exec(
+              exception.value,
+            )?.[0]
+          : undefined;
+      exception.value = reason ?? `Unexpected error in ${location}`;
     }
   }
   if (Array.isArray(properties.$exception_values)) {

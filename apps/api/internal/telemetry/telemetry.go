@@ -11,6 +11,7 @@ import (
 	"go.opentelemetry.io/contrib/bridges/otelslog"
 	"go.opentelemetry.io/contrib/exporters/autoexport"
 	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/log/global"
 	"go.opentelemetry.io/otel/propagation"
 	sdklog "go.opentelemetry.io/otel/sdk/log"
@@ -31,7 +32,16 @@ import (
 //
 // The application logs structured failure details. Span exports strip query strings and error text.
 func Setup(ctx context.Context, stdout io.Writer, getenv func(string) string) (logger *slog.Logger, shutdown func(context.Context) error, err error) {
-	handlers := []slog.Handler{slog.NewJSONHandler(stdout, nil)}
+	deployment := map[string]string{"service.version": getenv("RAILWAY_GIT_COMMIT_SHA"), "deployment.environment.name": getenv("RAILWAY_ENVIRONMENT_NAME")}
+	var stdoutHandler slog.Handler = slog.NewJSONHandler(stdout, nil)
+	var attrs []attribute.KeyValue
+	for key, value := range deployment {
+		if value != "" {
+			attrs = append(attrs, attribute.String(key, value))
+			stdoutHandler = stdoutHandler.WithAttrs([]slog.Attr{slog.String(key, value)})
+		}
+	}
+	handlers := []slog.Handler{stdoutHandler}
 	var stops []func(context.Context) error
 	shutdown = func(ctx context.Context) error {
 		var errs []error
@@ -41,14 +51,14 @@ func Setup(ctx context.Context, stdout io.Writer, getenv func(string) string) (l
 		return errors.Join(errs...)
 	}
 	if getenv("OTEL_SDK_DISABLED") != "true" && getenv("OTEL_EXPORTER_OTLP_ENDPOINT") != "" {
-		exported, stop, err := newExporter(ctx, getenv)
+		exported, stop, err := newExporter(ctx, getenv, attrs)
 		if err != nil {
 			return nil, nil, err
 		}
 		handlers, stops = append(handlers, exported), append(stops, stop)
 	}
 	if key := getenv("POSTHOG_PROJECT_TOKEN"); key != "" {
-		tracker, stop, err := newErrorTracker(key, getenv("POSTHOG_HOST"))
+		tracker, stop, err := newErrorTracker(key, getenv("POSTHOG_HOST"), attrs)
 		if err != nil {
 			return nil, nil, errors.Join(err, shutdown(ctx))
 		}
@@ -60,9 +70,9 @@ func Setup(ctx context.Context, stdout io.Writer, getenv func(string) string) (l
 
 // newExporter installs the global tracer, meter and logger providers. It returns
 // a log handler that exports OTLP records and a function that flushes all three.
-func newExporter(ctx context.Context, getenv func(string) string) (slog.Handler, func(context.Context) error, error) {
+func newExporter(ctx context.Context, getenv func(string) string, attrs []attribute.KeyValue) (slog.Handler, func(context.Context) error, error) {
 	// The resource reads OTEL_SERVICE_NAME and OTEL_RESOURCE_ATTRIBUTES.
-	res, err := resource.New(ctx, resource.WithFromEnv(), resource.WithTelemetrySDK())
+	res, err := resource.New(ctx, resource.WithAttributes(attrs...), resource.WithFromEnv(), resource.WithTelemetrySDK())
 	if err != nil {
 		return nil, nil, err
 	}

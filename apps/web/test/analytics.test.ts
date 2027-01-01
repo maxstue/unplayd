@@ -72,8 +72,8 @@ describe("browser events", () => {
     });
     expect(event?.properties?.$exception_values).toEqual([
       "Chart refresh timed out",
-      "Unexpected error in web",
-      "Unexpected error in web",
+      "Cannot read properties of undefined",
+      "Failed to fetch dynamically imported module",
     ]);
     expect(JSON.stringify(event)).not.toContain("private");
   });

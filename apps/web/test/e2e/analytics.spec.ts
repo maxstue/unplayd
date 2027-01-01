@@ -58,7 +58,7 @@ test("records only consented events without search terms or analytics storage", 
   expect(exception?.properties).toMatchObject({
     errorSource: "browser",
     route: "/dashboard",
-    $exception_list: [{ value: "Unexpected error in /dashboard" }],
+    $exception_list: [{ value: "Failed to fetch dynamically imported module" }],
   });
   expect(JSON.stringify(events)).not.toContain("private-module");
   expect(events.every((event) => !("title" in event.properties))).toBe(true);

@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -43,9 +45,9 @@ func TestTelemetryExportFiltersSpansAndKeepsLogDetails(t *testing.T) {
 	handler := otelhttp.NewHandler(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		ctx := requestid.With(r.Context(), "request-1")
 		span := trace.SpanFromContext(ctx)
-		span.RecordError(errors.New("private message"))
+		span.RecordError(errors.New("private message"), trace.WithStackTrace(true))
 		span.SetStatus(codes.Error, "private status")
-		logger.WarnContext(ctx, "call failed", ErrorType(&pgconn.PgError{Code: "23505", Detail: "private database value"}), "status", 503)
+		logger.WarnContext(ctx, "call failed", ErrorType(&pgconn.PgError{Code: "23505", ConstraintName: "games_unique", Detail: "private database value"}), "status", 503)
 		call, err := http.NewRequestWithContext(ctx, http.MethodGet, upstream.URL+"/outgoing?q=private", nil)
 		if err != nil {
 			t.Error(err)
@@ -69,7 +71,7 @@ func TestTelemetryExportFiltersSpansAndKeepsLogDetails(t *testing.T) {
 	}
 
 	for path, want := range map[string][]string{
-		"/v1/traces":  {"/games", "/outgoing", "exception"},
+		"/v1/traces":  {"/games", "/outgoing", "exception", "privacy_test.go:"},
 		"/v1/metrics": {"http.server.request.duration", "http.client.request.duration"},
 	} {
 		body := exports[path]
@@ -86,7 +88,7 @@ func TestTelemetryExportFiltersSpansAndKeepsLogDetails(t *testing.T) {
 		if strings.Contains(body, "private database value") {
 			t.Errorf("%s holds raw database details", destination)
 		}
-		for _, text := range []string{"call failed", "request-1", "status", "sqlState", "23505"} {
+		for _, text := range []string{"call failed", "request-1", "status", "sqlState", "23505", "games_unique"} {
 			if !strings.Contains(body, text) {
 				t.Errorf("%s misses %q", destination, text)
 			}
@@ -102,5 +104,14 @@ func TestSpansHideTheSecretOfASharedList(t *testing.T) {
 		if got := publicAttributes([]attribute.KeyValue{attribute.String("url.path", path)})[0].Value.AsString(); got != want {
 			t.Errorf("url.path = %s, want %s", got, want)
 		}
+	}
+}
+
+func TestNetworkErrorOmitsAddressAndText(t *testing.T) {
+	var out bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&out, nil))
+	logger.Error("failed", ErrorType(&net.OpError{Op: "dial", Addr: &net.TCPAddr{IP: net.IPv4(192, 0, 2, 1)}, Err: errors.New("private")}))
+	if !strings.Contains(out.String(), `"operation":"dial"`) || strings.Contains(out.String(), "private") || strings.Contains(out.String(), "192.0.2.") {
+		t.Fatal(out.String())
 	}
 }

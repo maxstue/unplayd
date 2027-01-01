@@ -1,3 +1,4 @@
+import { deployment } from "./shared/deployment";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
@@ -50,6 +51,7 @@ export default defineNuxtConfig({
     public: {
       // PostHog project token (NUXT_PUBLIC_POSTHOG_KEY). Empty turns analytics and error tracking off.
       posthogKey: "",
+      deployment: deployment(process.env),
     },
   },
   routeRules: {

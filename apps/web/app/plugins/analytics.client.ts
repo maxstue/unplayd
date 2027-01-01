@@ -6,7 +6,7 @@ import { analyticsConfig, removePrivateText, type Track } from "../utils/analyti
  * nothing is loaded or sent. Failures to load it stay silent: the app works without analytics.
  */
 export default defineNuxtPlugin((nuxtApp) => {
-  const key = useRuntimeConfig().public.posthogKey;
+  const { posthogKey: key, deployment } = useRuntimeConfig().public;
   if (!key) {
     return { provide: { track: (() => {}) as Track } };
   }
@@ -25,7 +25,11 @@ export default defineNuxtPlugin((nuxtApp) => {
       before_send(event) {
         const allowed =
           event?.event === "$exception" ? consent.value?.diagnostics : consent.value?.statistics;
-        return allowed ? removePrivateText(event) : null;
+        if (!allowed || !event) {
+          return null;
+        }
+        Object.assign(event.properties, deployment);
+        return removePrivateText(event);
       },
     });
   }

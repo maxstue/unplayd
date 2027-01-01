@@ -1,3 +1,4 @@
+import { deployment } from "#shared/deployment";
 import {
   defaultTextMapGetter,
   defaultTextMapSetter,
@@ -13,7 +14,7 @@ import { W3CTraceContextPropagator } from "@opentelemetry/core";
 import { OTLPLogExporter } from "@opentelemetry/exporter-logs-otlp-proto";
 import { OTLPMetricExporter } from "@opentelemetry/exporter-metrics-otlp-proto";
 import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-proto";
-import { detectResources, envDetector } from "@opentelemetry/resources";
+import { detectResources, envDetector, resourceFromAttributes } from "@opentelemetry/resources";
 import { BatchLogRecordProcessor, LoggerProvider } from "@opentelemetry/sdk-logs";
 import { MeterProvider, PeriodicExportingMetricReader } from "@opentelemetry/sdk-metrics";
 import { BatchSpanProcessor, TracerProvider } from "@opentelemetry/sdk-trace";
@@ -57,7 +58,9 @@ export function setupTelemetry(env: NodeJS.ProcessEnv) {
   if (env.OTEL_SDK_DISABLED === "true" || !env.OTEL_EXPORTER_OTLP_ENDPOINT) {
     return undefined;
   }
-  const resource = detectResources({ detectors: [envDetector] });
+  const resource = resourceFromAttributes(deployment(env)).merge(
+    detectResources({ detectors: [envDetector] }),
+  );
   const spans = new TracerProvider({
     resource,
     spanProcessors: [new BatchSpanProcessor({ exporter: new OTLPTraceExporter() })],

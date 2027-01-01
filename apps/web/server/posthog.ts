@@ -1,3 +1,4 @@
+import { deployment } from "#shared/deployment";
 import { getHeader, getRequestURL, isError, type H3Event } from "h3";
 import { PostHog, type PostHogOptions } from "posthog-node";
 import { describeExceptions, diagnosticProperties } from "#shared/exceptions";
@@ -100,6 +101,7 @@ export function reportError(
     distinctId: "web",
     properties: {
       service: "web",
+      ...deployment(process.env),
       errorSource: "server",
       ...diagnosticProperties(cause),
       ...request,

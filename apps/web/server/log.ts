@@ -1,3 +1,4 @@
+import { deployment } from "#shared/deployment";
 import { logs, SeverityNumber } from "@opentelemetry/api";
 import type { H3Event } from "h3";
 import { traceContext, traceId } from "./tracing";
@@ -21,6 +22,7 @@ export function log(event: H3Event, level: Level, msg: string, fields: Record<st
     time: new Date().toISOString(),
     level,
     msg,
+    ...deployment(process.env),
     ...attributes,
     traceId: traceId(event),
   });

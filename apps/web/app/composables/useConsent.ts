@@ -5,7 +5,7 @@ function readConsent(): Consent | null {
   try {
     const value = JSON.parse(localStorage.getItem(key) ?? "null");
     if (typeof value?.diagnostics === "boolean" && typeof value.statistics === "boolean") {
-      return value;
+      return { diagnostics: value.diagnostics, statistics: value.statistics };
     }
   } catch {
     // Unavailable storage or an invalid preference means no consent.
@@ -18,7 +18,7 @@ export function useConsent() {
   function save(value: Consent) {
     consent.value = value;
     try {
-      localStorage.setItem(key, JSON.stringify(value));
+      localStorage.setItem(key, JSON.stringify({ ...value, decidedAt: new Date().toISOString() }));
     } catch {
       // The choice still applies to this page.
     }

@@ -106,14 +106,19 @@ test("diagnostics work independently and can be withdrawn", async ({ page }) => 
         throw new Error("private");
       });
     });
-  const settings = page.getByRole("button", { name: "Datenschutzeinstellungen" });
+
   await page.goto("/dashboard?query=Hollow");
   await page.getByRole("checkbox", { name: /Fehlerdiagnose/ }).check();
   await page.getByRole("button", { name: "Auswahl speichern" }).click();
   await fail();
   await expect.poll(() => events.map((e) => e.event)).toEqual(["$exception"]);
-  await settings.click();
-  await page.getByRole("button", { name: "Nur notwendige" }).click();
+  await expect(page.locator("footer")).not.toContainText("Datenschutzeinstellungen");
+  await page.getByRole("link", { name: "Konto", exact: true }).click();
+  const choice = page.getByRole("checkbox", { name: /Fehlerdiagnose/ });
+  await expect(choice).toBeChecked();
+  await choice.uncheck();
+  await page.locator("footer").getByRole("link", { name: "Datenschutz" }).click();
+  await expect(choice).not.toBeChecked();
   await fail();
   await page.waitForLoadState("networkidle");
   await page.reload();

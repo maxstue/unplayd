@@ -159,6 +159,8 @@ async function confirmDelete() {
           </div>
         </form>
       </section>
+
+      <ClientOnly><ConsentSettings /></ClientOnly>
     </div>
     <section
       class="mt-12 flex flex-wrap items-center justify-between gap-4 py-6"

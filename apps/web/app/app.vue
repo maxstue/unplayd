@@ -134,7 +134,6 @@ watch(userId, (current, previous) => {
           <a href="https://www.igdb.com/" target="_blank" rel="noopener noreferrer">IGDB</a></span
         >
         <NuxtLink to="/datenschutz" class="hover:text-foreground">Datenschutz</NuxtLink>
-        <ClientOnly><ConsentBanner v-if="posthogEnabled" /></ClientOnly>
         <!-- Touch devices rarely have a keyboard. -->
         <button
           v-if="signedIn"
@@ -150,6 +149,7 @@ watch(userId, (current, previous) => {
       <p class="sr-only" aria-live="polite">{{ pageAnnouncement }}</p>
     </ClientOnly>
     <CommandMenu v-if="signedIn" ref="commandMenu" />
+    <ClientOnly><ConsentBanner v-if="posthogEnabled" /></ClientOnly>
     <AppToaster />
   </div>
 </template>

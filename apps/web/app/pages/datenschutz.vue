@@ -15,6 +15,7 @@ useSeoMeta({
         Stand <time datetime="2027-01-01">1. Januar 2027</time>
       </p>
     </header>
+    <ClientOnly><ConsentSettings /></ClientOnly>
 
     <section>
       <h2>Wer für deine Daten verantwortlich ist</h2>
@@ -124,8 +125,8 @@ useSeoMeta({
       </p>
       <p>
         Deine Auswahl speichern wir in diesem Browser, bis du sie änderst oder die Website-Daten
-        löschst. Unter „Datenschutzeinstellungen“ im Seitenfuß kannst du jede Einwilligung jederzeit
-        für die Zukunft widerrufen. Die bisherige Verarbeitung bleibt davon unberührt.
+        löschst. Im Konto oder oben auf dieser Seite kannst du jede Einwilligung jederzeit für die
+        Zukunft widerrufen. Die bisherige Verarbeitung bleibt davon unberührt.
       </p>
       <p>
         Logs und Traces haben bei PostHog standardmäßig eine Aufbewahrungsfrist von 14 Tagen. Für
